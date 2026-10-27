@@ -45,6 +45,7 @@ class MODULE_INIT Stacker : public IndiModule
         // rather than passing fileio's rich ImgData across threads.
         void onStackSaved(QString path);
         void onSaveFailed(QString path);
+        void onAlignmentFailed(QString origin);
 
     private:
         void updateProperty(INDI::Property property) override;
@@ -68,6 +69,13 @@ class MODULE_INIT Stacker : public IndiModule
         void startFolderWatch(const QString &path);
         void stopFolderWatch();
         void subscribeToCameraBlob(const QString &camera);
+
+        // Pushes the current alignment.enabled / alignmentbackend.*
+        // values down to the align+stack worker. Picking up a change
+        // one frame late has no correctness impact (unlike the
+        // accumulator reset), so this is a plain setter call, not a
+        // queue sentinel.
+        void applyAlignmentConfiguration();
 
         // Full paths of *.fit/*.fits files currently in path, sorted.
         QStringList listFitsFiles(const QString &path) const;

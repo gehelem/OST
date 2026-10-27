@@ -619,6 +619,12 @@ add_library(oststacker SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/stackaccumulator.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/stackaccumulator.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/framealigner.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/framealigner.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/sepframealigner.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/sepframealigner.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/opencvframealigner.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/opencvframealigner.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/saveworker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/saveworker.cpp
 )

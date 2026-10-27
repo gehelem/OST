@@ -1,0 +1,28 @@
+#ifndef SEPFRAMEALIGNER_h_
+#define SEPFRAMEALIGNER_h_
+
+#include "framealigner.h"
+#include <solver.h>
+
+// Finds correspondences via SEP star extraction (same Solver class
+// focus/guider/inspector/sequencer already use for centroids) plus
+// scale/rotation-invariant triangle matching between the brightest
+// stars of each frame - the classic astroalign-style approach. See
+// notes/NOTES-backend-stacker-module.md.
+class SepFrameAligner : public FrameAligner
+{
+    protected:
+        bool findCorrespondences(const cv::Mat &frame, const cv::Mat &reference,
+                                  std::vector<cv::Point2f> &framePoints,
+                                  std::vector<cv::Point2f> &referencePoints) const override;
+
+    private:
+        // FindStars() is async (result via the successSEP signal) -
+        // this blocks the calling thread on a local QEventLoop instead
+        // of wiring up a persistent slot, since callers here just want
+        // a star list back before continuing. Returns the maxStars
+        // brightest stars (by flux), brightest first.
+        QList<FITSImage::Star> detectStars(const cv::Mat &image, int maxStars) const;
+};
+
+#endif

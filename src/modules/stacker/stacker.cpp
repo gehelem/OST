@@ -68,6 +68,7 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
 
     connect(mPreProcessWorker, &IngestWorker::conversionFailed, this, &Stacker::onConversionFailed);
     connect(mAlignStackWorker, &StackWorker::stackSizeChanged, this, &Stacker::onStackSizeChanged);
+    connect(mAlignStackWorker, &StackWorker::alignmentFailed, this, &Stacker::onAlignmentFailed);
     connect(mSaveWorker, &SaveWorker::saveFailed, this, &Stacker::onSaveFailed);
     connect(mSaveWorker, &SaveWorker::saveComplete, this, &Stacker::onStackSaved);
 
@@ -77,6 +78,8 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     mSaveWorker->start();
 
     connect(&mFolderWatcher, &QFileSystemWatcher::directoryChanged, this, &Stacker::onFolderChanged);
+
+    applyAlignmentConfiguration();
 
     // Starts stopped, like every other module's actions - play() is
     // what actually arms the folder watch / BLOB subscription.
@@ -133,6 +136,13 @@ void Stacker::onExternalEvent(OST::ExtEvent event)
         {
             applyInputConfiguration();
         }
+        return;
+    }
+
+    if (event.ev == OST::ExtEvType::SV &&
+            (event.prpkey == "alignment" || event.prpkey == "alignmentbackend"))
+    {
+        applyAlignmentConfiguration();
     }
 }
 
@@ -285,6 +295,16 @@ void Stacker::applyInputConfiguration()
     }
 }
 
+void Stacker::applyAlignmentConfiguration()
+{
+    bool enabled = getEltBool("alignment", "enabled")->value();
+    bool useOpenCv = getEltBool("alignmentbackend", "opencv")->value();
+
+    mAlignStackWorker->setAlignmentEnabled(enabled);
+    mAlignStackWorker->setAlignmentBackend(useOpenCv ? StackWorker::AlignmentBackend::OpenCv
+                                            : StackWorker::AlignmentBackend::Sep);
+}
+
 void Stacker::startFolderWatch(const QString &path)
 {
     if (mFolderWatcher.directories().contains(path))
@@ -368,4 +388,9 @@ void Stacker::onStackSizeChanged(int size)
 void Stacker::onSaveFailed(QString path)
 {
     logWarning("Could not save stack to %1", {path});
+}
+
+void Stacker::onAlignmentFailed(QString origin)
+{
+    logWarning("Could not align frame %1 against the session's reference - dropped", {origin});
 }

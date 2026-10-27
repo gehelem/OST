@@ -50,6 +50,51 @@
             }
         }
     },
+    "alignment": {
+        "devcat": "Alignment",
+        "group": "",
+        "permission": 2,
+        "hasprofile": true,
+        "label": "Alignment",
+        "order": "11",
+        "e": {
+            "enabled": {
+                "type": "bool",
+                "label": "Align frames before stacking",
+                "order": "10",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            }
+        }
+    },
+    "alignmentbackend": {
+        "devcat": "Alignment",
+        "group": "",
+        "permission": 2,
+        "rule": 0,
+        "hasprofile": true,
+        "label": "Alignment method",
+        "order": "12",
+        "e": {
+            "sep": {
+                "type": "bool",
+                "label": "Star detection (SEP)",
+                "order": "10",
+                "value": true,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "opencv": {
+                "type": "bool",
+                "label": "Feature matching (OpenCV)",
+                "order": "20",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            }
+        }
+    },
     "image": {
         "devcat": "Status",
         "group": "",
