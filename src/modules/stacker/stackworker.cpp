@@ -54,10 +54,17 @@ QVariant StackWorker::process(const QVariant &item)
     }
     else if (mAlignmentEnabled)
     {
-        const FrameAligner *aligner = mAlignmentBackend == AlignmentBackend::Sep
-                                       ? mSepAligner.get() : mOpenCvAligner.get();
+        const bool useSep = mAlignmentBackend == AlignmentBackend::Sep;
+        const FrameAligner *aligner = useSep ? mSepAligner.get() : mOpenCvAligner.get();
+
+        FrameAlignerDiagnostics diagnostics;
         cv::Mat aligned;
-        if (!aligner->align(frame.data, aligned))
+        const bool ok = aligner->align(frame.data, aligned, diagnostics);
+        emit alignmentDiagnostics(frame.origin, useSep ? "sep" : "opencv",
+                                   diagnostics.frameFeatures, diagnostics.referenceFeatures,
+                                   diagnostics.frameTriangles, diagnostics.referenceTriangles,
+                                   diagnostics.correspondences, diagnostics.inliers);
+        if (!ok)
         {
             emit alignmentFailed(frame.origin);
             return QVariant();

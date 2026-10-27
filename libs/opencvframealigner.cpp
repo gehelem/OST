@@ -25,8 +25,10 @@ void OpenCvFrameAligner::cacheReference(const cv::Mat &reference)
 
 bool OpenCvFrameAligner::findCorrespondences(const cv::Mat &frame,
         std::vector<cv::Point2f> &framePoints,
-        std::vector<cv::Point2f> &referencePoints) const
+        std::vector<cv::Point2f> &referencePoints,
+        FrameAlignerDiagnostics &diagnostics) const
 {
+    diagnostics.referenceFeatures = int(mReferenceKeypoints.size());
     if (mReferenceDescriptors.empty())
     {
         return false;
@@ -38,6 +40,7 @@ bool OpenCvFrameAligner::findCorrespondences(const cv::Mat &frame,
     std::vector<cv::KeyPoint> frameKeypoints;
     cv::Mat frameDescriptors;
     orb->detectAndCompute(frame8, cv::noArray(), frameKeypoints, frameDescriptors);
+    diagnostics.frameFeatures = int(frameKeypoints.size());
 
     if (frameDescriptors.empty())
     {

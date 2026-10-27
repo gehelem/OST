@@ -30,21 +30,23 @@ void FrameAligner::setReference(const cv::Mat &reference)
     cacheReference(reference);
 }
 
-bool FrameAligner::align(const cv::Mat &frame, cv::Mat &aligned) const
+bool FrameAligner::align(const cv::Mat &frame, cv::Mat &aligned, FrameAlignerDiagnostics &diagnostics) const
 {
     std::vector<cv::Point2f> framePoints, referencePoints;
-    if (!findCorrespondences(frame, framePoints, referencePoints)
+    if (!findCorrespondences(frame, framePoints, referencePoints, diagnostics)
             || int(framePoints.size()) < kMinCorrespondences)
     {
+        diagnostics.correspondences = int(framePoints.size());
         return false;
     }
+    diagnostics.correspondences = int(framePoints.size());
 
     cv::Mat inliers;
     cv::Mat transform = cv::estimateAffinePartial2D(framePoints, referencePoints, inliers, cv::RANSAC);
-    const int inlierCount = cv::countNonZero(inliers);
+    diagnostics.inliers = transform.empty() ? 0 : cv::countNonZero(inliers);
     if (transform.empty()
-            || inlierCount < kMinInliers
-            || inlierCount < kMinInlierRatio * framePoints.size())
+            || diagnostics.inliers < kMinInliers
+            || diagnostics.inliers < kMinInlierRatio * framePoints.size())
     {
         return false;
     }

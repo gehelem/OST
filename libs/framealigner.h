@@ -4,6 +4,22 @@
 #include <opencv2/core.hpp>
 #include <vector>
 
+// Counts from one align() call, for diagnostic logging - lets Gilles
+// see why a particular pair of frames did or didn't match (star/
+// feature counts collapsing, too few surviving correspondences, too
+// few RANSAC inliers...) instead of just a pass/fail. frameTriangles/
+// referenceTriangles stay 0 for backends that don't build triangles
+// (OpenCvFrameAligner).
+struct FrameAlignerDiagnostics
+{
+    int frameFeatures = 0;
+    int referenceFeatures = 0;
+    int frameTriangles = 0;
+    int referenceTriangles = 0;
+    int correspondences = 0;
+    int inliers = 0;
+};
+
 // Aligns a frame onto a fixed reference by fitting a similarity
 // transform (translation + rotation + uniform scale) from point
 // correspondences a backend finds, then warping the frame into the
@@ -29,8 +45,8 @@ class FrameAligner
         // correspondences were found, the fit didn't converge, or too
         // few of them turned out to be RANSAC inliers to trust the
         // result - callers should drop the frame rather than stack a
-        // confidently wrong warp.
-        bool align(const cv::Mat &frame, cv::Mat &aligned) const;
+        // confidently wrong warp. diagnostics is filled in either way.
+        bool align(const cv::Mat &frame, cv::Mat &aligned, FrameAlignerDiagnostics &diagnostics) const;
 
     protected:
         // Backend-specific: caches whatever it needs from the
@@ -40,10 +56,12 @@ class FrameAligner
         // Backend-specific: finds point correspondences between frame
         // and the cached reference. Parallel vectors, same length -
         // index i in framePoints corresponds to index i in
-        // referencePoints.
+        // referencePoints. Fills in whichever diagnostics fields it
+        // has (correspondences/inliers are filled by align() itself).
         virtual bool findCorrespondences(const cv::Mat &frame,
                                           std::vector<cv::Point2f> &framePoints,
-                                          std::vector<cv::Point2f> &referencePoints) const = 0;
+                                          std::vector<cv::Point2f> &referencePoints,
+                                          FrameAlignerDiagnostics &diagnostics) const = 0;
 
     private:
         cv::Size mReferenceSize;

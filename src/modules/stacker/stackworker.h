@@ -45,6 +45,15 @@ class StackWorker : public QueueWorker
         // doesn't match the session's reference (e.g. a mid-session
         // resolution change on the input source).
         void frameRejected(QString origin, QString reason);
+        // Fired after every alignment attempt, success or failure -
+        // feature/triangle/correspondence/inlier counts, so a failure
+        // can actually be diagnosed instead of just logged as such.
+        // Plain ints rather than FrameAlignerDiagnostics itself: this
+        // crosses threads (queued connection), and a plain struct
+        // would need its own Q_DECLARE_METATYPE/registration for
+        // that - not worth it for a handful of ints.
+        void alignmentDiagnostics(QString origin, QString backend, int frameFeatures, int referenceFeatures,
+                                   int frameTriangles, int referenceTriangles, int correspondences, int inliers);
 
     protected:
         QVariant process(const QVariant &item) override;

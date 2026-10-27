@@ -47,6 +47,8 @@ class MODULE_INIT Stacker : public IndiModule
         void onSaveFailed(QString path);
         void onAlignmentFailed(QString origin);
         void onFrameRejected(QString origin, QString reason);
+        void onAlignmentDiagnostics(QString origin, QString backend, int frameFeatures, int referenceFeatures,
+                                     int frameTriangles, int referenceTriangles, int correspondences, int inliers);
 
     private:
         void updateProperty(INDI::Property property) override;
@@ -96,6 +98,12 @@ class MODULE_INIT Stacker : public IndiModule
         QFileSystemWatcher mFolderWatcher;
         QSet<QString> mKnownFiles;
         QString mBlobSubscribedCamera;
+
+        // Set once in onAfterInit() - if the watched input folder is
+        // also the webroot, the stack this module writes would
+        // otherwise show up as a new incoming frame and get fed back
+        // into its own pipeline. listFitsFiles() excludes it.
+        QString mStackDestinationPath;
 
         // Pipeline stages: pre-process -> align+stack -> post-process
         // -> save. Each stage is one dedicated thread fed by its own

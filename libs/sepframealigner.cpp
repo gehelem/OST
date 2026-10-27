@@ -2,6 +2,8 @@
 #include <fitsio.h>
 #include <QEventLoop>
 #include <QTimer>
+#include <QHash>
+#include <QPair>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -9,12 +11,28 @@
 namespace
 {
 
-// Capped combinatorially (choosing 3 of maxStars) - 20 keeps the
-// O(n^3) triangle build and the O(n^3 x m^3) cross-match both well
-// under a second even on modest hardware, same spirit as guider's own
-// keepBrightest() cap (there 30, for an O(n^2) voting search instead).
-constexpr int kMaxStars = 20;
+// Capped combinatorially (choosing 3 of maxStars) - this is the
+// dominant lever, not a detail: comparisons grow as maxStars^6
+// (C(n,3) triangles per side, cross-matched against each other). At
+// 40 stars that's 9880 triangles/side, 97.6M cross-comparisons - at a
+// tolerance of a few percent, random ratio coincidences alone land
+// enough "votes" to saturate every one of the 1600 possible star
+// pairs (confirmed in testing: correspondences=1600, i.e. all of
+// them, on real frames that should barely have anything in common).
+// 10 - the number guider's own old SEP matcher used for years - keeps
+// it at C(10,3)=120 triangles/side, 14400 comparisons: the same
+// coincidence rate then averages under 1 vote per pair, well under
+// kMinVotes, letting genuine matches (voted by many real triangles)
+// actually stand out.
+constexpr int kMaxStars = 10;
 constexpr size_t kMinStars = 3;
+
+// A triangle too close to a straight line has unstable ratios - a
+// tiny centroid shift swings which side counts as "short"/"mid", or
+// the ratios themselves, so the same real triangle can fail to match
+// itself between two frames. Reject anything with largest-to-smallest
+// angle this skewed (same precaution astroalign takes).
+constexpr double kMinShortToLongRatio = 0.15;
 
 // A triangle described by the indices of its three vertices (into
 // whichever star list it was built from) and its two shortest-side
@@ -61,6 +79,10 @@ std::vector<Triangle> buildTriangles(const QList<FITSImage::Star> &stars)
                 {
                     continue; // degenerate (near-coincident stars)
                 }
+                if (shortSide / longSide < kMinShortToLongRatio)
+                {
+                    continue; // too thin/near-collinear - unstable ratios
+                }
 
                 Triangle t;
                 t.shortVertex = sides[0].second;
@@ -78,18 +100,44 @@ std::vector<Triangle> buildTriangles(const QList<FITSImage::Star> &stars)
 // Both lists are sorted by the same rule (shortest/middle/longest
 // opposite side), so matching triangles automatically carry the right
 // vertex-to-vertex correspondence - no separate solve needed.
+//
+// A real (frameVertex, referenceVertex) pair is the shared vertex of
+// many different matching triangles - with 40 stars, a true pair can
+// be the shortVertex/midVertex/longVertex of up to C(38,2)=703
+// triangles, and under a consistent transform every one of them
+// should independently clear the ratio test. A coincidental match
+// between two unrelated triangles doesn't repeat like that. Counting
+// votes per unique pair (Hough-style) and keeping only pairs with
+// enough of them turns that difference into a hard filter - without
+// it, 40 stars gives C(40,3)=9880 triangles per side, so even a small
+// per-pair false-positive rate among the 9880x9880 cross-comparisons
+// floods the correspondence list with millions of duplicate pushes of
+// the same few hundred real pairs: RANSAC chokes on the volume, and
+// the true matches get diluted well below any sane inlier-ratio
+// threshold (confirmed in testing: 5M correspondences, 208k genuine
+// inliers - 4%, nowhere near the 50% floor).
 bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSImage::Star> &referenceStars,
-                     std::vector<cv::Point2f> &framePoints, std::vector<cv::Point2f> &referencePoints)
+                     std::vector<cv::Point2f> &framePoints, std::vector<cv::Point2f> &referencePoints,
+                     FrameAlignerDiagnostics &diagnostics)
 {
-    constexpr double kTolerance = 0.01;
+    // Wide enough for real centroid/photometric noise (simulator
+    // frames are noise-free, real ones aren't) - the vote count below
+    // is what actually separates real matches from coincidences now,
+    // not this tolerance being tight.
+    constexpr double kTolerance = 0.03;
+    // A coincidental ratio match landing in more than 2 independent
+    // triangles by chance is vanishingly unlikely with 40 stars.
+    constexpr int kMinVotes = 3;
 
     const std::vector<Triangle> frameTriangles = buildTriangles(frameStars);
     const std::vector<Triangle> referenceTriangles = buildTriangles(referenceStars);
+    diagnostics.frameTriangles = int(frameTriangles.size());
+    diagnostics.referenceTriangles = int(referenceTriangles.size());
 
-    auto pushVertex = [&](int frameVertex, int referenceVertex)
+    QHash<QPair<int, int>, int> votes;
+    auto vote = [&](int frameVertex, int referenceVertex)
     {
-        framePoints.emplace_back(frameStars[frameVertex].x, frameStars[frameVertex].y);
-        referencePoints.emplace_back(referenceStars[referenceVertex].x, referenceStars[referenceVertex].y);
+        ++votes[qMakePair(frameVertex, referenceVertex)];
     };
 
     for (const Triangle &ft : frameTriangles)
@@ -102,17 +150,25 @@ bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSIm
                 continue;
             }
 
-            pushVertex(ft.shortVertex, rt.shortVertex);
-            pushVertex(ft.midVertex, rt.midVertex);
-            pushVertex(ft.longVertex, rt.longVertex);
+            vote(ft.shortVertex, rt.shortVertex);
+            vote(ft.midVertex, rt.midVertex);
+            vote(ft.longVertex, rt.longVertex);
         }
     }
 
-    // Duplicate and occasionally wrong correspondences (two unrelated
-    // triangles coincidentally sharing near-identical ratios) are
-    // expected here - FrameAligner::align() hands all of this to
-    // estimateAffinePartial2D's own RANSAC, which rejects whatever
-    // doesn't agree with the dominant transform.
+    for (auto it = votes.constBegin(); it != votes.constEnd(); ++it)
+    {
+        if (it.value() < kMinVotes)
+        {
+            continue;
+        }
+        framePoints.emplace_back(frameStars[it.key().first].x, frameStars[it.key().first].y);
+        referencePoints.emplace_back(referenceStars[it.key().second].x, referenceStars[it.key().second].y);
+    }
+
+    // Whatever weak/coincidental pairs survive the vote floor are
+    // still handed to estimateAffinePartial2D's own RANSAC, which
+    // rejects whatever doesn't agree with the dominant transform.
     return !framePoints.empty();
 }
 
@@ -120,6 +176,10 @@ bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSIm
 
 QList<FITSImage::Star> SepFrameAligner::detectStars(const cv::Mat &image, int maxStars) const
 {
+    // Same ResetSolver()/FindStars(stellarSolverProfiles[0]) call as
+    // focus/guider/inspector/sequencer, on the full-resolution buffer,
+    // no pre-scaling of our own - this is proven to work on real
+    // camera frames already, nothing about it to second-guess here.
     FITSImage::Statistic stats;
     stats.width = uint16_t(image.cols);
     stats.height = uint16_t(image.rows);
@@ -162,18 +222,21 @@ void SepFrameAligner::cacheReference(const cv::Mat &reference)
 
 bool SepFrameAligner::findCorrespondences(const cv::Mat &frame,
         std::vector<cv::Point2f> &framePoints,
-        std::vector<cv::Point2f> &referencePoints) const
+        std::vector<cv::Point2f> &referencePoints,
+        FrameAlignerDiagnostics &diagnostics) const
 {
+    diagnostics.referenceFeatures = mReferenceStars.size();
     if (size_t(mReferenceStars.size()) < kMinStars)
     {
         return false;
     }
 
     const QList<FITSImage::Star> frameStars = detectStars(frame, kMaxStars);
+    diagnostics.frameFeatures = frameStars.size();
     if (size_t(frameStars.size()) < kMinStars)
     {
         return false;
     }
 
-    return matchTriangles(frameStars, mReferenceStars, framePoints, referencePoints);
+    return matchTriangles(frameStars, mReferenceStars, framePoints, referencePoints, diagnostics);
 }

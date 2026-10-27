@@ -72,6 +72,7 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     connect(mAlignStackWorker, &StackWorker::stackSizeChanged, this, &Stacker::onStackSizeChanged);
     connect(mAlignStackWorker, &StackWorker::alignmentFailed, this, &Stacker::onAlignmentFailed);
     connect(mAlignStackWorker, &StackWorker::frameRejected, this, &Stacker::onFrameRejected);
+    connect(mAlignStackWorker, &StackWorker::alignmentDiagnostics, this, &Stacker::onAlignmentDiagnostics);
     connect(mSaveWorker, &SaveWorker::saveFailed, this, &Stacker::onSaveFailed);
     connect(mSaveWorker, &SaveWorker::saveComplete, this, &Stacker::onStackSaved);
 
@@ -114,7 +115,8 @@ Stacker::~Stacker()
 void Stacker::onAfterInit(void)
 {
     IndiModule::onAfterInit();
-    mSaveWorker->setDestinationPath(getWebroot() + "/" + getModuleName() + "_stack.fits");
+    mStackDestinationPath = getWebroot() + "/" + getModuleName() + "_stack.fits";
+    mSaveWorker->setDestinationPath(mStackDestinationPath);
 }
 
 void Stacker::onExternalEvent(OST::ExtEvent event)
@@ -266,10 +268,19 @@ QStringList Stacker::listFitsFiles(const QString &path) const
         // ".FITS" uppercase, see libs/fileio.cpp's own loadImage() fix
         // for the same issue.
         QString suffix = QFileInfo(entry).suffix().toLower();
-        if (suffix == "fit" || suffix == "fits")
+        if (suffix != "fit" && suffix != "fits")
         {
-            fullPaths.append(dir.filePath(entry));
+            continue;
         }
+        QString fullPath = dir.filePath(entry);
+        if (fullPath == mStackDestinationPath)
+        {
+            // The watched folder can be the webroot too - without this,
+            // the stack this module writes shows up as a new incoming
+            // frame and gets fed back into its own pipeline.
+            continue;
+        }
+        fullPaths.append(fullPath);
     }
     return fullPaths;
 }
@@ -439,6 +450,15 @@ void Stacker::onSaveFailed(QString path)
 void Stacker::onAlignmentFailed(QString origin)
 {
     logWarning("Could not align frame %1 against the session's reference - dropped", {origin});
+}
+
+void Stacker::onAlignmentDiagnostics(QString origin, QString backend, int frameFeatures, int referenceFeatures,
+                                      int frameTriangles, int referenceTriangles, int correspondences, int inliers)
+{
+    logInfo("Alignment check (%1) for %2 - features %3 vs ref %4, triangles %5 vs ref %6, "
+            "correspondences %7, inliers %8",
+    {backend, origin, frameFeatures, referenceFeatures, frameTriangles, referenceTriangles,
+     correspondences, inliers});
 }
 
 void Stacker::onFrameRejected(QString origin, QString reason)

@@ -15,7 +15,8 @@ class SepFrameAligner : public FrameAligner
         void cacheReference(const cv::Mat &reference) override;
         bool findCorrespondences(const cv::Mat &frame,
                                   std::vector<cv::Point2f> &framePoints,
-                                  std::vector<cv::Point2f> &referencePoints) const override;
+                                  std::vector<cv::Point2f> &referencePoints,
+                                  FrameAlignerDiagnostics &diagnostics) const override;
 
     private:
         // FindStars() is async (result via the successSEP signal) -
