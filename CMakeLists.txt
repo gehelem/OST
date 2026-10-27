@@ -618,6 +618,8 @@ add_library(oststacker SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/stackaccumulator.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/stackaccumulator.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/saveworker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/saveworker.cpp
 )
 target_include_directories(oststacker PRIVATE ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(oststacker PRIVATE

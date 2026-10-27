@@ -17,6 +17,7 @@ class StackQueue;
 class QueueWorker;
 class IngestWorker;
 class StackWorker;
+class SaveWorker;
 
 class MODULE_INIT Stacker : public IndiModule
 {
@@ -26,6 +27,11 @@ class MODULE_INIT Stacker : public IndiModule
         Stacker(QString name, QString label, QString profile, QVariantMap availableModuleLibs);
         ~Stacker();
 
+        // getWebroot() isn't valid until Controller::loadModule() sets
+        // it, right after construction - anything that needs it (the
+        // FITS save path) is wired here instead.
+        void onAfterInit(void) override;
+
     public slots:
         void onExternalEvent(OST::ExtEvent event) override;
 
@@ -34,6 +40,7 @@ class MODULE_INIT Stacker : public IndiModule
         void onPreviewReady(QImage preview);
         void onConversionFailed(QString path, QString reason);
         void onStackSizeChanged(int size);
+        void onSaveFailed(QString path);
 
     private:
         void updateProperty(INDI::Property property) override;
@@ -82,7 +89,7 @@ class MODULE_INIT Stacker : public IndiModule
         IngestWorker *mPreProcessWorker;
         StackWorker *mAlignStackWorker;
         QueueWorker *mPostProcessWorker;
-        QueueWorker *mSaveWorker;
+        SaveWorker *mSaveWorker;
 };
 
 extern "C" MODULE_INIT Stacker *initialize(QString name, QString label, QString profile,

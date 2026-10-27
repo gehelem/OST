@@ -3,6 +3,7 @@
 #include "passthroughworker.h"
 #include "ingestworker.h"
 #include "stackworker.h"
+#include "saveworker.h"
 #include "version.cc"
 #include <QDir>
 #include <QDateTime>
@@ -54,17 +55,20 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     mPostProcessQueue = new StackQueue(this);
     mSaveQueue = new StackQueue(this);
 
-    // Pre-process and align+stack are real now (ingestion + decode,
-    // and stacking without alignment yet). Post-process/save are
-    // still passthroughs, replaced in later milestones.
+    // Pre-process, align+stack and save are real now (ingestion +
+    // decode, stacking without alignment yet, and writing the linear
+    // result to FITS). Post-process is still a passthrough, replaced
+    // once auto-stretch/levels/color balance land (display-only, see
+    // notes/NOTES-backend-stacker-module.md).
     mPreProcessWorker = new IngestWorker("pre-process", mPreProcessQueue, mAlignStackQueue, this);
     mAlignStackWorker = new StackWorker("align+stack", mAlignStackQueue, mPostProcessQueue, this);
     mPostProcessWorker = new PassthroughWorker("post-process", mPostProcessQueue, mSaveQueue, this);
-    mSaveWorker = new PassthroughWorker("save", mSaveQueue, nullptr, this);
+    mSaveWorker = new SaveWorker("save", mSaveQueue, nullptr, this);
 
     connect(mPreProcessWorker, &IngestWorker::conversionFailed, this, &Stacker::onConversionFailed);
     connect(mAlignStackWorker, &StackWorker::stackSizeChanged, this, &Stacker::onStackSizeChanged);
     connect(mAlignStackWorker, &StackWorker::stackPreviewReady, this, &Stacker::onPreviewReady);
+    connect(mSaveWorker, &SaveWorker::saveFailed, this, &Stacker::onSaveFailed);
 
     connect(mPreProcessQueue, &StackQueue::sizeChanged, this, [this](int size)
     {
@@ -105,6 +109,12 @@ Stacker::~Stacker()
     mAlignStackWorker->wait();
     mPostProcessWorker->wait();
     mSaveWorker->wait();
+}
+
+void Stacker::onAfterInit(void)
+{
+    IndiModule::onAfterInit();
+    mSaveWorker->setDestinationPath(getWebroot() + "/" + getModuleName() + "_stack.fits");
 }
 
 void Stacker::onExternalEvent(OST::ExtEvent event)
@@ -344,4 +354,9 @@ void Stacker::onConversionFailed(QString path, QString reason)
 void Stacker::onStackSizeChanged(int size)
 {
     getEltInt("stack", "size")->setValue(size, true);
+}
+
+void Stacker::onSaveFailed(QString path)
+{
+    logWarning("Could not save stack to %1", {path});
 }
