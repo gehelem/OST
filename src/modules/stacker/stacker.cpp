@@ -68,9 +68,8 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
 
     connect(mPreProcessWorker, &IngestWorker::conversionFailed, this, &Stacker::onConversionFailed);
     connect(mAlignStackWorker, &StackWorker::stackSizeChanged, this, &Stacker::onStackSizeChanged);
-    connect(mAlignStackWorker, &StackWorker::stackPreviewReady, this, &Stacker::onPreviewReady);
     connect(mSaveWorker, &SaveWorker::saveFailed, this, &Stacker::onSaveFailed);
-    connect(mSaveWorker, &SaveWorker::statsReady, this, &Stacker::onStackStatsReady);
+    connect(mSaveWorker, &SaveWorker::saveComplete, this, &Stacker::onStackSaved);
 
     mPreProcessWorker->start();
     mAlignStackWorker->start();
@@ -329,12 +328,23 @@ void Stacker::subscribeToCameraBlob(const QString &camera)
     logInfo("Subscribed to camera BLOB: %1", {camera});
 }
 
-void Stacker::onPreviewReady(QImage preview)
+void Stacker::onStackSaved(QString path)
 {
-    atomicSaveJpeg(preview, getWebroot() + "/" + getModuleName() + ".jpeg");
+    // loadImage() (not loadFits() directly) - it is the one that calls
+    // generateQImage() afterwards, producing the auto-stretched
+    // rawImage getRawQImage() below returns.
+    fileio reader;
+    if (!reader.loadImage(path))
+    {
+        logWarning("Could not re-read saved stack: %1", {path});
+        return;
+    }
 
-    OST::ImgData dta = getEltImg("image", "image")->value();
+    atomicSaveJpeg(reader.getRawQImage(), getWebroot() + "/" + getModuleName() + ".jpeg");
+
+    OST::ImgData dta = reader.ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
+    dta.mUrlFits = getModuleName() + "_stack.fits";
     dta.isSolved = false;
     getEltImg("image", "image")->setValue(dta, true);
 }
@@ -352,9 +362,4 @@ void Stacker::onStackSizeChanged(int size)
 void Stacker::onSaveFailed(QString path)
 {
     logWarning("Could not save stack to %1", {path});
-}
-
-void Stacker::onStackStatsReady(double min, double max, double mean)
-{
-    logInfo("Stack stats - min: %1 max: %2 mean: %3", {min, max, mean});
 }

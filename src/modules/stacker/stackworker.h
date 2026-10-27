@@ -3,13 +3,17 @@
 
 #include "queueworker.h"
 #include <stackaccumulator.h>
-#include <QImage>
 
 // Align+stack stage - stacking half only for now. No alignment yet
 // (a later milestone): frames are accumulated as they arrive, so this
 // only produces a correct result for a fixed/tracked field; anything
 // that drifts between frames will blur without alignment in front of
 // it.
+//
+// The preview JPEG and image.image stats/histogram are no longer
+// produced here - Stacker re-reads the saved FITS through fileio once
+// SaveWorker::saveComplete fires, which gives the same auto-stretch/
+// stats/histogram pipeline every other module already uses.
 //
 // mAccumulator is owned by and only ever touched from this worker's
 // own thread (inside process()). Reset goes through a
@@ -23,11 +27,6 @@ class StackWorker : public QueueWorker
 
     signals:
         void stackSizeChanged(int size);
-        // Min-max normalized to 8 bits for display only - the
-        // canonical linear result (StackAccumulator::result()) is
-        // never touched. Stands in for the real auto-stretch that
-        // lands with post-processing in a later milestone.
-        void stackPreviewReady(QImage preview);
 
     protected:
         QVariant process(const QVariant &item) override;

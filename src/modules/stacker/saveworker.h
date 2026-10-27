@@ -21,11 +21,11 @@ class SaveWorker : public QueueWorker
 
     signals:
         void saveFailed(QString path);
-        // Re-reads the file just written and reports fileio's own
-        // computed stats (same getStats() every other module already
-        // uses, e.g. focus.cpp) - lets Gilles verify the stack result
-        // actually changes from frame to frame.
-        void statsReady(double min, double max, double mean);
+        // Emitted once the FITS is written - Stacker re-reads it on its
+        // own thread (loadFits() there gives stats/histogram/stretch
+        // via fileio::ImgStats()/getRawQImage(), the same pipeline
+        // every other module already relies on).
+        void saveComplete(QString path);
 
     protected:
         QVariant process(const QVariant &item) override;

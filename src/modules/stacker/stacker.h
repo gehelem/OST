@@ -5,7 +5,6 @@
 
 #include <QFileSystemWatcher>
 #include <QSet>
-#include <QImage>
 
 #if defined(STACKER_MODULE)
 #  define MODULE_INIT Q_DECL_EXPORT
@@ -37,10 +36,14 @@ class MODULE_INIT Stacker : public IndiModule
 
     private slots:
         void onFolderChanged(const QString &path);
-        void onPreviewReady(QImage preview);
         void onConversionFailed(QString path, QString reason);
         void onStackSizeChanged(int size);
-        void onStackStatsReady(double min, double max, double mean);
+        // Re-reads the just-saved FITS through fileio and republishes
+        // image.image (stats + histogram) and the preview jpeg - the
+        // same loadFits()/ImgStats()/getRawQImage() pipeline every
+        // other module already uses, run here on Stacker's own thread
+        // rather than passing fileio's rich ImgData across threads.
+        void onStackSaved(QString path);
         void onSaveFailed(QString path);
 
     private:
