@@ -606,6 +606,11 @@ add_library(oststacker SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stacker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stacker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stacker.qrc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackqueue.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackqueue.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/queueworker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/queueworker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/passthroughworker.h
 )
 target_link_libraries(oststacker PRIVATE
     ostindimodule
