@@ -69,23 +69,7 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     connect(mAlignStackWorker, &StackWorker::stackSizeChanged, this, &Stacker::onStackSizeChanged);
     connect(mAlignStackWorker, &StackWorker::stackPreviewReady, this, &Stacker::onPreviewReady);
     connect(mSaveWorker, &SaveWorker::saveFailed, this, &Stacker::onSaveFailed);
-
-    connect(mPreProcessQueue, &StackQueue::sizeChanged, this, [this](int size)
-    {
-        logDebug("pre-process queue size: %1", {size});
-    });
-    connect(mAlignStackQueue, &StackQueue::sizeChanged, this, [this](int size)
-    {
-        logDebug("align+stack queue size: %1", {size});
-    });
-    connect(mPostProcessQueue, &StackQueue::sizeChanged, this, [this](int size)
-    {
-        logDebug("post-process queue size: %1", {size});
-    });
-    connect(mSaveQueue, &StackQueue::sizeChanged, this, [this](int size)
-    {
-        logDebug("save queue size: %1", {size});
-    });
+    connect(mSaveWorker, &SaveWorker::statsReady, this, &Stacker::onStackStatsReady);
 
     mPreProcessWorker->start();
     mAlignStackWorker->start();
@@ -359,4 +343,9 @@ void Stacker::onStackSizeChanged(int size)
 void Stacker::onSaveFailed(QString path)
 {
     logWarning("Could not save stack to %1", {path});
+}
+
+void Stacker::onStackStatsReady(double min, double max, double mean)
+{
+    logInfo("Stack stats - min: %1 max: %2 mean: %3", {min, max, mean});
 }

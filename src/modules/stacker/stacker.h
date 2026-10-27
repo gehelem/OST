@@ -40,6 +40,7 @@ class MODULE_INIT Stacker : public IndiModule
         void onPreviewReady(QImage preview);
         void onConversionFailed(QString path, QString reason);
         void onStackSizeChanged(int size);
+        void onStackStatsReady(double min, double max, double mean);
         void onSaveFailed(QString path);
 
     private:
