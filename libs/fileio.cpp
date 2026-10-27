@@ -29,8 +29,9 @@ bool fileio::loadImage(QString fileName)
 {
     justLoadBuffer = false;
     QFileInfo newFileInfo(fileName);
+    QString suffix = newFileInfo.suffix().toLower();
     bool success = false;
-    if(newFileInfo.suffix() == "fits" || newFileInfo.suffix() == "fit")
+    if(suffix == "fits" || suffix == "fit")
         success = loadFits(fileName);
     else
         success = loadOtherFormat(fileName);
@@ -43,8 +44,9 @@ bool fileio::loadImageBufferOnly(QString fileName)
 {
     justLoadBuffer = true;
     QFileInfo newFileInfo(fileName);
+    QString suffix = newFileInfo.suffix().toLower();
     bool success = false;
-    if(newFileInfo.suffix() == "fits" || newFileInfo.suffix() == "fit")
+    if(suffix == "fits" || suffix == "fit")
         success = loadFits(fileName);
     else
         success = loadOtherFormat(fileName);
