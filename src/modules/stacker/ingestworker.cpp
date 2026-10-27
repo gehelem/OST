@@ -82,8 +82,14 @@ QVariant IngestWorker::process(const QVariant &item)
         return QVariant();
     }
 
+    // loadImageBufferOnly() skips CalcStats()/CalcHisto()/
+    // generateQImage() - only the buffer/shape are needed here (see
+    // toLinearFloatMat() below), and that work would be thrown away:
+    // stats/histogram are computed exactly once, consistently for
+    // both input modes, when the final stack is re-read in
+    // Stacker::onStackSaved().
     fileio image;
-    if (!image.loadImage(path))
+    if (!image.loadImageBufferOnly(path))
     {
         emit conversionFailed(path, "could not read image");
         return QVariant();

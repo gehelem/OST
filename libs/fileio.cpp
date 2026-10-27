@@ -285,9 +285,9 @@ bool fileio::loadOtherFormat(QString fileName)
 }
 //This method was copied and pasted and modified from the method privateLoad in fitsdata in KStars
 //It loads a FITS file, reads the FITS Headers, and loads the data from the image
-bool fileio::loadBlob(INDI::PropertyBlob pblob, int histoSize, int i)
+bool fileio::loadBlob(INDI::PropertyBlob pblob, int histoSize, int i, bool justLoadBuffer)
 {
-    justLoadBuffer = false;
+    this->justLoadBuffer = justLoadBuffer;
     int status = 0, anynullptr = 0;
     long naxes[3];
 
@@ -405,7 +405,8 @@ bool fileio::loadBlob(INDI::PropertyBlob pblob, int histoSize, int i)
     }
 
     fits_close_file(fptr, &status);
-    generateQImage();
+    if (!justLoadBuffer)
+        generateQImage();
     return true;
 }
 //This method was copied and pasted from Fitsdata in KStars

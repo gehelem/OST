@@ -204,9 +204,15 @@ void Stacker::newBLOB(INDI::PropertyBlob pblob)
 
     // Kept minimal on purpose - this runs on the INDI thread. Decoding
     // happens later, on the pre-process stage's own thread, once this
-    // path is popped off the queue.
+    // path is popped off the queue. justLoadBuffer=true skips stats/
+    // histogram/preview generation here - this capture is immediately
+    // written to disk and re-read from scratch by IngestWorker, so
+    // computing them on this short-lived copy would just be thrown
+    // away. Stats/histogram are computed exactly once, consistently
+    // for both input modes, when the final stack is re-read in
+    // onStackSaved().
     fileio image;
-    image.loadBlob(pblob, 0);
+    image.loadBlob(pblob, 0, 0, true);
 
     QString incomingDir = getWebroot() + "/" + getModuleName() + "/incoming";
     QDir().mkpath(incomingDir);

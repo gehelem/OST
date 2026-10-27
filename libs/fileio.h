@@ -51,7 +51,11 @@ class fileio : public QObject
         {
             return loadBlob(pblob, histoSize, 0);
         }
-        bool loadBlob(INDI::PropertyBlob pblob, int histoSize, int i);
+        // justLoadBuffer skips CalcStats()/generateQImage() the same
+        // way loadImageBufferOnly() does for files - for callers that
+        // only need the raw buffer/shape and would otherwise throw the
+        // stats/histogram/preview away unused.
+        bool loadBlob(INDI::PropertyBlob pblob, int histoSize, int i, bool justLoadBuffer = false);
         bool parseHeader();
         bool saveAsFITS(QString fileName, FITSImage::Statistic &imageStats, uint8_t *m_ImageBuffer, FITSImage::Solution solution,
                         QList<Record> &records, bool hasSolution);
