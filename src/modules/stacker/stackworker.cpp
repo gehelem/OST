@@ -67,6 +67,7 @@ QVariant StackWorker::process(const QVariant &item)
 
     if (!mAccumulator.addFrame(toStack))
     {
+        emit frameRejected(frame.origin, "frame shape/type doesn't match the session's reference");
         return QVariant();
     }
 

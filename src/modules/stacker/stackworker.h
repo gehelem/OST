@@ -41,6 +41,10 @@ class StackWorker : public QueueWorker
     signals:
         void stackSizeChanged(int size);
         void alignmentFailed(QString origin);
+        // mAccumulator.addFrame() rejected the frame - shape/type
+        // doesn't match the session's reference (e.g. a mid-session
+        // resolution change on the input source).
+        void frameRejected(QString origin, QString reason);
 
     protected:
         QVariant process(const QVariant &item) override;

@@ -46,6 +46,7 @@ class MODULE_INIT Stacker : public IndiModule
         void onStackSaved(QString path);
         void onSaveFailed(QString path);
         void onAlignmentFailed(QString origin);
+        void onFrameRejected(QString origin, QString reason);
 
     private:
         void updateProperty(INDI::Property property) override;

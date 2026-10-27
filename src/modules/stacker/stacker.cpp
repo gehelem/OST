@@ -69,6 +69,7 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     connect(mPreProcessWorker, &IngestWorker::conversionFailed, this, &Stacker::onConversionFailed);
     connect(mAlignStackWorker, &StackWorker::stackSizeChanged, this, &Stacker::onStackSizeChanged);
     connect(mAlignStackWorker, &StackWorker::alignmentFailed, this, &Stacker::onAlignmentFailed);
+    connect(mAlignStackWorker, &StackWorker::frameRejected, this, &Stacker::onFrameRejected);
     connect(mSaveWorker, &SaveWorker::saveFailed, this, &Stacker::onSaveFailed);
     connect(mSaveWorker, &SaveWorker::saveComplete, this, &Stacker::onStackSaved);
 
@@ -237,6 +238,7 @@ void Stacker::newBLOB(INDI::PropertyBlob pblob)
 
 void Stacker::ingestPath(const QString &path)
 {
+    logInfo("New frame detected: %1", {path});
     mPreProcessQueue->push(QVariant(path));
 }
 
@@ -388,6 +390,12 @@ void Stacker::onConversionFailed(QString path, QString reason)
 void Stacker::onStackSizeChanged(int size)
 {
     getEltInt("stack", "size")->setValue(size, true);
+    // size == 0 means the session's accumulator was just reset (Stop),
+    // not a frame successfully integrated - nothing to report there.
+    if (size > 0)
+    {
+        logInfo("Stack updated: %1 frame(s)", {size});
+    }
 }
 
 void Stacker::onSaveFailed(QString path)
@@ -398,4 +406,9 @@ void Stacker::onSaveFailed(QString path)
 void Stacker::onAlignmentFailed(QString origin)
 {
     logWarning("Could not align frame %1 against the session's reference - dropped", {origin});
+}
+
+void Stacker::onFrameRejected(QString origin, QString reason)
+{
+    logWarning("Rejected frame %1 : %2", {origin, reason});
 }
