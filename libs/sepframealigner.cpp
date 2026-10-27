@@ -155,17 +155,25 @@ QList<FITSImage::Star> SepFrameAligner::detectStars(const cv::Mat &image, int ma
     return stars;
 }
 
-bool SepFrameAligner::findCorrespondences(const cv::Mat &frame, const cv::Mat &reference,
+void SepFrameAligner::cacheReference(const cv::Mat &reference)
+{
+    mReferenceStars = detectStars(reference, kMaxStars);
+}
+
+bool SepFrameAligner::findCorrespondences(const cv::Mat &frame,
         std::vector<cv::Point2f> &framePoints,
         std::vector<cv::Point2f> &referencePoints) const
 {
-    const QList<FITSImage::Star> frameStars = detectStars(frame, kMaxStars);
-    const QList<FITSImage::Star> referenceStars = detectStars(reference, kMaxStars);
-
-    if (size_t(frameStars.size()) < kMinStars || size_t(referenceStars.size()) < kMinStars)
+    if (size_t(mReferenceStars.size()) < kMinStars)
     {
         return false;
     }
 
-    return matchTriangles(frameStars, referenceStars, framePoints, referencePoints);
+    const QList<FITSImage::Star> frameStars = detectStars(frame, kMaxStars);
+    if (size_t(frameStars.size()) < kMinStars)
+    {
+        return false;
+    }
+
+    return matchTriangles(frameStars, mReferenceStars, framePoints, referencePoints);
 }

@@ -43,15 +43,21 @@ QVariant StackWorker::process(const QVariant &item)
     {
         // First frame of the session becomes the alignment anchor -
         // same anchor the accumulator itself uses for its first frame,
-        // so it's never aligned against anything.
+        // so it's never aligned against anything. Both backends cache
+        // their reference-side analysis now rather than redoing it
+        // on every frame - whichever one is actually selected when
+        // alignment is turned on, so switching backend mid-session
+        // doesn't need a fresh reference first.
         mReferenceFrame = frame.data.clone();
+        mSepAligner->setReference(mReferenceFrame);
+        mOpenCvAligner->setReference(mReferenceFrame);
     }
     else if (mAlignmentEnabled)
     {
         const FrameAligner *aligner = mAlignmentBackend == AlignmentBackend::Sep
                                        ? mSepAligner.get() : mOpenCvAligner.get();
         cv::Mat aligned;
-        if (!aligner->align(frame.data, mReferenceFrame, aligned))
+        if (!aligner->align(frame.data, aligned))
         {
             emit alignmentFailed(frame.origin);
             return QVariant();

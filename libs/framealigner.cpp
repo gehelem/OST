@@ -7,25 +7,48 @@ namespace
 // estimateAffinePartial2D technically accepts 3, but 3 correspondences
 // fit "perfectly" with no inlier left to reject - a handful more
 // gives RANSAC something to actually be robust about.
-constexpr size_t kMinCorrespondences = 4;
+constexpr int kMinCorrespondences = 4;
+
+// A fit RANSAC accepted from a majority of wrong-but-mutually-
+// consistent correspondences (plausible with ambiguous descriptors -
+// see OpenCvFrameAligner, where different stars can look near-
+// identical to a generic feature matcher) is worse than no fit at
+// all: it stacks a confidently misaligned frame instead of dropping
+// it. An absolute floor alone isn't enough - a flood of candidate
+// correspondences (common with ORB on a star field: hundreds of
+// ratio-test survivors, many of them noise) can hand RANSAC enough
+// coincidental agreement to clear a small fixed count. Also require a
+// minimum fraction of all correspondences to be inliers, so a weak
+// fit buried in noise gets rejected rather than accepted.
+constexpr int kMinInliers = 6;
+constexpr double kMinInlierRatio = 0.5;
 }
 
-bool FrameAligner::align(const cv::Mat &frame, const cv::Mat &reference, cv::Mat &aligned) const
+void FrameAligner::setReference(const cv::Mat &reference)
+{
+    mReferenceSize = reference.size();
+    cacheReference(reference);
+}
+
+bool FrameAligner::align(const cv::Mat &frame, cv::Mat &aligned) const
 {
     std::vector<cv::Point2f> framePoints, referencePoints;
-    if (!findCorrespondences(frame, reference, framePoints, referencePoints)
-            || framePoints.size() < kMinCorrespondences)
+    if (!findCorrespondences(frame, framePoints, referencePoints)
+            || int(framePoints.size()) < kMinCorrespondences)
     {
         return false;
     }
 
     cv::Mat inliers;
     cv::Mat transform = cv::estimateAffinePartial2D(framePoints, referencePoints, inliers, cv::RANSAC);
-    if (transform.empty())
+    const int inlierCount = cv::countNonZero(inliers);
+    if (transform.empty()
+            || inlierCount < kMinInliers
+            || inlierCount < kMinInlierRatio * framePoints.size())
     {
         return false;
     }
 
-    cv::warpAffine(frame, aligned, transform, reference.size());
+    cv::warpAffine(frame, aligned, transform, mReferenceSize);
     return true;
 }

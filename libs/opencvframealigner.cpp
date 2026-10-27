@@ -1,5 +1,4 @@
 #include "opencvframealigner.h"
-#include <opencv2/features2d.hpp>
 #include <opencv2/imgproc.hpp>
 
 namespace
@@ -15,33 +14,46 @@ cv::Mat to8Bit(const cv::Mat &image)
 
 }
 
-bool OpenCvFrameAligner::findCorrespondences(const cv::Mat &frame, const cv::Mat &reference,
+void OpenCvFrameAligner::cacheReference(const cv::Mat &reference)
+{
+    const cv::Mat reference8 = to8Bit(reference);
+    cv::Ptr<cv::ORB> orb = cv::ORB::create(500);
+    mReferenceKeypoints.clear();
+    mReferenceDescriptors.release();
+    orb->detectAndCompute(reference8, cv::noArray(), mReferenceKeypoints, mReferenceDescriptors);
+}
+
+bool OpenCvFrameAligner::findCorrespondences(const cv::Mat &frame,
         std::vector<cv::Point2f> &framePoints,
         std::vector<cv::Point2f> &referencePoints) const
 {
-    const cv::Mat frame8 = to8Bit(frame);
-    const cv::Mat reference8 = to8Bit(reference);
+    if (mReferenceDescriptors.empty())
+    {
+        return false;
+    }
 
+    const cv::Mat frame8 = to8Bit(frame);
     cv::Ptr<cv::ORB> orb = cv::ORB::create(500);
 
-    std::vector<cv::KeyPoint> frameKeypoints, referenceKeypoints;
-    cv::Mat frameDescriptors, referenceDescriptors;
+    std::vector<cv::KeyPoint> frameKeypoints;
+    cv::Mat frameDescriptors;
     orb->detectAndCompute(frame8, cv::noArray(), frameKeypoints, frameDescriptors);
-    orb->detectAndCompute(reference8, cv::noArray(), referenceKeypoints, referenceDescriptors);
 
-    if (frameDescriptors.empty() || referenceDescriptors.empty())
+    if (frameDescriptors.empty())
     {
         return false;
     }
 
     cv::BFMatcher matcher(cv::NORM_HAMMING);
     std::vector<std::vector<cv::DMatch>> knnMatches;
-    matcher.knnMatch(frameDescriptors, referenceDescriptors, knnMatches, 2);
+    matcher.knnMatch(frameDescriptors, mReferenceDescriptors, knnMatches, 2);
 
     // Lowe's ratio test: keep a match only when it's clearly better
     // than the runner-up, discarding ambiguous ones instead of feeding
-    // every candidate to RANSAC.
-    constexpr float kRatio = 0.75f;
+    // every candidate to RANSAC. Star-field descriptors are
+    // particularly prone to ambiguity (see the class comment), so this
+    // is deliberately tighter than the usual 0.75 default.
+    constexpr float kRatio = 0.6f;
     for (const auto &candidates : knnMatches)
     {
         if (candidates.size() < 2)
@@ -51,7 +63,7 @@ bool OpenCvFrameAligner::findCorrespondences(const cv::Mat &frame, const cv::Mat
         if (candidates[0].distance < kRatio * candidates[1].distance)
         {
             framePoints.push_back(frameKeypoints[candidates[0].queryIdx].pt);
-            referencePoints.push_back(referenceKeypoints[candidates[0].trainIdx].pt);
+            referencePoints.push_back(mReferenceKeypoints[candidates[0].trainIdx].pt);
         }
     }
 
