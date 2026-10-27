@@ -53,7 +53,8 @@ class StackWorker : public QueueWorker
         // would need its own Q_DECLARE_METATYPE/registration for
         // that - not worth it for a handful of ints.
         void alignmentDiagnostics(QString origin, QString backend, int frameFeatures, int referenceFeatures,
-                                   int frameTriangles, int referenceTriangles, int correspondences, int inliers);
+                                   int frameTriangles, int referenceTriangles, int matchedTrianglePairs,
+                                   int correspondences, int inliers);
 
     protected:
         QVariant process(const QVariant &item) override;

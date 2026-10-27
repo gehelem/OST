@@ -120,13 +120,19 @@ bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSIm
                      std::vector<cv::Point2f> &framePoints, std::vector<cv::Point2f> &referencePoints,
                      FrameAlignerDiagnostics &diagnostics)
 {
-    // Wide enough for real centroid/photometric noise (simulator
-    // frames are noise-free, real ones aren't) - the vote count below
-    // is what actually separates real matches from coincidences now,
-    // not this tolerance being tight.
-    constexpr double kTolerance = 0.03;
+    // Back to the original value - loosening it to 0.03 was a guess
+    // that backfired: with only 10 stars, each one is already shared
+    // by 36 different triangles (C(9,2)), so even a moderate raw
+    // match rate floods most of the >=3-vote threshold through by
+    // sheer combinatorial redundancy, not chance alone (confirmed:
+    // 93 of the 100 possible pairs cleared it at 0.03). A tighter
+    // tolerance cuts the raw match rate directly instead of relying
+    // on the vote count to compensate for it.
+    constexpr double kTolerance = 0.01;
     // A coincidental ratio match landing in more than 2 independent
-    // triangles by chance is vanishingly unlikely with 40 stars.
+    // triangles by chance should be rare even at this star count -
+    // matchedTrianglePairs in the diagnostics shows whether that
+    // still holds.
     constexpr int kMinVotes = 3;
 
     const std::vector<Triangle> frameTriangles = buildTriangles(frameStars);
@@ -150,6 +156,7 @@ bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSIm
                 continue;
             }
 
+            ++diagnostics.matchedTrianglePairs;
             vote(ft.shortVertex, rt.shortVertex);
             vote(ft.midVertex, rt.midVertex);
             vote(ft.longVertex, rt.longVertex);

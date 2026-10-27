@@ -459,12 +459,13 @@ void Stacker::onAlignmentFailed(QString origin)
 }
 
 void Stacker::onAlignmentDiagnostics(QString origin, QString backend, int frameFeatures, int referenceFeatures,
-                                      int frameTriangles, int referenceTriangles, int correspondences, int inliers)
+                                      int frameTriangles, int referenceTriangles, int matchedTrianglePairs,
+                                      int correspondences, int inliers)
 {
     logInfo("Alignment check (%1) for %2 - features %3 vs ref %4, triangles %5 vs ref %6, "
-            "correspondences %7, inliers %8",
+            "matched triangle pairs %7, correspondences %8, inliers %9",
     {backend, origin, frameFeatures, referenceFeatures, frameTriangles, referenceTriangles,
-     correspondences, inliers});
+     matchedTrianglePairs, correspondences, inliers});
 }
 
 void Stacker::onFrameRejected(QString origin, QString reason)

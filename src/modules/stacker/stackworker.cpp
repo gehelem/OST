@@ -63,6 +63,7 @@ QVariant StackWorker::process(const QVariant &item)
         emit alignmentDiagnostics(frame.origin, useSep ? "sep" : "opencv",
                                    diagnostics.frameFeatures, diagnostics.referenceFeatures,
                                    diagnostics.frameTriangles, diagnostics.referenceTriangles,
+                                   diagnostics.matchedTrianglePairs,
                                    diagnostics.correspondences, diagnostics.inliers);
         if (!ok)
         {

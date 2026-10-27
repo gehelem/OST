@@ -16,6 +16,11 @@ struct FrameAlignerDiagnostics
     int referenceFeatures = 0;
     int frameTriangles = 0;
     int referenceTriangles = 0;
+    // Raw count of (frame triangle, reference triangle) pairs whose
+    // ratios matched within tolerance, before vote-based dedup - lets
+    // a loose tolerance (too many raw matches) be told apart from a
+    // vote threshold that's letting too much through. SEP only.
+    int matchedTrianglePairs = 0;
     int correspondences = 0;
     int inliers = 0;
 };

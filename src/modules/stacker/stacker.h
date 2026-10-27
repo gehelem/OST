@@ -48,7 +48,8 @@ class MODULE_INIT Stacker : public IndiModule
         void onAlignmentFailed(QString origin);
         void onFrameRejected(QString origin, QString reason);
         void onAlignmentDiagnostics(QString origin, QString backend, int frameFeatures, int referenceFeatures,
-                                     int frameTriangles, int referenceTriangles, int correspondences, int inliers);
+                                     int frameTriangles, int referenceTriangles, int matchedTrianglePairs,
+                                     int correspondences, int inliers);
 
     private:
         void updateProperty(INDI::Property property) override;
