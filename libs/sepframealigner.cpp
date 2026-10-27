@@ -134,6 +134,10 @@ bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSIm
     // matchedTrianglePairs in the diagnostics shows whether that
     // still holds.
     constexpr int kMinVotes = 3;
+    // Gilles: once enough pairs have real confidence behind them,
+    // there's no point scanning the rest looking for more - stop as
+    // soon as this many distinct pairs have cleared kMinVotes.
+    constexpr int kTargetConfirmedPairs = 10;
 
     const std::vector<Triangle> frameTriangles = buildTriangles(frameStars);
     const std::vector<Triangle> referenceTriangles = buildTriangles(referenceStars);
@@ -145,7 +149,21 @@ bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSIm
     {
         ++votes[qMakePair(frameVertex, referenceVertex)];
     };
+    auto confirmedPairs = [&]()
+    {
+        int confirmed = 0;
+        for (auto it = votes.constBegin(); it != votes.constEnd(); ++it)
+        {
+            confirmed += it.value() >= kMinVotes ? 1 : 0;
+        }
+        return confirmed;
+    };
 
+    // Stars are already brightness-sorted (detectStars()), so
+    // frameTriangles starts with the brightest/most reliable stars -
+    // stopping once there's enough confirmed evidence means the
+    // triangles actually scanned are also the most trustworthy ones,
+    // not an arbitrary subset.
     for (const Triangle &ft : frameTriangles)
     {
         for (const Triangle &rt : referenceTriangles)
@@ -160,6 +178,11 @@ bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSIm
             vote(ft.shortVertex, rt.shortVertex);
             vote(ft.midVertex, rt.midVertex);
             vote(ft.longVertex, rt.longVertex);
+        }
+
+        if (confirmedPairs() >= kTargetConfirmedPairs)
+        {
+            break;
         }
     }
 
@@ -183,10 +206,12 @@ bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSIm
 
 QList<FITSImage::Star> SepFrameAligner::detectStars(const cv::Mat &image, int maxStars) const
 {
-    // Same ResetSolver()/FindStars(stellarSolverProfiles[0]) call as
-    // focus/guider/inspector/sequencer, on the full-resolution buffer,
-    // no pre-scaling of our own - this is proven to work on real
-    // camera frames already, nothing about it to second-guess here.
+    // ResetSolver() on the full-resolution buffer, no pre-scaling of
+    // our own - same as focus/guider/inspector/sequencer, proven to
+    // work on real camera frames already. The Parameters tuning below
+    // (initialKeep) is the normal, sanctioned customization path -
+    // same mechanism Focus::buildStarDetectionParameters() already
+    // uses - not a second-guess of the call itself.
     FITSImage::Statistic stats;
     stats.width = uint16_t(image.cols);
     stats.height = uint16_t(image.rows);
@@ -199,6 +224,21 @@ QList<FITSImage::Star> SepFrameAligner::detectStars(const cv::Mat &image, int ma
     Solver solver;
     solver.ResetSolver(stats, image.data);
 
+    // Same ResetSolver()/FindStars(stellarSolverProfiles[0]) base as
+    // focus/guider/inspector/sequencer, but with Parameters::initialKeep
+    // capped - same customization mechanism Focus::
+    // buildStarDetectionParameters() already uses for its own detection
+    // tuning. initialKeep (default: effectively unlimited) is what
+    // StellarSolver's own extraction loop uses to cap how many sources
+    // get full per-star processing (HFR, deblending) - unlike keepNum,
+    // which only truncates the list afterwards, once that work is
+    // already done. We only ever keep maxStars of them anyway; a
+    // generous 5x margin leaves room for the odd spurious detection
+    // without asking SEP to fully characterize every one of the
+    // (possibly hundreds of) fainter sources a real deep frame has.
+    Parameters params = solver.stellarSolverProfiles[0];
+    params.initialKeep = maxStars * 5;
+
     // FindStars() is async; this nested loop just blocks the calling
     // (align+stack worker) thread until the signal fires, same idea as
     // any synchronous wrapper over a Qt async API. The timeout is a
@@ -207,7 +247,7 @@ QList<FITSImage::Star> SepFrameAligner::detectStars(const cv::Mat &image, int ma
     QEventLoop loop;
     QObject::connect(&solver, &Solver::successSEP, &loop, &QEventLoop::quit);
     QTimer::singleShot(10000, &loop, &QEventLoop::quit);
-    solver.FindStars(solver.stellarSolverProfiles[0]);
+    solver.FindStars(params);
     loop.exec();
 
     QList<FITSImage::Star> stars = solver.stars;
