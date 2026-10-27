@@ -1,0 +1,19 @@
+{
+"p":{
+    "status": {
+        "devcat": "Status",
+        "group": "",
+        "permission": 0,
+        "label": "Status",
+        "order": "00",
+        "e": {
+            "state": {
+                "type": "string",
+                "label": "State",
+                "order": "10",
+                "value": "idle"
+            }
+        }
+    }
+}
+}
