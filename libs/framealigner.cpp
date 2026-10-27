@@ -9,19 +9,16 @@ namespace
 // gives RANSAC something to actually be robust about.
 constexpr int kMinCorrespondences = 4;
 
-// A fit RANSAC accepted from a majority of wrong-but-mutually-
-// consistent correspondences (plausible with ambiguous descriptors -
-// see OpenCvFrameAligner, where different stars can look near-
-// identical to a generic feature matcher) is worse than no fit at
-// all: it stacks a confidently misaligned frame instead of dropping
-// it. An absolute floor alone isn't enough - a flood of candidate
-// correspondences (common with ORB on a star field: hundreds of
-// ratio-test survivors, many of them noise) can hand RANSAC enough
-// coincidental agreement to clear a small fixed count. Also require a
-// minimum fraction of all correspondences to be inliers, so a weak
-// fit buried in noise gets rejected rather than accepted.
+// A handful of solidly-agreeing inliers is enough to trust a fit -
+// Gilles: a correspondence pool where only a small fraction survives
+// isn't itself a problem, as long as enough of them agree on the same
+// transform. An inlier-ratio floor on top of this used to reject
+// exactly that (9 inliers out of 20 correspondences - a perfectly
+// good fit - failed a 50% ratio requirement by one). SEP's own
+// matchTriangles() (sepframealigner.cpp) already keeps the candidate
+// pool small and vote-filtered, so it no longer needs this as a
+// second line of defense the way it did before that was fixed.
 constexpr int kMinInliers = 6;
-constexpr double kMinInlierRatio = 0.5;
 }
 
 void FrameAligner::setReference(const cv::Mat &reference)
@@ -44,9 +41,7 @@ bool FrameAligner::align(const cv::Mat &frame, cv::Mat &aligned, FrameAlignerDia
     cv::Mat inliers;
     cv::Mat transform = cv::estimateAffinePartial2D(framePoints, referencePoints, inliers, cv::RANSAC);
     diagnostics.inliers = transform.empty() ? 0 : cv::countNonZero(inliers);
-    if (transform.empty()
-            || diagnostics.inliers < kMinInliers
-            || diagnostics.inliers < kMinInlierRatio * framePoints.size())
+    if (transform.empty() || diagnostics.inliers < kMinInliers)
     {
         return false;
     }
