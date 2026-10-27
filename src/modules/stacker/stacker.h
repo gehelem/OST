@@ -81,6 +81,10 @@ class MODULE_INIT Stacker : public IndiModule
         // queue sentinel.
         void applyAlignmentConfiguration();
 
+        // Same reasoning as applyAlignmentConfiguration() - pushes
+        // preprocess.* down to the pre-process worker.
+        void applyPreprocessConfiguration();
+
         // Live queue depth / worker busy-idle state, shown in "status"
         // - lets Gilles see where a backlog actually piles up (which
         // stage can't keep up) instead of just a single frame count.

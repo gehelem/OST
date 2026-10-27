@@ -139,6 +139,40 @@
             }
         }
     },
+    "preprocess": {
+        "devcat": "Preprocess",
+        "group": "",
+        "permission": 2,
+        "hasprofile": true,
+        "label": "Pre-processing",
+        "order": "13",
+        "e": {
+            "hotpixelremoval": {
+                "type": "bool",
+                "label": "Remove hot pixels",
+                "order": "10",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "usemasterdark": {
+                "type": "bool",
+                "label": "Subtract master dark",
+                "order": "20",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "masterdarkpath": {
+                "type": "string",
+                "label": "Master dark path",
+                "order": "30",
+                "value": "",
+                "directedit": true,
+                "autoupdate": true
+            }
+        }
+    },
     "image": {
         "devcat": "Status",
         "group": "",

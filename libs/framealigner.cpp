@@ -9,6 +9,23 @@ namespace
 // gives RANSAC something to actually be robust about.
 constexpr int kMinCorrespondences = 4;
 
+// Star detection (SEP) and feature matching (ORB) both need a single-
+// channel buffer - averaging the 3 channels rather than a weighted
+// luminance formula since this only drives geometric correspondence-
+// finding (star/feature positions), not anything photometric; order-
+// independent (no assumption about which plane is R/G/B) is one less
+// thing to get wrong.
+cv::Mat toMono(const cv::Mat &frame)
+{
+    if (frame.channels() == 1)
+    {
+        return frame;
+    }
+    cv::Mat mono;
+    cv::transform(frame, mono, cv::Matx13f(1.f / 3, 1.f / 3, 1.f / 3));
+    return mono;
+}
+
 // A handful of solidly-agreeing inliers is enough to trust a fit -
 // Gilles: a correspondence pool where only a small fraction survives
 // isn't itself a problem, as long as enough of them agree on the same
@@ -24,13 +41,13 @@ constexpr int kMinInliers = 6;
 void FrameAligner::setReference(const cv::Mat &reference)
 {
     mReferenceSize = reference.size();
-    cacheReference(reference);
+    cacheReference(toMono(reference));
 }
 
 bool FrameAligner::align(const cv::Mat &frame, cv::Mat &aligned, FrameAlignerDiagnostics &diagnostics) const
 {
     std::vector<cv::Point2f> framePoints, referencePoints;
-    if (!findCorrespondences(frame, framePoints, referencePoints, diagnostics)
+    if (!findCorrespondences(toMono(frame), framePoints, referencePoints, diagnostics)
             || int(framePoints.size()) < kMinCorrespondences)
     {
         diagnostics.correspondences = int(framePoints.size());

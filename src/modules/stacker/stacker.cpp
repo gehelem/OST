@@ -94,6 +94,7 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     connect(&mFolderWatcher, &QFileSystemWatcher::directoryChanged, this, &Stacker::onFolderChanged);
 
     applyAlignmentConfiguration();
+    applyPreprocessConfiguration();
 
     // Starts stopped, like every other module's actions - play() is
     // what actually arms the folder watch / BLOB subscription.
@@ -158,6 +159,12 @@ void Stacker::onExternalEvent(OST::ExtEvent event)
             (event.prpkey == "alignment" || event.prpkey == "alignmentbackend"))
     {
         applyAlignmentConfiguration();
+        return;
+    }
+
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "preprocess")
+    {
+        applyPreprocessConfiguration();
     }
 }
 
@@ -168,11 +175,13 @@ void Stacker::play()
     getEltString("status", "state")->setValue("running", true);
     applyInputConfiguration();
     // Same reasoning as applyInputConfiguration() just above: a
-    // profile loaded after construction can set alignment.enabled to
-    // true without ever going through onExternalEvent (that only
-    // fires on a live UI edit), leaving the worker's own cached flag
-    // stuck at whatever it was synced to at construction time.
+    // profile loaded after construction can set alignment.enabled (or
+    // preprocess.*) to true without ever going through onExternalEvent
+    // (that only fires on a live UI edit), leaving the worker's own
+    // cached flag stuck at whatever it was synced to at construction
+    // time.
     applyAlignmentConfiguration();
+    applyPreprocessConfiguration();
 }
 
 void Stacker::pause()
@@ -334,6 +343,15 @@ void Stacker::applyAlignmentConfiguration()
     mAlignStackWorker->setAlignmentEnabled(enabled);
     mAlignStackWorker->setAlignmentBackend(useOpenCv ? StackWorker::AlignmentBackend::OpenCv
                                            : StackWorker::AlignmentBackend::Sep);
+}
+
+void Stacker::applyPreprocessConfiguration()
+{
+    bool hotPixelRemoval = getEltBool("preprocess", "hotpixelremoval")->value();
+    bool useMasterDark = getEltBool("preprocess", "usemasterdark")->value();
+    QString masterDarkPath = getString("preprocess", "masterdarkpath");
+
+    mPreProcessWorker->setPreprocessConfig(hotPixelRemoval, useMasterDark, masterDarkPath);
 }
 
 void Stacker::wireQueueStatus(StackQueue *queue, const QString &eltKey)

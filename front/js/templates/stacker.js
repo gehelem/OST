@@ -8,19 +8,23 @@
 //
 // Real property names confirmed against src/modules/stacker/stacker.json:
 // status (state), stack (size), input (folder/blob/path), alignment
-// (enabled), alignmentbackend (sep/opencv), image, plus actions
+// (enabled), alignmentbackend (sep/opencv), preprocess
+// (hotpixelremoval/usemasterdark/masterdarkpath), image, plus actions
 // (play/pause/stop) and devices (camera), both generic to any
 // IndiModule via giveMeAnActions()/giveMeADevice(). otherPanel:false
 // also drops the generic per-device connect/disconnect controls every
 // IndiModule gets (devicesactions/server, not in stacker.json itself)
-// - same move already made in sequencer.js, for the same reason.
+// - same move already made in sequencer.js, for the same reason -
+// which is also why preprocess is folded into the same panel instead
+// of left to the (disabled) catch-all: otherPanel:false would make it
+// unreachable otherwise.
 
 import { buildScaffoldTemplate } from "./scaffold.js";
 
 export const mount = buildScaffoldTemplate(
   [
     { id: "status", foldIntoActions: true, extra: ["stack"] },
-    { id: "alignment", x: 20, y: 210, w: 300, extra: ["alignmentbackend", "input", "devices"] },
+    { id: "alignment", x: 20, y: 210, w: 300, extra: ["alignmentbackend", "input", "devices", "preprocess"] },
   ],
   undefined,
   { imageQuickPanel: false, otherPanel: false },

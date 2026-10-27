@@ -43,7 +43,10 @@ class FrameAligner
         // (or reset) - lets a backend precompute/cache whatever it
         // needs from the reference once instead of redoing identical
         // work on every incoming frame, since the reference never
-        // changes within a session.
+        // changes within a session. reference may be mono or a
+        // debayered 3-channel frame - correspondence-finding always
+        // works on a single-channel proxy (toMono() below); only the
+        // final warp touches the real, possibly multi-channel data.
         void setReference(const cv::Mat &reference);
 
         // Returns false (aligned left untouched) if too few
