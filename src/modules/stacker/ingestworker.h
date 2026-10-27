@@ -30,6 +30,11 @@ class IngestWorker : public QueueWorker
 
     signals:
         void conversionFailed(QString path, QString reason);
+        // Diagnostic: lets Gilles confirm from the log whether a given
+        // frame was actually recognized as Bayer data and what channel
+        // count came out the other end, instead of guessing why a
+        // stack looks mono.
+        void preprocessDiagnostics(QString path, bool bayered, int outputChannels);
 
     protected:
         QVariant process(const QVariant &item) override;

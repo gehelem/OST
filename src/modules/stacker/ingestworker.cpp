@@ -224,6 +224,32 @@ QVariant IngestWorker::process(const QVariant &item)
     }
 
     QString error;
+    StackerFrame frame;
+    frame.origin = path;
+
+    // BLOB input's own newBLOB() loads with a normal, full loadBlob()
+    // call (same as every other module's newBLOB(), e.g. inspector.cpp/
+    // sequencer.cpp) - which debayers a color camera's capture before
+    // it's even written to the "incoming" file here, so this file can
+    // already be 3-channel. Folder-watch input instead gets whatever a
+    // capture tool wrote, normally the raw, still-bayered single-
+    // channel original. Branch on what's actually in the file rather
+    // than assuming either.
+    if (image.getStats().channels == 3)
+    {
+        // Already debayered - hot-pixel/dark don't apply here, same as
+        // ALS's own HotPixelRemover, which skips already-color images
+        // outright (debayering spreads each sensel across neighbours,
+        // so there's no raw per-sensel reading left to correct).
+        if (!debayeredToLinearFloatMat(image, frame.data, error))
+        {
+            emit conversionFailed(path, error);
+            return QVariant();
+        }
+        emit preprocessDiagnostics(path, true, frame.data.channels());
+        return QVariant::fromValue(frame);
+    }
+
     cv::Mat raw;
     if (!rawMonoView(image, raw, error))
     {
@@ -253,9 +279,6 @@ QVariant IngestWorker::process(const QVariant &item)
         }
     }
 
-    StackerFrame frame;
-    frame.origin = path;
-
     if (image.isBayered())
     {
         // isBayered() reflects checkDebayer()'s own result, already
@@ -278,6 +301,8 @@ QVariant IngestWorker::process(const QVariant &item)
     {
         frame.data = work;
     }
+
+    emit preprocessDiagnostics(path, image.isBayered(), frame.data.channels());
 
     return QVariant::fromValue(frame);
 }

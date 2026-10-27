@@ -75,7 +75,19 @@ QVariant StackWorker::process(const QVariant &item)
 
     if (!mAccumulator.addFrame(toStack))
     {
-        emit frameRejected(frame.origin, "frame shape/type doesn't match the session's reference");
+        // Spelled out (channels in particular) rather than a generic
+        // "doesn't match" - the session's reference frame fixes the
+        // format for the whole stack (same source, same debayer
+        // decision, should never change mid-session), so a mismatch
+        // here almost always means one specific frame's channel count
+        // diverged from the reference (e.g. a non-Bayer file mixed
+        // into an otherwise-Bayer sequence) - exactly the failure mode
+        // that silently reduces a whole session to just the reference
+        // frame, with every real frame afterwards dropped here.
+        emit frameRejected(frame.origin,
+                            QString("frame is %1x%2, %3 channel(s) - session reference is %4x%5, %6 channel(s)")
+                            .arg(toStack.cols).arg(toStack.rows).arg(toStack.channels())
+                            .arg(mReferenceFrame.cols).arg(mReferenceFrame.rows).arg(mReferenceFrame.channels()));
         return QVariant();
     }
 

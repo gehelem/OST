@@ -69,6 +69,7 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     mSaveWorker = new SaveWorker("save", mSaveQueue, nullptr, this);
 
     connect(mPreProcessWorker, &IngestWorker::conversionFailed, this, &Stacker::onConversionFailed);
+    connect(mPreProcessWorker, &IngestWorker::preprocessDiagnostics, this, &Stacker::onPreprocessDiagnostics);
     connect(mAlignStackWorker, &StackWorker::stackSizeChanged, this, &Stacker::onStackSizeChanged);
     connect(mAlignStackWorker, &StackWorker::alignmentFailed, this, &Stacker::onAlignmentFailed);
     connect(mAlignStackWorker, &StackWorker::frameRejected, this, &Stacker::onFrameRejected);
@@ -244,15 +245,14 @@ void Stacker::newBLOB(INDI::PropertyBlob pblob)
 
     // Kept minimal on purpose - this runs on the INDI thread. Decoding
     // happens later, on the pre-process stage's own thread, once this
-    // path is popped off the queue. justLoadBuffer=true skips stats/
-    // histogram/preview generation here - this capture is immediately
-    // written to disk and re-read from scratch by IngestWorker, so
-    // computing them on this short-lived copy would just be thrown
-    // away. Stats/histogram are computed exactly once, consistently
-    // for both input modes, when the final stack is re-read in
-    // onStackSaved().
+    // path is popped off the queue. Same loadBlob() call as every
+    // other module's own newBLOB() (e.g. inspector.cpp) - no
+    // justLoadBuffer shortcut here: that skips parseHeader() too, not
+    // just the stats/histogram it was meant to save, and this file's
+    // own header (BAYERPAT in particular) needs to survive into the
+    // FITS written to disk below for IngestWorker to see it.
     fileio image;
-    image.loadBlob(pblob, 0, 0, true);
+    image.loadBlob(pblob, 64);
 
     QString incomingDir = getWebroot() + "/" + getModuleName() + "/incoming";
     QDir().mkpath(incomingDir);
@@ -441,6 +441,8 @@ void Stacker::onStackSaved(QString path)
         return;
     }
 
+    logInfo("Re-read saved stack %1 - channels=%2", {path, int(reader.getStats().channels)});
+
     atomicSaveJpeg(reader.getRawQImage(), getWebroot() + "/" + getModuleName() + ".jpeg");
 
     OST::ImgData dta = reader.ImgStats();
@@ -489,4 +491,10 @@ void Stacker::onAlignmentDiagnostics(QString origin, QString backend, int frameF
 void Stacker::onFrameRejected(QString origin, QString reason)
 {
     logWarning("Rejected frame %1 : %2", {origin, reason});
+}
+
+void Stacker::onPreprocessDiagnostics(QString path, bool bayered, int outputChannels)
+{
+    logInfo("Pre-process check for %1 - bayered=%2, output channels=%3",
+    {path, bayered ? "yes" : "no", outputChannels});
 }

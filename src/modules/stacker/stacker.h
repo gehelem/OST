@@ -50,6 +50,7 @@ class MODULE_INIT Stacker : public IndiModule
         void onAlignmentDiagnostics(QString origin, QString backend, int frameFeatures, int referenceFeatures,
                                      int frameTriangles, int referenceTriangles, int matchedTrianglePairs,
                                      int correspondences, int inliers);
+        void onPreprocessDiagnostics(QString path, bool bayered, int outputChannels);
 
     private:
         void updateProperty(INDI::Property property) override;
