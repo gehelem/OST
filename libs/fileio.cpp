@@ -648,7 +648,6 @@ bool fileio::getSolverOptionsFromFITS()
     // files with [ ] or ( ) in their names.
     if (fits_open_diskfile(&fptr, file.toUtf8().constData(), READONLY, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue(QString::fromUtf8(error_status));
         return false;
@@ -657,7 +656,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_movabs_hdu(fptr, 1, IMAGE_HDU, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue(QString::fromUtf8(error_status));
         fits_close_file(fptr, &status);
@@ -667,7 +665,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_read_key(fptr, TINT, "NAXIS1", &fits_ccd_width, comment, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue("FITS header: cannot find NAXIS1.");
         fits_close_file(fptr, &status);
@@ -677,7 +674,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_read_key(fptr, TINT, "NAXIS2", &fits_ccd_height, comment, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue("FITS header: cannot find NAXIS2.");
         fits_close_file(fptr, &status);
@@ -692,7 +688,6 @@ bool fileio::getSolverOptionsFromFITS()
     {
         if (fits_read_key(fptr, TDOUBLE, "RA", &ra, comment, &status))
         {
-            fits_report_error(stderr, status);
             fits_get_errstatus(status, error_status);
             coord_ok = false;
             logIssue(QString("FITS header: cannot find OBJCTRA (%1).").arg(QString(error_status)));
@@ -713,7 +708,6 @@ bool fileio::getSolverOptionsFromFITS()
     {
         if (fits_read_key(fptr, TDOUBLE, "DEC", &dec, comment, &status))
         {
-            fits_report_error(stderr, status);
             fits_get_errstatus(status, error_status);
             coord_ok = false;
             logIssue(QString("FITS header: cannot find OBJCTDEC (%1).").arg(QString(error_status)));
@@ -751,7 +745,6 @@ bool fileio::getSolverOptionsFromFITS()
         int integer_focal_length = -1;
         if (fits_read_key(fptr, TINT, "FOCALLEN", &integer_focal_length, comment, &status))
         {
-            fits_report_error(stderr, status);
             fits_get_errstatus(status, error_status);
             logIssue(QString("FITS header: cannot find FOCALLEN: (%1).").arg(QString(error_status)));
             fits_close_file(fptr, &status);
@@ -764,7 +757,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_read_key(fptr, TDOUBLE, "PIXSIZE1", &fits_ccd_hor_pixel, comment, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue(QString("FITS header: cannot find PIXSIZE1 (%1).").arg(QString(error_status)));
         fits_close_file(fptr, &status);
@@ -774,7 +766,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_read_key(fptr, TDOUBLE, "PIXSIZE2", &fits_ccd_ver_pixel, comment, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue(QString("FITS header: cannot find PIXSIZE2 (%1).").arg(QString(error_status)));
         fits_close_file(fptr, &status);

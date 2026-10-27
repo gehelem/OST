@@ -360,6 +360,16 @@ void Stacker::onStackSaved(QString path)
     // generateQImage() afterwards, producing the auto-stretched
     // rawImage getRawQImage() below returns.
     fileio reader;
+    // Our own stack FITS has no WCS/OBJCTRA/FOCALLEN cards (synthetic,
+    // no header records written) - fileio logs that as a raw printf()
+    // to stdout by default (logToSignal off), on every single frame.
+    // Routed to logDebug() instead: still inspectable, not spamming
+    // stdout at the default log level.
+    reader.logToSignal = true;
+    connect(&reader, &fileio::logOutput, this, [this](QString text)
+    {
+        logDebug("%1", {text});
+    });
     if (!reader.loadImage(path))
     {
         logWarning("Could not re-read saved stack: %1", {path});
