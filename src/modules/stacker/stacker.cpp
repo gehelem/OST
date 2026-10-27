@@ -1,5 +1,6 @@
 #include "stacker.h"
 #include "stackqueue.h"
+#include "queueworker.h"
 #include "passthroughworker.h"
 #include "ingestworker.h"
 #include "stackworker.h"
@@ -26,6 +27,7 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     setMetadata("thisGitmessage", QString::fromStdString(Version::GIT_COMMIT_SUBJECT));
     setMetadata("description", "Live stacking module (folder watch or camera BLOB input)");
     setMetadata("thisversion", QString::fromStdString(Version::GIT_TAG));
+    setMetadata("template", "stacker");
 
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
 
@@ -72,6 +74,16 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     connect(mAlignStackWorker, &StackWorker::frameRejected, this, &Stacker::onFrameRejected);
     connect(mSaveWorker, &SaveWorker::saveFailed, this, &Stacker::onSaveFailed);
     connect(mSaveWorker, &SaveWorker::saveComplete, this, &Stacker::onStackSaved);
+
+    wireQueueStatus(mPreProcessQueue, "prequeue");
+    wireQueueStatus(mAlignStackQueue, "alignqueue");
+    wireQueueStatus(mPostProcessQueue, "postqueue");
+    wireQueueStatus(mSaveQueue, "savequeue");
+
+    wireWorkerStatus(mPreProcessWorker, "preworker");
+    wireWorkerStatus(mAlignStackWorker, "alignworker");
+    wireWorkerStatus(mPostProcessWorker, "postworker");
+    wireWorkerStatus(mSaveWorker, "saveworker");
 
     mPreProcessWorker->start();
     mAlignStackWorker->start();
@@ -304,7 +316,28 @@ void Stacker::applyAlignmentConfiguration()
 
     mAlignStackWorker->setAlignmentEnabled(enabled);
     mAlignStackWorker->setAlignmentBackend(useOpenCv ? StackWorker::AlignmentBackend::OpenCv
-                                            : StackWorker::AlignmentBackend::Sep);
+                                           : StackWorker::AlignmentBackend::Sep);
+}
+
+void Stacker::wireQueueStatus(StackQueue *queue, const QString &eltKey)
+{
+    connect(queue, &StackQueue::sizeChanged, this, [this, eltKey](int size)
+    {
+        getEltInt("status", eltKey)->setValue(size, true);
+    });
+}
+
+void Stacker::wireWorkerStatus(QueueWorker *worker, const QString &eltKey)
+{
+    getEltLight("status", eltKey)->setValue(OST::Idle, true);
+    connect(worker, &QueueWorker::busy, this, [this, eltKey]()
+    {
+        getEltLight("status", eltKey)->setValue(OST::Busy, true);
+    });
+    connect(worker, &QueueWorker::idle, this, [this, eltKey]()
+    {
+        getEltLight("status", eltKey)->setValue(OST::Idle, true);
+    });
 }
 
 void Stacker::startFolderWatch(const QString &path)

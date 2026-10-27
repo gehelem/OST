@@ -78,6 +78,12 @@ class MODULE_INIT Stacker : public IndiModule
         // queue sentinel.
         void applyAlignmentConfiguration();
 
+        // Live queue depth / worker busy-idle state, shown in "status"
+        // - lets Gilles see where a backlog actually piles up (which
+        // stage can't keep up) instead of just a single frame count.
+        void wireQueueStatus(StackQueue *queue, const QString &eltKey);
+        void wireWorkerStatus(QueueWorker *worker, const QString &eltKey);
+
         // Full paths of *.fit/*.fits files currently in path, sorted.
         QStringList listFitsFiles(const QString &path) const;
 
