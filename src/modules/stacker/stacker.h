@@ -1,6 +1,11 @@
 #ifndef STACKER_MODULE_h_
 #define STACKER_MODULE_h_
 #include <indimodule.h>
+#include <fileio.h>
+
+#include <QFileSystemWatcher>
+#include <QSet>
+#include <QImage>
 
 #if defined(STACKER_MODULE)
 #  define MODULE_INIT Q_DECL_EXPORT
@@ -10,6 +15,7 @@
 
 class StackQueue;
 class QueueWorker;
+class IngestWorker;
 
 class MODULE_INIT Stacker : public IndiModule
 {
@@ -23,13 +29,45 @@ class MODULE_INIT Stacker : public IndiModule
         void onExternalEvent(OST::ExtEvent event) override;
 
     private slots:
-        // Milestone 2 only: pushes a synthetic burst into the first
-        // stage's queue to prove the chain absorbs and drains it
-        // without loss. Removed once real ingestion (milestone 3)
-        // feeds the pipeline instead.
-        void onInjectTestBurst();
+        void onFolderChanged(const QString &path);
+        void onPreviewReady(QImage preview);
 
     private:
+        void updateProperty(INDI::Property property) override;
+        void newBLOB(INDI::PropertyBlob pblob);
+
+        // actions.play/pause/stop - see onExternalEvent(). Mirrors
+        // ALS's start/pause/stop_session(): the pipeline threads
+        // always run, only ingestion is gated by mRunning.
+        void play();
+        void pause();
+        void stop();
+
+        // Reconciles the folder watcher and the camera BLOB
+        // subscription with the current "input"/"devices" property
+        // values. Idempotent and safe to call on every related
+        // property change rather than reacting to individual toggles -
+        // a OneOfMany switch can arrive as several element updates
+        // (see structure.fr.md), so this always converges on the
+        // current state instead of racing on transient ones.
+        void applyInputConfiguration();
+        void startFolderWatch(const QString &path);
+        void stopFolderWatch();
+        void subscribeToCameraBlob(const QString &camera);
+
+        // Full paths of *.fit/*.fits files currently in path, sorted.
+        QStringList listFitsFiles(const QString &path) const;
+
+        // Shared entry point for both input modes - see
+        // notes/NOTES-backend-stacker-module.md: folder watch and BLOB
+        // both converge on "a FITS file is available at this path".
+        void ingestPath(const QString &path);
+
+        bool mRunning = false;
+        QFileSystemWatcher mFolderWatcher;
+        QSet<QString> mKnownFiles;
+        QString mBlobSubscribedCamera;
+
         // Pipeline stages: pre-process -> align+stack -> post-process
         // -> save. Each stage is one dedicated thread fed by its own
         // queue - see notes/NOTES-backend-stacker-module.md.
@@ -38,7 +76,7 @@ class MODULE_INIT Stacker : public IndiModule
         StackQueue *mPostProcessQueue;
         StackQueue *mSaveQueue;
 
-        QueueWorker *mPreProcessWorker;
+        IngestWorker *mPreProcessWorker;
         QueueWorker *mAlignStackWorker;
         QueueWorker *mPostProcessWorker;
         QueueWorker *mSaveWorker;

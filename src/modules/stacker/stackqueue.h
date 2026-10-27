@@ -27,6 +27,9 @@ class StackQueue : public QObject
         // Wakes any blocked pop() so its worker thread can exit.
         void stop();
 
+        // Discards every pending item without processing it.
+        void clear();
+
         int size() const;
 
     signals:

@@ -44,6 +44,14 @@ void StackQueue::stop()
     mNotEmpty.wakeAll();
 }
 
+void StackQueue::clear()
+{
+    QMutexLocker locker(&mMutex);
+    mItems.clear();
+    locker.unlock();
+    emit sizeChanged(0);
+}
+
 int StackQueue::size() const
 {
     QMutexLocker locker(&mMutex);

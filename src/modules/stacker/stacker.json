@@ -14,6 +14,56 @@
                 "value": "idle"
             }
         }
+    },
+    "input": {
+        "devcat": "Input",
+        "group": "",
+        "permission": 2,
+        "rule": 0,
+        "hasprofile": true,
+        "label": "Input source",
+        "order": "10",
+        "e": {
+            "folder": {
+                "type": "bool",
+                "label": "Watch folder",
+                "order": "10",
+                "value": true,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "blob": {
+                "type": "bool",
+                "label": "Camera BLOB",
+                "order": "20",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "path": {
+                "type": "string",
+                "label": "Watched folder path",
+                "order": "30",
+                "value": "",
+                "directedit": true,
+                "autoupdate": true
+            }
+        }
+    },
+    "image": {
+        "devcat": "Status",
+        "group": "",
+        "permission": 0,
+        "label": "Preview",
+        "order": "20",
+        "e": {
+            "image": {
+                "type": "img",
+                "label": "Preview",
+                "order": "10",
+                "urljpeg": "stacker.jpeg"
+            }
+        }
     }
 }
 }

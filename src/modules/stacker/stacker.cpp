@@ -1,8 +1,10 @@
 #include "stacker.h"
 #include "stackqueue.h"
 #include "passthroughworker.h"
+#include "ingestworker.h"
 #include "version.cc"
-#include <QTimer>
+#include <QDir>
+#include <QDateTime>
 
 Stacker *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
@@ -21,37 +23,60 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     setMetadata("description", "Live stacking module (folder watch or camera BLOB input)");
     setMetadata("thisversion", QString::fromStdString(Version::GIT_TAG));
 
+    giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
+
+    giveMeAnActions();
+    OST::PropertyMulti *actions = getProperty("actions");
+    actions->setRule(OST::SwitchsRule::AtMostOne);
+
+    OST::ElementBool *playBtn = new OST::ElementBool("play", "Play", "10", "");
+    playBtn->setValue(false, false);
+    playBtn->setDirectEdit(true);
+    playBtn->setPreIcon("play_arrow");
+    actions->addElt(playBtn);
+
+    OST::ElementBool *pauseBtn = new OST::ElementBool("pause", "Pause", "20", "");
+    pauseBtn->setValue(false, false);
+    pauseBtn->setDirectEdit(true);
+    pauseBtn->setPreIcon("pause");
+    actions->addElt(pauseBtn);
+
+    OST::ElementBool *stopBtn = new OST::ElementBool("stop", "Stop", "30", "");
+    stopBtn->setValue(true, false);
+    stopBtn->setDirectEdit(true);
+    stopBtn->setPreIcon("stop");
+    actions->addElt(stopBtn);
+
     mPreProcessQueue = new StackQueue(this);
     mAlignStackQueue = new StackQueue(this);
     mPostProcessQueue = new StackQueue(this);
     mSaveQueue = new StackQueue(this);
 
-    // Milestone 2: all four stages are plain passthroughs, replaced
-    // one at a time by real logic in later milestones.
-    mPreProcessWorker = new PassthroughWorker("pre-process", mPreProcessQueue, mAlignStackQueue, this);
+    // Pre-process is the first real stage (reads the frame, publishes
+    // a preview). Align+stack/post-process/save are still
+    // passthroughs, replaced one at a time in later milestones.
+    mPreProcessWorker = new IngestWorker("pre-process", mPreProcessQueue, mAlignStackQueue, this);
     mAlignStackWorker = new PassthroughWorker("align+stack", mAlignStackQueue, mPostProcessQueue, this);
     mPostProcessWorker = new PassthroughWorker("post-process", mPostProcessQueue, mSaveQueue, this);
     mSaveWorker = new PassthroughWorker("save", mSaveQueue, nullptr, this);
 
+    connect(mPreProcessWorker, &IngestWorker::previewReady, this, &Stacker::onPreviewReady);
+
     connect(mPreProcessQueue, &StackQueue::sizeChanged, this, [this](int size)
     {
-        logInfo("pre-process queue size: %1", {size});
+        logDebug("pre-process queue size: %1", {size});
     });
     connect(mAlignStackQueue, &StackQueue::sizeChanged, this, [this](int size)
     {
-        logInfo("align+stack queue size: %1", {size});
+        logDebug("align+stack queue size: %1", {size});
     });
     connect(mPostProcessQueue, &StackQueue::sizeChanged, this, [this](int size)
     {
-        logInfo("post-process queue size: %1", {size});
+        logDebug("post-process queue size: %1", {size});
     });
     connect(mSaveQueue, &StackQueue::sizeChanged, this, [this](int size)
     {
-        logInfo("save queue size: %1", {size});
-        if (size == 0)
-        {
-            logInfo("save queue drained");
-        }
+        logDebug("save queue size: %1", {size});
     });
 
     mPreProcessWorker->start();
@@ -59,7 +84,10 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     mPostProcessWorker->start();
     mSaveWorker->start();
 
-    QTimer::singleShot(2000, this, &Stacker::onInjectTestBurst);
+    connect(&mFolderWatcher, &QFileSystemWatcher::directoryChanged, this, &Stacker::onFolderChanged);
+
+    // Starts stopped, like every other module's actions - play() is
+    // what actually arms the folder watch / BLOB subscription.
 }
 
 Stacker::~Stacker()
@@ -77,14 +105,221 @@ Stacker::~Stacker()
 
 void Stacker::onExternalEvent(OST::ExtEvent event)
 {
-    Q_UNUSED(event);
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
+    {
+        if (event.eltkey == "play" && getEltBool("actions", "play")->setValue(true, true))
+        {
+            getEltBool("actions", "pause")->setValue(false, true);
+            getEltBool("actions", "stop")->setValue(false, true);
+            play();
+        }
+        if (event.eltkey == "pause" && getEltBool("actions", "pause")->setValue(true, true))
+        {
+            getEltBool("actions", "play")->setValue(false, true);
+            getEltBool("actions", "stop")->setValue(false, true);
+            pause();
+        }
+        if (event.eltkey == "stop" && getEltBool("actions", "stop")->setValue(true, true))
+        {
+            getEltBool("actions", "play")->setValue(false, true);
+            getEltBool("actions", "pause")->setValue(false, true);
+            stop();
+        }
+        return;
+    }
+
+    if (event.ev == OST::ExtEvType::SV &&
+            (event.prpkey == "input" || event.prpkey == "devices"))
+    {
+        if (mRunning)
+        {
+            applyInputConfiguration();
+        }
+    }
 }
 
-void Stacker::onInjectTestBurst()
+void Stacker::play()
 {
-    logInfo("Injecting synthetic test burst into pre-process queue");
-    for (int i = 0; i < 50; i++)
+    logInfo("Stacker started");
+    mRunning = true;
+    getEltString("status", "state")->setValue("running", true);
+    applyInputConfiguration();
+}
+
+void Stacker::pause()
+{
+    logInfo("Stacker paused");
+    mRunning = false;
+    getEltString("status", "state")->setValue("paused", true);
+    stopFolderWatch();
+}
+
+void Stacker::stop()
+{
+    logInfo("Stacker stopped");
+    mRunning = false;
+    getEltString("status", "state")->setValue("idle", true);
+    stopFolderWatch();
+    mPreProcessQueue->clear();
+    mAlignStackQueue->clear();
+    mPostProcessQueue->clear();
+    // Save queue intentionally left to drain - matches ALS's own
+    // stop_session(), which doesn't purge its save queue either:
+    // flushing already fully-processed frames to disk is harmless.
+}
+
+void Stacker::updateProperty(INDI::Property property)
+{
+    // Chain up: IndiModule::updateProperty() refreshes devices.*'s own
+    // LOV on a CONNECTION change (issue #231) - overriding this method
+    // entirely, as this one does, otherwise silently skips that.
+    IndiModule::updateProperty(property);
+
+    if (QString(property.getName()) == "CCD1")
     {
-        mPreProcessQueue->push(QVariant(i));
+        newBLOB(property);
     }
+}
+
+void Stacker::newBLOB(INDI::PropertyBlob pblob)
+{
+    if (!mRunning)
+    {
+        return;
+    }
+    if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
+    {
+        return;
+    }
+    if (!getEltBool("input", "blob")->value())
+    {
+        return;
+    }
+
+    // Kept minimal on purpose - this runs on the INDI thread. Decoding
+    // happens later, on the pre-process stage's own thread, once this
+    // path is popped off the queue.
+    fileio image;
+    image.loadBlob(pblob, 0);
+
+    QString incomingDir = getWebroot() + "/" + getModuleName() + "/incoming";
+    QDir().mkpath(incomingDir);
+    QString path = incomingDir + "/" + QString::number(QDateTime::currentMSecsSinceEpoch()) + ".fits";
+
+    FITSImage::Statistic stats = image.getStats();
+    QList<fileio::Record> records = image.getRecords();
+    image.saveAsFITS(path, stats, image.getImageBuffer(), FITSImage::Solution(), records, false);
+
+    ingestPath(path);
+}
+
+void Stacker::ingestPath(const QString &path)
+{
+    mPreProcessQueue->push(QVariant(path));
+}
+
+QStringList Stacker::listFitsFiles(const QString &path) const
+{
+    QDir dir(path);
+    const QStringList entries = dir.entryList({"*.fit", "*.fits"}, QDir::Files, QDir::Name);
+    QStringList fullPaths;
+    for (const QString &entry : entries)
+    {
+        fullPaths.append(dir.filePath(entry));
+    }
+    return fullPaths;
+}
+
+void Stacker::onFolderChanged(const QString &path)
+{
+    const QStringList files = listFitsFiles(path);
+    for (const QString &fullPath : files)
+    {
+        if (!mKnownFiles.contains(fullPath))
+        {
+            mKnownFiles.insert(fullPath);
+            ingestPath(fullPath);
+        }
+    }
+}
+
+void Stacker::applyInputConfiguration()
+{
+    bool wantFolder = getEltBool("input", "folder")->value();
+    bool wantBlob = getEltBool("input", "blob")->value();
+    QString path = getString("input", "path");
+    QString camera = getString("devices", "camera");
+
+    if (wantFolder && !path.isEmpty())
+    {
+        startFolderWatch(path);
+    }
+    else
+    {
+        stopFolderWatch();
+    }
+
+    if (wantBlob && !camera.isEmpty())
+    {
+        subscribeToCameraBlob(camera);
+    }
+}
+
+void Stacker::startFolderWatch(const QString &path)
+{
+    if (mFolderWatcher.directories().contains(path))
+    {
+        return;
+    }
+    stopFolderWatch();
+
+    // Baseline: anything already in the folder when watching starts
+    // (or resumes) is ignored - only files that appear afterwards are
+    // ingested.
+    mKnownFiles.clear();
+    for (const QString &existing : listFitsFiles(path))
+    {
+        mKnownFiles.insert(existing);
+    }
+
+    if (mFolderWatcher.addPath(path))
+    {
+        logInfo("Watching folder for new frames: %1", {path});
+    }
+    else
+    {
+        logWarning("Could not watch folder: %1", {path});
+    }
+}
+
+void Stacker::stopFolderWatch()
+{
+    const QStringList dirs = mFolderWatcher.directories();
+    if (!dirs.isEmpty())
+    {
+        mFolderWatcher.removePaths(dirs);
+    }
+}
+
+void Stacker::subscribeToCameraBlob(const QString &camera)
+{
+    if (mBlobSubscribedCamera == camera)
+    {
+        return;
+    }
+    connectDevice(camera);
+    setBLOBMode(B_ALSO, camera.toStdString().c_str(), nullptr);
+    enableDirectBlobAccess(camera.toStdString().c_str(), nullptr);
+    mBlobSubscribedCamera = camera;
+    logInfo("Subscribed to camera BLOB: %1", {camera});
+}
+
+void Stacker::onPreviewReady(QImage preview)
+{
+    atomicSaveJpeg(preview, getWebroot() + "/" + getModuleName() + ".jpeg");
+
+    OST::ImgData dta = getEltImg("image", "image")->value();
+    dta.mUrlJpeg = getModuleName() + ".jpeg";
+    dta.isSolved = false;
+    getEltImg("image", "image")->setValue(dta, true);
 }
