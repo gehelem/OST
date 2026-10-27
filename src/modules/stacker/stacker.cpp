@@ -4,6 +4,7 @@
 #include "ingestworker.h"
 #include "stackworker.h"
 #include "saveworker.h"
+#include "stackresetsentinel.h"
 #include "version.cc"
 #include <QDir>
 #include <QDateTime>
@@ -164,6 +165,14 @@ void Stacker::stop()
     // Save queue intentionally left to drain - matches ALS's own
     // stop_session(), which doesn't purge its save queue either:
     // flushing already fully-processed frames to disk is harmless.
+
+    // Starting a new session from scratch (as opposed to pause/resume,
+    // which keeps accumulating) needs a fresh accumulator - otherwise
+    // the next Play silently drops every frame whose shape/type
+    // doesn't match whatever was accumulated before this Stop (e.g.
+    // switching input source/resolution). Reset is done in order, on
+    // the align+stack worker's own thread, not here.
+    mAlignStackQueue->push(QVariant::fromValue(StackResetSentinel()));
 }
 
 void Stacker::updateProperty(INDI::Property property)

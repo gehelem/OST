@@ -614,6 +614,7 @@ add_library(oststacker SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackerframe.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackresetsentinel.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/stackaccumulator.h

@@ -1,9 +1,17 @@
 #include "stackworker.h"
 #include "stackerframe.h"
+#include "stackresetsentinel.h"
 #include <opencv2/imgproc.hpp>
 
 QVariant StackWorker::process(const QVariant &item)
 {
+    if (item.canConvert<StackResetSentinel>())
+    {
+        mAccumulator.reset();
+        emit stackSizeChanged(0);
+        return QVariant();
+    }
+
     if (!item.canConvert<StackerFrame>())
     {
         return QVariant();

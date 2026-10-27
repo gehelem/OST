@@ -12,9 +12,9 @@
 // it.
 //
 // mAccumulator is owned by and only ever touched from this worker's
-// own thread (inside process()) - no external setMode()/reset() is
-// exposed yet, since doing that safely needs a queue-sentinel rather
-// than a cross-thread call. See notes/NOTES-backend-stacker-module.md.
+// own thread (inside process()). Reset goes through a
+// StackResetSentinel pushed onto the input queue rather than a direct
+// cross-thread call - see notes/NOTES-backend-stacker-module.md.
 class StackWorker : public QueueWorker
 {
         Q_OBJECT
