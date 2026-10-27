@@ -25,14 +25,14 @@ void fileio::deleteImageBuffer()
     }
 }
 
-bool fileio::loadImage(QString fileName)
+bool fileio::loadImage(QString fileName, bool solveOptionsFromHeader)
 {
     justLoadBuffer = false;
     QFileInfo newFileInfo(fileName);
     QString suffix = newFileInfo.suffix().toLower();
     bool success = false;
     if(suffix == "fits" || suffix == "fit")
-        success = loadFits(fileName);
+        success = loadFits(fileName, solveOptionsFromHeader);
     else
         success = loadOtherFormat(fileName);
     if(success)
@@ -56,7 +56,7 @@ bool fileio::loadImageBufferOnly(QString fileName)
 
 //This method was copied and pasted and modified from the method privateLoad in fitsdata in KStars
 //It loads a FITS file, reads the FITS Headers, and loads the data from the image
-bool fileio::loadFits(QString fileName)
+bool fileio::loadFits(QString fileName, bool solveOptionsFromHeader)
 {
     file = fileName;
     int status = 0, anynullptr = 0;
@@ -173,7 +173,8 @@ bool fileio::loadFits(QString fileName)
         if(checkDebayer())
             debayer();
 
-        getSolverOptionsFromFITS();
+        if (solveOptionsFromHeader)
+            getSolverOptionsFromFITS();
         CalcStats(127);
         parseHeader();
     }

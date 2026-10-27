@@ -40,9 +40,16 @@ class fileio : public QObject
         ~fileio();
         void deleteImageBuffer();
         bool logToSignal = false;
-        bool loadImage(QString fileName);
+        // solveOptionsFromHeader controls getSolverOptionsFromFITS() -
+        // plate-solving hints (RA/DEC/focal length/pixel size) read
+        // from the header, irrelevant to a caller that only wants
+        // stats/histogram/preview (e.g. stacker re-reading its own
+        // synthetic FITS, which has no WCS cards at all and would
+        // just log "cannot find X" every time for nothing). Defaults
+        // to true, preserving every existing caller's behavior.
+        bool loadImage(QString fileName, bool solveOptionsFromHeader = true);
         bool loadImageBufferOnly(QString fileName);
-        bool loadFits(QString fileName);
+        bool loadFits(QString fileName, bool solveOptionsFromHeader = true);
         bool loadBlob(INDI::PropertyBlob pblob)
         {
             return loadBlob(pblob, 32);

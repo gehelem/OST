@@ -358,19 +358,14 @@ void Stacker::onStackSaved(QString path)
 {
     // loadImage() (not loadFits() directly) - it is the one that calls
     // generateQImage() afterwards, producing the auto-stretched
-    // rawImage getRawQImage() below returns.
+    // rawImage getRawQImage() below returns. solveOptionsFromHeader
+    // is false: our stack FITS has no WCS/OBJCTRA/FOCALLEN cards
+    // (synthetic, no header records written), and this module never
+    // needs that plate-solving info anyway - without this, fileio
+    // logs a "cannot find X" warning for each missing keyword, every
+    // single frame, for a lookup nobody uses.
     fileio reader;
-    // Our own stack FITS has no WCS/OBJCTRA/FOCALLEN cards (synthetic,
-    // no header records written) - fileio logs that as a raw printf()
-    // to stdout by default (logToSignal off), on every single frame.
-    // Routed to logDebug() instead: still inspectable, not spamming
-    // stdout at the default log level.
-    reader.logToSignal = true;
-    connect(&reader, &fileio::logOutput, this, [this](QString text)
-    {
-        logDebug("%1", {text});
-    });
-    if (!reader.loadImage(path))
+    if (!reader.loadImage(path, false))
     {
         logWarning("Could not re-read saved stack: %1", {path});
         return;
