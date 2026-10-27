@@ -168,9 +168,20 @@ bool fileio::loadFits(QString fileName, bool solveOptionsFromHeader)
         return false;
     }
 
+    // checkDebayer() needs fptr (reads the BAYERPAT header keyword),
+    // so it has to run before the file closes below - always, not
+    // just when !justLoadBuffer, so a caller that only wants the raw
+    // buffer (stacker's IngestWorker, debayering only after its own
+    // hot-pixel/dark correction) can still find out afterwards
+    // whether this file needs it, via isBayered(). debayer() itself
+    // doesn't touch fptr - safe to call later, once the file is
+    // closed, which is why only checkDebayer() moved out of the
+    // justLoadBuffer gate below, not debayer() itself.
+    bool bayered = checkDebayer();
+
     if( !justLoadBuffer )
     {
-        if(checkDebayer())
+        if (bayered)
             debayer();
 
         if (solveOptionsFromHeader)
@@ -416,6 +427,7 @@ bool fileio::checkDebayer()
 {
     int status = 0;
     char bayerPattern[64];
+    mIsBayered = false;
 
     // Let's search for BAYERPAT keyword, if it's not found we return as there is no bayer pattern in this image
     if (fits_read_keyword(fptr, "BAYERPAT", bayerPattern, nullptr, &status))
@@ -447,7 +459,7 @@ bool fileio::checkDebayer()
     fits_read_key(fptr, TINT, "XBAYROFF", &debayerParams.offsetX, nullptr, &status);
     fits_read_key(fptr, TINT, "YBAYROFF", &debayerParams.offsetY, nullptr, &status);
 
-    //HasDebayer = true;
+    mIsBayered = true;
 
     return true;
 }

@@ -75,6 +75,17 @@ class fileio : public QObject
         bool debayer_16bit();
         bool getSolverOptionsFromFITS();
 
+        // Set by checkDebayer() itself (needs the still-open fptr, so
+        // loadFits() always calls it regardless of justLoadBuffer) -
+        // lets a caller using loadImageBufferOnly()/loadFits() with
+        // justLoadBuffer find out afterwards, once the file is
+        // already closed, whether debayer() should be called (which
+        // doesn't need fptr, so it's safe to call later).
+        bool isBayered() const
+        {
+            return mIsBayered;
+        }
+
         bool position_given = false;
         double ra;
         double dec;
@@ -133,6 +144,7 @@ class fileio : public QObject
         bool justLoadBuffer = false;
         StretchParams stretchParams;
         BayerParams debayerParams;
+        bool mIsBayered = false;
         void logIssue(QString messsage);
 
         QImage rawImage;
