@@ -2,9 +2,11 @@
 #include "stackqueue.h"
 #include "passthroughworker.h"
 #include "ingestworker.h"
+#include "stackworker.h"
 #include "version.cc"
 #include <QDir>
 #include <QDateTime>
+#include <QFileInfo>
 
 Stacker *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
@@ -52,15 +54,17 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     mPostProcessQueue = new StackQueue(this);
     mSaveQueue = new StackQueue(this);
 
-    // Pre-process is the first real stage (reads the frame, publishes
-    // a preview). Align+stack/post-process/save are still
-    // passthroughs, replaced one at a time in later milestones.
+    // Pre-process and align+stack are real now (ingestion + decode,
+    // and stacking without alignment yet). Post-process/save are
+    // still passthroughs, replaced in later milestones.
     mPreProcessWorker = new IngestWorker("pre-process", mPreProcessQueue, mAlignStackQueue, this);
-    mAlignStackWorker = new PassthroughWorker("align+stack", mAlignStackQueue, mPostProcessQueue, this);
+    mAlignStackWorker = new StackWorker("align+stack", mAlignStackQueue, mPostProcessQueue, this);
     mPostProcessWorker = new PassthroughWorker("post-process", mPostProcessQueue, mSaveQueue, this);
     mSaveWorker = new PassthroughWorker("save", mSaveQueue, nullptr, this);
 
-    connect(mPreProcessWorker, &IngestWorker::previewReady, this, &Stacker::onPreviewReady);
+    connect(mPreProcessWorker, &IngestWorker::conversionFailed, this, &Stacker::onConversionFailed);
+    connect(mAlignStackWorker, &StackWorker::stackSizeChanged, this, &Stacker::onStackSizeChanged);
+    connect(mAlignStackWorker, &StackWorker::stackPreviewReady, this, &Stacker::onPreviewReady);
 
     connect(mPreProcessQueue, &StackQueue::sizeChanged, this, [this](int size)
     {
@@ -221,11 +225,19 @@ void Stacker::ingestPath(const QString &path)
 QStringList Stacker::listFitsFiles(const QString &path) const
 {
     QDir dir(path);
-    const QStringList entries = dir.entryList({"*.fit", "*.fits"}, QDir::Files, QDir::Name);
+    const QStringList entries = dir.entryList(QDir::Files, QDir::Name);
     QStringList fullPaths;
     for (const QString &entry : entries)
     {
-        fullPaths.append(dir.filePath(entry));
+        // Matched case-insensitively ourselves rather than relying on
+        // QDir's nameFilters - third-party capture tools commonly use
+        // ".FITS" uppercase, see libs/fileio.cpp's own loadImage() fix
+        // for the same issue.
+        QString suffix = QFileInfo(entry).suffix().toLower();
+        if (suffix == "fit" || suffix == "fits")
+        {
+            fullPaths.append(dir.filePath(entry));
+        }
     }
     return fullPaths;
 }
@@ -322,4 +334,14 @@ void Stacker::onPreviewReady(QImage preview)
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.isSolved = false;
     getEltImg("image", "image")->setValue(dta, true);
+}
+
+void Stacker::onConversionFailed(QString path, QString reason)
+{
+    logWarning("Could not use frame %1 : %2", {path, reason});
+}
+
+void Stacker::onStackSizeChanged(int size)
+{
+    getEltInt("stack", "size")->setValue(size, true);
 }

@@ -64,6 +64,21 @@
                 "urljpeg": "stacker.jpeg"
             }
         }
+    },
+    "stack": {
+        "devcat": "Status",
+        "group": "",
+        "permission": 0,
+        "label": "Stack",
+        "order": "15",
+        "e": {
+            "size": {
+                "type": "int",
+                "label": "Stacked frames",
+                "order": "10",
+                "value": 0
+            }
+        }
     }
 }
 }

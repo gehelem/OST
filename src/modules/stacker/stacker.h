@@ -16,6 +16,7 @@
 class StackQueue;
 class QueueWorker;
 class IngestWorker;
+class StackWorker;
 
 class MODULE_INIT Stacker : public IndiModule
 {
@@ -31,6 +32,8 @@ class MODULE_INIT Stacker : public IndiModule
     private slots:
         void onFolderChanged(const QString &path);
         void onPreviewReady(QImage preview);
+        void onConversionFailed(QString path, QString reason);
+        void onStackSizeChanged(int size);
 
     private:
         void updateProperty(INDI::Property property) override;
@@ -77,7 +80,7 @@ class MODULE_INIT Stacker : public IndiModule
         StackQueue *mSaveQueue;
 
         IngestWorker *mPreProcessWorker;
-        QueueWorker *mAlignStackWorker;
+        StackWorker *mAlignStackWorker;
         QueueWorker *mPostProcessWorker;
         QueueWorker *mSaveWorker;
 };

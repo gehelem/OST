@@ -613,13 +613,20 @@ add_library(oststacker SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/passthroughworker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackerframe.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/stackaccumulator.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/stackaccumulator.cpp
 )
+target_include_directories(oststacker PRIVATE ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(oststacker PRIVATE
     ostindimodule
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Concurrent
     Qt${QT_VERSION_MAJOR}::Widgets
     Threads::Threads
+    ${OpenCV_LIBS}
     z
 )
 target_compile_definitions(oststacker PRIVATE STACKER_MODULE)
