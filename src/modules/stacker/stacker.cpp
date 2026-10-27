@@ -167,6 +167,12 @@ void Stacker::play()
     mRunning = true;
     getEltString("status", "state")->setValue("running", true);
     applyInputConfiguration();
+    // Same reasoning as applyInputConfiguration() just above: a
+    // profile loaded after construction can set alignment.enabled to
+    // true without ever going through onExternalEvent (that only
+    // fires on a live UI edit), leaving the worker's own cached flag
+    // stuck at whatever it was synced to at construction time.
+    applyAlignmentConfiguration();
 }
 
 void Stacker::pause()
