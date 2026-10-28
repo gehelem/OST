@@ -53,6 +53,25 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     stopBtn->setPreIcon("stop");
     actions->addElt(stopBtn);
 
+    // Preview-only (see onStackSaved()) - the saved FITS stays the
+    // canonical linear accumulation regardless of this setting. Same
+    // LOV as IndiModule::defineMeAsImager()'s own "stretchmode", kept
+    // in sync by hand since this module doesn't go through it.
+    OST::PropertyMulti *postprocess = new OST::PropertyMulti("postprocess", "Post-processing", OST::ReadWrite,
+            "Postprocess", "", "14", true, false);
+    createProperty(postprocess);
+
+    OST::ElementInt *stretchmode = new OST::ElementInt("stretchmode", "Stretch mode", "10", "");
+    stretchmode->lovAdd(0, "None");
+    stretchmode->lovAdd(1, "Mild");
+    stretchmode->lovAdd(2, "Auto");
+    stretchmode->lovAdd(3, "Strong");
+    stretchmode->setLovConstrained(true);
+    stretchmode->setValue(2, false);
+    stretchmode->setDirectEdit(true);
+    stretchmode->setAutoUpdate(true);
+    postprocess->addElt(stretchmode);
+
     mPreProcessQueue = new StackQueue(this);
     mAlignStackQueue = new StackQueue(this);
     mPostProcessQueue = new StackQueue(this);
@@ -123,6 +142,17 @@ void Stacker::onAfterInit(void)
 
 void Stacker::onExternalEvent(OST::ExtEvent event)
 {
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "postprocess" && event.eltkey == "stretchmode")
+    {
+        // Re-reads the FITS already on disk from the last stack
+        // update - no-op if nothing has been saved yet this session
+        // (mStackDestinationPath doesn't exist on disk).
+        if (!mStackDestinationPath.isEmpty() && QFileInfo::exists(mStackDestinationPath))
+        {
+            onStackSaved(mStackDestinationPath);
+        }
+    }
+
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
         if (event.eltkey == "play" && getEltBool("actions", "play")->setValue(true, true))
@@ -435,6 +465,7 @@ void Stacker::onStackSaved(QString path)
     // logs a "cannot find X" warning for each missing keyword, every
     // single frame, for a lookup nobody uses.
     fileio reader;
+    reader.setStretchMode(stretchModeFromInt(getInt("postprocess", "stretchmode")));
     if (!reader.loadImage(path, false))
     {
         logWarning("Could not re-read saved stack: %1", {path});

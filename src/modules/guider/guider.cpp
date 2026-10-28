@@ -137,6 +137,16 @@ Guider::~Guider()
  */
 void Guider::onExternalEvent(OST::ExtEvent event)
 {
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    {
+        if (_image)
+        {
+            _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            _image->generateQImage();
+            refreshPreviewJpeg();
+        }
+    }
+
     // === EVENTS FROM SEQUENCER ===
 
     // When sequencer starts autofocus, request guiding suspension
@@ -318,6 +328,7 @@ void Guider::newBLOB(INDI::PropertyBlob pblob)
 
     delete _image;
     _image = new fileio();
+    _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
     _image->loadBlob(pblob, 64);
     stats = _image->getStats();
 
@@ -1749,8 +1760,11 @@ void Guider::SMFindStars()
     _solver.FindStars(_solver.stellarSolverProfiles[0]);
 }
 
-void Guider::OnSucessSEP()
+void Guider::refreshPreviewJpeg()
 {
+    if (!_image)
+        return;
+
     OST::ImgData dta = _image->ImgStats();
 
     double ech = getSampling();
@@ -1781,6 +1795,11 @@ void Guider::OnSucessSEP()
     dta.mUrlJpeg = getModuleName() + ".jpeg";
 
     getEltImg("image", "image")->setValue(dta, true);
+}
+
+void Guider::OnSucessSEP()
+{
+    refreshPreviewJpeg();
 
     if (_solver.stars.size() < 3 )
     {

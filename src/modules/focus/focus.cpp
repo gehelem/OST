@@ -55,6 +55,16 @@ Focus::~Focus()
 void Focus::onExternalEvent(OST::ExtEvent event)
 {
 
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    {
+        if (_image)
+        {
+            _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            _image->generateQImage();
+            refreshPreviewJpeg();
+        }
+    }
+
     // Handle external autofocus request from other modules (e.g., sequencer)
     //if (e.type == "requestautofocus" && getModuleName() == e.module)
     //{
@@ -159,6 +169,43 @@ void Focus::updateProperty(INDI::Property p)
 
 }
 
+void Focus::refreshPreviewJpeg()
+{
+    if (!_image)
+        return;
+
+    QString camera = getString("devices", "camera");
+    int quality = getInt("parms", "jpegquality");
+    QImage rawImage = _image->getRawQImage();
+
+    // Sharpness ROI frame, drawn on the preview only (never on the
+    // buffer the analysis itself reads) - see imagequality.h's own doc
+    // comment on laplacianVarianceSharpness() for the matching rect
+    // computation used there.
+    double roiPercent = getFloat("parameters", "sharpnessroi");
+    if (getBool("parameters", "usesharpness") && roiPercent < 100.0)
+    {
+        QImage overlay = rawImage.convertToFormat(QImage::Format_RGB32);
+        overlay.setColorTable(rawImage.colorTable());
+        int rw = qMax(1, int(overlay.width() * roiPercent / 100.0));
+        int rh = qMax(1, int(overlay.height() * roiPercent / 100.0));
+        int rx = (overlay.width() - rw) / 2;
+        int ry = (overlay.height() - rh) / 2;
+        QPainter painter(&overlay);
+        painter.setPen(QPen(Qt::red, 3));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRect(rx, ry, rw, rh);
+        painter.end();
+        rawImage = overlay;
+    }
+
+    atomicSaveJpeg(rawImage, getWebroot() + "/" + getModuleName() + camera + ".jpeg", quality);
+    OST::ImgData dta = _image->ImgStats();
+    dta.mUrlJpeg = getModuleName() + camera + ".jpeg";
+    dta.mUrlFits = getModuleName() + camera + ".FITS";
+    getEltImg("image", "image")->setValue(dta, false);
+}
+
 void Focus::newBLOB(INDI::PropertyBlob b)
 {
     if
@@ -168,38 +215,11 @@ void Focus::newBLOB(INDI::PropertyBlob b)
     {
         delete _image;
         _image = new fileio();
+        _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
         _image->loadBlob(b, 64);
         getProperty("image")->setState(OST::Ok, true);
 
-        int quality = getInt("parms", "jpegquality");
-        QImage rawImage = _image->getRawQImage();
-
-        // Sharpness ROI frame, drawn on the preview only (never on the
-        // buffer the analysis itself reads) - see imagequality.h's own doc
-        // comment on laplacianVarianceSharpness() for the matching rect
-        // computation used there.
-        double roiPercent = getFloat("parameters", "sharpnessroi");
-        if (getBool("parameters", "usesharpness") && roiPercent < 100.0)
-        {
-            QImage overlay = rawImage.convertToFormat(QImage::Format_RGB32);
-            overlay.setColorTable(rawImage.colorTable());
-            int rw = qMax(1, int(overlay.width() * roiPercent / 100.0));
-            int rh = qMax(1, int(overlay.height() * roiPercent / 100.0));
-            int rx = (overlay.width() - rw) / 2;
-            int ry = (overlay.height() - rh) / 2;
-            QPainter painter(&overlay);
-            painter.setPen(QPen(Qt::red, 3));
-            painter.setBrush(Qt::NoBrush);
-            painter.drawRect(rx, ry, rw, rh);
-            painter.end();
-            rawImage = overlay;
-        }
-
-        atomicSaveJpeg(rawImage, getWebroot() + "/" + getModuleName() + QString(b.getDeviceName()) + ".jpeg", quality);
-        OST::ImgData dta = _image->ImgStats();
-        dta.mUrlJpeg = getModuleName() + QString(b.getDeviceName()) + ".jpeg";
-        dta.mUrlFits = getModuleName() + QString(b.getDeviceName()) + ".FITS";
-        getEltImg("image", "image")->setValue(dta, false);
+        refreshPreviewJpeg();
 
         if (pMachine->isRunning())
         {

@@ -42,6 +42,12 @@ class MODULE_INIT Focus : public IndiModule
         void updateProperty(INDI::Property p) override;
         void newBLOB(INDI::PropertyBlob pblob);
 
+        // Regenerates and republishes the preview jpeg from the frame
+        // already held in _image - used both right after a new blob
+        // lands and when "parms.stretchmode" changes on its own,
+        // between frames.
+        void refreshPreviewJpeg();
+
         // "Loop" action: continuous measure-only monitoring, independent of
         // the SCXML autofocus sweep (no focuser move of its own - the user
         // is expected to move it by hand while watching the chart). Runs

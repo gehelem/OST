@@ -132,6 +132,15 @@ class fileio : public QObject
         OST::ImgData ImgStats();
         void generateQImage();
 
+        // Preview-only - never affects what's read back from a saved
+        // FITS, only the QImage/jpeg generateQImage() produces next.
+        // Defaults to Auto, so every caller that never touches this
+        // keeps today's exact behavior.
+        void setStretchMode(StretchMode mode)
+        {
+            mStretchMode = mode;
+        }
+
     private:
         QString file;
         fitsfile *fptr { nullptr };
@@ -143,6 +152,7 @@ class fileio : public QObject
         uint32_t m_ImageBufferSize { 0 };
         bool justLoadBuffer = false;
         StretchParams stretchParams;
+        StretchMode mStretchMode = StretchMode::Auto;
         BayerParams debayerParams;
         bool mIsBayered = false;
         void logIssue(QString messsage);

@@ -1156,10 +1156,19 @@ void fileio::generateQImage()
                     static_cast<int>(stats.height),
                     stats.channels, static_cast<uint16_t>(stats.dataType));
 
-    // Compute new auto-stretch params.
-    StretchParams stretchParams = stretch.computeParams(m_ImageBuffer);
+    if (mStretchMode == StretchMode::None)
+    {
+        // StretchParams1Channel's own default constructor already
+        // means "no stretch" - skip computeParams() entirely.
+        stretch.setParams(StretchParams());
+    }
+    else
+    {
+        const float clippingFactor = mStretchMode == StretchMode::Mild ? -1.5f :
+                                     mStretchMode == StretchMode::Strong ? -4.0f : -2.8f;
+        stretch.setParams(stretch.computeParams(m_ImageBuffer, clippingFactor));
+    }
 
-    stretch.setParams(stretchParams);
     stretch.run(m_ImageBuffer, &rawImage, sampling);
 }
 

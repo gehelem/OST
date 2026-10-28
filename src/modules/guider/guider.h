@@ -62,6 +62,12 @@ class MODULE_INIT Guider  : public IndiModule
         // ==================== INDI Integration ====================
         void newBLOB(INDI::PropertyBlob pblob);          ///< Handle incoming CCD images
 
+        // Redraws and republishes the preview jpeg (star circles
+        // overlay) from the frame/solver results already held - used
+        // both at the end of OnSucessSEP() and when "parms.stretchmode"
+        // changes on its own, between frames.
+        void refreshPreviewJpeg();
+
         // ==================== Image Processing ====================
         QPointer<fileio> _image;       ///< Current image from CCD
         Solver _solver;                ///< Star detection and centroid solver

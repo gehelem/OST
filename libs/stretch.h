@@ -37,6 +37,26 @@ struct StretchParams
     StretchParams1Channel grey_red, green, blue;
 };
 
+// Preview-only stretch strength. None bypasses computeParams() entirely
+// (StretchParams1Channel's own default already means "no stretch").
+// Auto is the clipping factor every caller used before this existed
+// (-2.8 sigma) - the other values just scale that same clipping factor.
+enum class StretchMode { None, Mild, Auto, Strong };
+
+// Maps the "stretchmode" property's LOV value (IndiModule::defineMeAsImager())
+// to the enum above. Any value besides 0/1/3 (including an unset/stale
+// property) falls back to Auto, today's unparameterized behavior.
+inline StretchMode stretchModeFromInt(int value)
+{
+    switch (value)
+    {
+        case 0: return StretchMode::None;
+        case 1: return StretchMode::Mild;
+        case 3: return StretchMode::Strong;
+        default: return StretchMode::Auto;
+    }
+}
+
 class Stretch
 {
     public:
@@ -74,8 +94,11 @@ class Stretch
 
         /**
          * @brief computeParams Automatically generates and sets stretch parameters from the image.
+         * @param clippingFactor Shadows/highlights clipping, in MADN sigmas (negative,
+         * PixInsight STF's own default is -2.8 - every existing caller relied on that
+         * exact value, so it stays the default here too).
          */
-        StretchParams computeParams(uint8_t *input);
+        StretchParams computeParams(uint8_t *input, float clippingFactor = -2.8f);
 
         /**
          * @brief run run the stretch algorithm according to the params given

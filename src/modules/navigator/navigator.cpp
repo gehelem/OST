@@ -75,6 +75,16 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
         //logDebug("Message DP %1", {event.prpkey});
     }
 
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    {
+        if (pImage)
+        {
+            pImage->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            pImage->generateQImage();
+            refreshPreviewJpeg();
+        }
+    }
+
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
         // Issue #237 - none of these 3 buttons ever reflected their own
@@ -229,6 +239,22 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
     //    }
 }
 
+void Navigator::refreshPreviewJpeg()
+{
+    if (!pImage)
+        return;
+
+    QImage rawImage = pImage->getRawQImage();
+    QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
+    im.setColorTable(rawImage.colorTable());
+    int quality = getInt("parms", "jpegquality");
+    atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
+    OST::ImgData dta = pImage->ImgStats();
+    dta.mUrlJpeg = getModuleName() + ".jpeg";
+    dta.isSolved = false;
+    getEltImg("image", "image")->setValue(dta, true);
+}
+
 void Navigator::newBLOB(INDI::PropertyBlob pblob)
 {
     if (
@@ -238,16 +264,9 @@ void Navigator::newBLOB(INDI::PropertyBlob pblob)
         getProperty("actions")->setState(OST::Idle, true);
         delete pImage;
         pImage = new fileio();
+        pImage->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
         pImage->loadBlob(pblob, 64);
-        QImage rawImage = pImage->getRawQImage();
-        QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
-        im.setColorTable(rawImage.colorTable());
-        int quality = getInt("parms", "jpegquality");
-        atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
-        OST::ImgData dta = pImage->ImgStats();
-        dta.mUrlJpeg = getModuleName() + ".jpeg";
-        dta.isSolved = false;
-        getEltImg("image", "image")->setValue(dta, true);
+        refreshPreviewJpeg();
 
         emit newImage();
     }

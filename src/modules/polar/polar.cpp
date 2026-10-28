@@ -50,6 +50,16 @@ Polar::~Polar()
 }
 void Polar::onExternalEvent(OST::ExtEvent event)
 {
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    {
+        if (image)
+        {
+            image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            image->generateQImage();
+            refreshPreviewJpeg();
+        }
+    }
+
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
         if (event.eltkey == "start")
@@ -133,6 +143,22 @@ void Polar::updateProperty(INDI::Property property)
         emit FrameResetDone();
     }
 }
+void Polar::refreshPreviewJpeg()
+{
+    if (!image)
+        return;
+
+    QImage rawImage = image->getRawQImage();
+    QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
+    im.setColorTable(rawImage.colorTable());
+    _lastRawImage = im;  // keep a copy for error overlay
+    int quality = getInt("parms", "jpegquality");
+    atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
+    OST::ImgData dta = image->ImgStats();
+    dta.mUrlJpeg = getModuleName() + ".jpeg";
+    getEltImg("image", "image")->setValue(dta, true);
+}
+
 void Polar::newBLOB(INDI::PropertyBlob  bp)
 {
     if (
@@ -141,16 +167,9 @@ void Polar::newBLOB(INDI::PropertyBlob  bp)
     {
         delete image;
         image = new fileio();
+        image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
         image->loadBlob(bp, 64);
-        QImage rawImage = image->getRawQImage();
-        QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
-        im.setColorTable(rawImage.colorTable());
-        _lastRawImage = im;  // keep a copy for error overlay
-        int quality = getInt("parms", "jpegquality");
-        atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
-        OST::ImgData dta = image->ImgStats();
-        dta.mUrlJpeg = getModuleName() + ".jpeg";
-        getEltImg("image", "image")->setValue(dta, true);
+        refreshPreviewJpeg();
         emit ExposureDone();
     }
 

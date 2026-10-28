@@ -56,6 +56,14 @@ class MODULE_INIT Polar : public IndiModule
         void updateProperty(INDI::Property property) override;
         void newBLOB(INDI::PropertyBlob pblob);
 
+        // Regenerates and republishes the plain (non-overlaid) preview
+        // jpeg from the frame already held in image - used both right
+        // after a new blob lands and when "parms.stretchmode" changes
+        // on its own, between frames. Does not redraw the polar-error
+        // overlay (SMCompute()/SMCorrCompute() own their own redraw,
+        // tied to the alignment procedure's state, not just the frame).
+        void refreshPreviewJpeg();
+
         /*SwitchProperty* _actions;
         NumberProperty* _commonParams;
         NumberProperty* _calParams;

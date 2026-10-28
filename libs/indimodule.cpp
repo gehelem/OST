@@ -1265,6 +1265,25 @@ bool IndiModule::defineMeAsImager()
         pm->addElt(i);
     }
 
+    if (!getStore()["parms"]->getElts()->contains("stretchmode"))
+    {
+        // Preview-only - the canonical FITS/stack buffer this module
+        // reads/writes is never touched, only the generated preview
+        // QImage/jpeg (see fileio::generateQImage()). Auto matches the
+        // fixed auto-stretch every module used before this property
+        // existed.
+        OST::ElementInt* i = new  OST::ElementInt("stretchmode", "Stretch mode", "exp045", "");
+        i->lovAdd(0, "None");
+        i->lovAdd(1, "Mild");
+        i->lovAdd(2, "Auto");
+        i->lovAdd(3, "Strong");
+        i->setLovConstrained(true);
+        i->setValue(2, false);
+        i->setDirectEdit(true);
+        i->setAutoUpdate(true);
+        pm->addElt(i);
+    }
+
     if (!getStore()["parms"]->getElts()->contains("jpegquality"))
     {
         OST::ElementInt* i  = new  OST::ElementInt("jpegquality", "Jpeg quality", "exp050", "");

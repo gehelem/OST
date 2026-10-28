@@ -108,6 +108,16 @@ Sequencer::~Sequencer() {}
 
 void Sequencer::onExternalEvent(OST::ExtEvent event)
 {
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    {
+        if (_image)
+        {
+            _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            _image->generateQImage();
+            refreshPreviewJpeg();
+        }
+    }
+
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
         if (event.eltkey == "startsequence" && getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
@@ -791,17 +801,10 @@ void Sequencer::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QSt
 // INDI callbacks
 // =============================================================================
 
-void Sequencer::newBLOB(INDI::PropertyBlob pblob)
+void Sequencer::refreshPreviewJpeg()
 {
-    if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
+    if (!_image)
         return;
-    if (!pMachine->isRunning() || !pMachine->isActive("Exposing"))
-        return;
-
-    delete _image;
-    _image = new fileio();
-    _image->loadBlob(pblob, 64);
-    stats = _image->getStats();
 
     QImage rawImage = _image->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
@@ -812,6 +815,23 @@ void Sequencer::newBLOB(INDI::PropertyBlob pblob)
     OST::ImgData dta  = _image->ImgStats();
     dta.mUrlJpeg      = getModuleName() + ".jpeg";
     getEltImg("image", "image")->setValue(dta, true);
+}
+
+void Sequencer::newBLOB(INDI::PropertyBlob pblob)
+{
+    if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
+        return;
+    if (!pMachine->isRunning() || !pMachine->isActive("Exposing"))
+        return;
+
+    delete _image;
+    _image = new fileio();
+    _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+    _image->loadBlob(pblob, 64);
+    stats = _image->getStats();
+
+    refreshPreviewJpeg();
+
     QString tt = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss_zzz");
     QStorageInfo storage(mCurrentFolder);
     qint64 freeBytes  = storage.bytesFree();
