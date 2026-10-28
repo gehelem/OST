@@ -64,7 +64,7 @@ class MODULE_INIT Guider  : public IndiModule
 
         // Redraws and republishes the preview jpeg (star circles
         // overlay) from the frame/solver results already held - used
-        // both at the end of OnSucessSEP() and when "parms.stretchmode"
+        // both at the end of OnSucessSEP() and when "imgparms.stretch"
         // changes on its own, between frames.
         void refreshPreviewJpeg();
 

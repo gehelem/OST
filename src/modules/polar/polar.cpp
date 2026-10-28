@@ -50,11 +50,11 @@ Polar::~Polar()
 }
 void Polar::onExternalEvent(OST::ExtEvent event)
 {
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
     {
         if (image)
         {
-            image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
             image->generateQImage();
             refreshPreviewJpeg();
         }
@@ -152,7 +152,7 @@ void Polar::refreshPreviewJpeg()
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     _lastRawImage = im;  // keep a copy for error overlay
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
     OST::ImgData dta = image->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
@@ -167,7 +167,7 @@ void Polar::newBLOB(INDI::PropertyBlob  bp)
     {
         delete image;
         image = new fileio();
-        image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+        image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
         image->loadBlob(bp, 64);
         refreshPreviewJpeg();
         emit ExposureDone();

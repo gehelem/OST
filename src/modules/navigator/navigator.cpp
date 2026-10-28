@@ -75,11 +75,11 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
         //logDebug("Message DP %1", {event.prpkey});
     }
 
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
     {
         if (pImage)
         {
-            pImage->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            pImage->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
             pImage->generateQImage();
             refreshPreviewJpeg();
         }
@@ -247,7 +247,7 @@ void Navigator::refreshPreviewJpeg()
     QImage rawImage = pImage->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
     OST::ImgData dta = pImage->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
@@ -264,7 +264,7 @@ void Navigator::newBLOB(INDI::PropertyBlob pblob)
         getProperty("actions")->setState(OST::Idle, true);
         delete pImage;
         pImage = new fileio();
-        pImage->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+        pImage->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
         pImage->loadBlob(pblob, 64);
         refreshPreviewJpeg();
 

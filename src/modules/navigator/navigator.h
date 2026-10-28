@@ -44,7 +44,7 @@ class MODULE_INIT Navigator : public IndiModule
 
         // Regenerates and republishes the preview jpeg from the frame
         // already held in pImage - used both right after a new blob
-        // lands and when "parms.stretchmode" changes on its own,
+        // lands and when "imgparms.stretch" changes on its own,
         // between frames.
         void refreshPreviewJpeg();
 

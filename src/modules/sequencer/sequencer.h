@@ -78,7 +78,7 @@ class MODULE_INIT Sequencer: public IndiModule
 
         // Regenerates and republishes the preview jpeg from the frame
         // already held in _image - used both right after a new blob
-        // lands and when "parms.stretchmode" changes on its own,
+        // lands and when "imgparms.stretch" changes on its own,
         // between frames.
         void refreshPreviewJpeg();
         void OnSucessSEP();

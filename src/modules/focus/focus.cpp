@@ -55,11 +55,11 @@ Focus::~Focus()
 void Focus::onExternalEvent(OST::ExtEvent event)
 {
 
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
     {
         if (_image)
         {
-            _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
             _image->generateQImage();
             refreshPreviewJpeg();
         }
@@ -175,7 +175,7 @@ void Focus::refreshPreviewJpeg()
         return;
 
     QString camera = getString("devices", "camera");
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     QImage rawImage = _image->getRawQImage();
 
     // Sharpness ROI frame, drawn on the preview only (never on the
@@ -215,7 +215,7 @@ void Focus::newBLOB(INDI::PropertyBlob b)
     {
         delete _image;
         _image = new fileio();
-        _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+        _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
         _image->loadBlob(b, 64);
         getProperty("image")->setState(OST::Ok, true);
 

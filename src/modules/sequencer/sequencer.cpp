@@ -108,11 +108,11 @@ Sequencer::~Sequencer() {}
 
 void Sequencer::onExternalEvent(OST::ExtEvent event)
 {
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
     {
         if (_image)
         {
-            _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
             _image->generateQImage();
             refreshPreviewJpeg();
         }
@@ -809,7 +809,7 @@ void Sequencer::refreshPreviewJpeg()
     QImage rawImage = _image->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
 
     OST::ImgData dta  = _image->ImgStats();
@@ -826,7 +826,7 @@ void Sequencer::newBLOB(INDI::PropertyBlob pblob)
 
     delete _image;
     _image = new fileio();
-    _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
     _image->loadBlob(pblob, 64);
     stats = _image->getStats();
 

@@ -177,13 +177,13 @@
         "devcat": "Status",
         "group": "",
         "permission": 0,
-        "label": "Preview",
+        "label": "Image",
         "order": "20",
         "e": {
             "image": {
                 "type": "img",
-                "label": "Preview",
-                "order": "10",
+                "label": "Image",
+                "order": "00",
                 "urljpeg": "stacker.jpeg"
             }
         }

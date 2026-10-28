@@ -58,7 +58,7 @@ class MODULE_INIT Polar : public IndiModule
 
         // Regenerates and republishes the plain (non-overlaid) preview
         // jpeg from the frame already held in image - used both right
-        // after a new blob lands and when "parms.stretchmode" changes
+        // after a new blob lands and when "imgparms.stretch" changes
         // on its own, between frames. Does not redraw the polar-error
         // overlay (SMCompute()/SMCorrCompute() own their own redraw,
         // tied to the alignment procedure's state, not just the frame).

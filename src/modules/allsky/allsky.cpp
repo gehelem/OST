@@ -347,7 +347,7 @@ void Allsky::newBLOB(INDI::PropertyBlob pblob)
         getProperty("actions")->setState(OST::Ok, true);
         delete _image;
         _image = new fileio();
-        _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+        _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
         _image->loadBlob(pblob, 64);
 
         QList<fileio::Record> rec = _image->getRecords();
@@ -492,7 +492,7 @@ void Allsky::newBLOB(INDI::PropertyBlob pblob)
 
         p.end();
 
-        int quality = getInt("parms", "jpegquality");
+        int quality = getInt("imgparms", "jpegquality");
         atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + QString(pblob.getDeviceName()) + ".jpeg", quality);
         OST::ImgData dta = _image->ImgStats();
         dta.mUrlJpeg = getModuleName() + QString(pblob.getDeviceName()) + ".jpeg";

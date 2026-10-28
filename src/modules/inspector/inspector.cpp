@@ -217,7 +217,7 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
     //qDebug() << "Inspector::onExternalEventBase event = " << OST::ExtEvToString(event.ev) << " p=" << event.prpkey << " e=" <<
     //         event.eltkey << " l=" << event.lovkey << " i=" << event.line;
 
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "parms" && event.eltkey == "stretchmode")
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
     {
         // Only the plain raw-image preview is redrawn immediately -
         // the HFR/shape/corners/collimation maps depend on the SEP
@@ -225,7 +225,7 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
         // stretch mode on the next frame via newBLOB().
         if (_image)
         {
-            _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+            _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
             _image->generateQImage();
             publishRawImage();
         }
@@ -370,7 +370,7 @@ void Inspector::newBLOB(INDI::PropertyBlob pblob)
         getProperty("actions")->setState(OST::Ok, true);
         delete _image;
         _image = new fileio();
-        _image->setStretchMode(stretchModeFromInt(getInt("parms", "stretchmode")));
+        _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
         _image->loadBlob(pblob, 64);
         // testing : load fits, comment previous and uncomment **2** lines below
         //_image->loadFits("/pathoftheimage/Light_LLL_008.fits");
@@ -434,7 +434,7 @@ void Inspector::publishRawImage(void)
     QImage rawImage = _image->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
 
     OST::ImgData dta = _image->ImgStats();
