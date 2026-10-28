@@ -3,6 +3,9 @@
 #include <basemodule.h>
 #include <baseclient.h>
 #include <basedevice.h>
+#include <fileio.h>
+#include <QMutex>
+#include <functional>
 
 
 
@@ -55,6 +58,52 @@ class IndiModule : public Basemodule, public INDI::BaseClient
          */
         bool onExternalEventIndi(OST::ExtEvent event) override;
 
+        // Dispatched once, centrally, by onExternalEventIndi() whenever
+        // "imgparms.stretch" changes. Default implementation redraws
+        // _image's preview (see below) and calls refreshPreview() -
+        // every module built on _image/loadImageFromBlob() gets this for
+        // free, no override needed. Stacker overrides it with its own
+        // logic instead, since it has no resident _image at all (it
+        // re-reads the already-saved stack FITS from disk on demand).
+        virtual void onStretchModeChanged();
+
+        // Override to redraw/republish this module's own preview (plain
+        // or with an overlay) from the frame already held in _image.
+        // Called automatically by onStretchModeChanged() above - the
+        // module itself should also call it right after
+        // loadImageFromBlob()/loadImageFromFits() wherever an immediate
+        // preview is wanted (pass it as that call's afterLoad lambda).
+        // No-op by default (e.g. Allsky, whose stacked output can't be
+        // retroactively re-stretched, never overrides this).
+        virtual void refreshPreview() {}
+
+        // The module's single resident working/preview frame. The only
+        // sanctioned way to assign it is through loadImageFromBlob()/
+        // loadImageFromFits() below - both apply "imgparms.stretch"
+        // automatically and hold mImageMutex for the whole load (plus
+        // afterLoad(), which runs while still holding it), so a module
+        // never has to touch stretch mode or locking itself.
+        QPointer<fileio> _image;
+
+        // Guards _image against loadImageFromBlob()/loadImageFromFits()
+        // (called from newBLOB(), which runs on the INDI client thread)
+        // racing with onStretchModeChanged() (module's own thread,
+        // triggered by a frontend "imgparms.stretch" edit).
+        QMutex mImageMutex;
+
+        // Replaces _image with a freshly loaded BLOB frame, current
+        // "imgparms.stretch" already applied, then runs afterLoad()
+        // (e.g. to compute stats or call refreshPreview()) before
+        // releasing mImageMutex - call from newBLOB() instead of
+        // manually deleting/reassigning _image. Returns loadBlob()'s
+        // own success/failure.
+        bool loadImageFromBlob(INDI::PropertyBlob pblob, int histoSize = 64,
+                                const std::function<void()> &afterLoad = nullptr);
+
+        // Same as above, loading from a FITS file on disk instead of a
+        // BLOB (e.g. a module's "load a reference frame from disk"
+        // action).
+        bool loadImageFromFits(const QString &path, const std::function<void()> &afterLoad = nullptr);
 
     protected:
 

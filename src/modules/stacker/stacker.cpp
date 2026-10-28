@@ -128,19 +128,19 @@ void Stacker::onAfterInit(void)
     mSaveWorker->setDestinationPath(mStackDestinationPath);
 }
 
+void Stacker::onStretchModeChanged()
+{
+    // Re-reads the FITS already on disk from the last stack update -
+    // no-op if nothing has been saved yet this session
+    // (mStackDestinationPath doesn't exist on disk).
+    if (!mStackDestinationPath.isEmpty() && QFileInfo::exists(mStackDestinationPath))
+    {
+        onStackSaved(mStackDestinationPath);
+    }
+}
+
 void Stacker::onExternalEvent(OST::ExtEvent event)
 {
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
-    {
-        // Re-reads the FITS already on disk from the last stack
-        // update - no-op if nothing has been saved yet this session
-        // (mStackDestinationPath doesn't exist on disk).
-        if (!mStackDestinationPath.isEmpty() && QFileInfo::exists(mStackDestinationPath))
-        {
-            onStackSaved(mStackDestinationPath);
-        }
-    }
-
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
         if (event.eltkey == "play" && getEltBool("actions", "play")->setValue(true, true))

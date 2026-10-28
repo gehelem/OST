@@ -39,14 +39,14 @@ class MODULE_INIT Navigator : public IndiModule
     protected:
         void onExternalEvent(OST::ExtEvent event) override;
 
+        // Regenerates and republishes the preview jpeg from the frame
+        // already held in _image - called automatically by
+        // IndiModule::onStretchModeChanged(), and right after a new
+        // blob lands via newBLOB()'s loadImageFromBlob() afterLoad.
+        void refreshPreview() override;
+
     private:
         void newBLOB(INDI::PropertyBlob pblob);
-
-        // Regenerates and republishes the preview jpeg from the frame
-        // already held in pImage - used both right after a new blob
-        // lands and when "imgparms.stretch" changes on its own,
-        // between frames.
-        void refreshPreviewJpeg();
 
         void initIndi(void);
 
@@ -61,8 +61,6 @@ class MODULE_INIT Navigator : public IndiModule
 
 
         QString mState = "idle";
-
-        QPointer<fileio> pImage;
 
         StellarSolver stellarSolver;
         QList<FITSImage::Star> stars;

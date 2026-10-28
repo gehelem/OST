@@ -212,24 +212,11 @@ bool Inspector::hasFocuser(void)
     return !getString("devices", "focuser").isEmpty();
 }
 
+
 void Inspector::onExternalEvent(OST::ExtEvent event)
 {
     //qDebug() << "Inspector::onExternalEventBase event = " << OST::ExtEvToString(event.ev) << " p=" << event.prpkey << " e=" <<
     //         event.eltkey << " l=" << event.lovkey << " i=" << event.line;
-
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
-    {
-        // Only the plain raw-image preview is redrawn immediately -
-        // the HFR/shape/corners/collimation maps depend on the SEP
-        // solver's own (asynchronous) results and just pick up the new
-        // stretch mode on the next frame via newBLOB().
-        if (_image)
-        {
-            _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-            _image->generateQImage();
-            publishRawImage();
-        }
-    }
 
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
@@ -305,13 +292,12 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
     if (event.ev == OST::ExtEvType::J2 && event.prpkey == "fileselect" && event.eltkey == "name")
     {
         getProperty("actions")->setState(OST::Ok, true);
-        delete _image;
-        _image = new fileio();
         logDebug(" file = %1", {getString("fileselect", "name")});
-        _image->loadFits(getString("fileselect", "name"));
-        _image->generateQImage();
-        stats = _image->getStats();
-        mState = "single";
+        loadImageFromFits(getString("fileselect", "name"), [this]()
+        {
+            stats = _image->getStats();
+            mState = "single";
+        });
         emit newImage();
     }
 }
@@ -368,14 +354,10 @@ void Inspector::newBLOB(INDI::PropertyBlob pblob)
     )
     {
         getProperty("actions")->setState(OST::Ok, true);
-        delete _image;
-        _image = new fileio();
-        _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-        _image->loadBlob(pblob, 64);
-        // testing : load fits, comment previous and uncomment **2** lines below
-        //_image->loadFits("/pathoftheimage/Light_LLL_008.fits");
-        //_image->generateQImage();
-        stats = _image->getStats();
+        loadImageFromBlob(pblob, 64, [this]()
+        {
+            stats = _image->getStats();
+        });
         emit newImage();
     }
 }
@@ -427,7 +409,7 @@ void Inspector::finishSingle(void)
     mState = "idle";
 }
 
-void Inspector::publishRawImage(void)
+void Inspector::refreshPreview()
 {
     if (!_image)
         return;
@@ -487,7 +469,7 @@ void Inspector::OnNewImage()
     getEltLight("states", "analyzing")->setValue(OST::Idle, true);
 
     if (!doCollim)
-        publishRawImage();
+        refreshPreview();
 
     if (mState == "loop")
         Shoot();

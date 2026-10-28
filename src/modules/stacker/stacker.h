@@ -34,6 +34,9 @@ class MODULE_INIT Stacker : public IndiModule
     public slots:
         void onExternalEvent(OST::ExtEvent event) override;
 
+    protected:
+        void onStretchModeChanged() override;
+
     private slots:
         void onFolderChanged(const QString &path);
         void onConversionFailed(QString path, QString reason);

@@ -38,15 +38,15 @@ class MODULE_INIT Focus : public IndiModule
         void OnLoopSucessSEP();
     protected:
         void onExternalEvent(OST::ExtEvent event) override;
+
+        // Redraws and republishes the preview jpeg (ROI overlay) from
+        // the frame already held in _image - called automatically by
+        // IndiModule::onStretchModeChanged(), and right after a new
+        // blob lands via newBLOB()'s loadImageFromBlob() afterLoad.
+        void refreshPreview() override;
     private:
         void updateProperty(INDI::Property p) override;
         void newBLOB(INDI::PropertyBlob pblob);
-
-        // Regenerates and republishes the preview jpeg from the frame
-        // already held in _image - used both right after a new blob
-        // lands and when "imgparms.stretch" changes on its own,
-        // between frames.
-        void refreshPreviewJpeg();
 
         // "Loop" action: continuous measure-only monitoring, independent of
         // the SCXML autofocus sweep (no focuser move of its own - the user
@@ -116,7 +116,6 @@ class MODULE_INIT Focus : public IndiModule
         QList<std::vector<double>> _zoneHfdvector;
         QList<std::vector<double>> _zoneCoefficients;
 
-        QPointer<fileio> _image;
         Solver _solver;
         FITSImage::Statistic stats;
 

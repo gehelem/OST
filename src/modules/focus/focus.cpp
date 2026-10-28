@@ -55,16 +55,6 @@ Focus::~Focus()
 void Focus::onExternalEvent(OST::ExtEvent event)
 {
 
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
-    {
-        if (_image)
-        {
-            _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-            _image->generateQImage();
-            refreshPreviewJpeg();
-        }
-    }
-
     // Handle external autofocus request from other modules (e.g., sequencer)
     //if (e.type == "requestautofocus" && getModuleName() == e.module)
     //{
@@ -169,7 +159,7 @@ void Focus::updateProperty(INDI::Property p)
 
 }
 
-void Focus::refreshPreviewJpeg()
+void Focus::refreshPreview()
 {
     if (!_image)
         return;
@@ -213,13 +203,11 @@ void Focus::newBLOB(INDI::PropertyBlob b)
         (QString(b.getDeviceName()) == getString("devices", "camera")) && (pMachine->isRunning() || _loopRunning)
     )
     {
-        delete _image;
-        _image = new fileio();
-        _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-        _image->loadBlob(b, 64);
-        getProperty("image")->setState(OST::Ok, true);
-
-        refreshPreviewJpeg();
+        loadImageFromBlob(b, 64, [this]()
+        {
+            getProperty("image")->setState(OST::Ok, true);
+            refreshPreview();
+        });
 
         if (pMachine->isRunning())
         {

@@ -75,16 +75,6 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
         //logDebug("Message DP %1", {event.prpkey});
     }
 
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
-    {
-        if (pImage)
-        {
-            pImage->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-            pImage->generateQImage();
-            refreshPreviewJpeg();
-        }
-    }
-
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
         // Issue #237 - none of these 3 buttons ever reflected their own
@@ -239,17 +229,17 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
     //    }
 }
 
-void Navigator::refreshPreviewJpeg()
+void Navigator::refreshPreview()
 {
-    if (!pImage)
+    if (!_image)
         return;
 
-    QImage rawImage = pImage->getRawQImage();
+    QImage rawImage = _image->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
-    OST::ImgData dta = pImage->ImgStats();
+    OST::ImgData dta = _image->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.isSolved = false;
     getEltImg("image", "image")->setValue(dta, true);
@@ -262,11 +252,10 @@ void Navigator::newBLOB(INDI::PropertyBlob pblob)
     )
     {
         getProperty("actions")->setState(OST::Idle, true);
-        delete pImage;
-        pImage = new fileio();
-        pImage->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-        pImage->loadBlob(pblob, 64);
-        refreshPreviewJpeg();
+        loadImageFromBlob(pblob, 64, [this]()
+        {
+            refreshPreview();
+        });
 
         emit newImage();
     }
@@ -294,7 +283,7 @@ void Navigator::OnNewImage()
     {
         double wra = ra * 360 / 24;
         double wde = dec;
-        stellarSolver.loadNewImageBuffer(pImage->getStats(), pImage->getImageBuffer());
+        stellarSolver.loadNewImageBuffer(_image->getStats(), _image->getImageBuffer());
         QStringList folders;
         folders.append("/usr/share/astrometry/");
         stellarSolver.setIndexFolderPaths(folders);
@@ -492,7 +481,7 @@ void Navigator::OnSucessSolve()
     double solvedRA = solution.ra * 24 / 360;
     double solvedDEC = solution.dec;
     // Update image with solve data
-    OST::ImgData dta = pImage->ImgStats();
+    OST::ImgData dta = _image->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.solverRA = solvedRA;
     dta.solverDE = solvedDEC;

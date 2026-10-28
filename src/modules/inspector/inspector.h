@@ -52,6 +52,13 @@ class MODULE_INIT Inspector : public IndiModule
     protected:
         void onExternalEvent(OST::ExtEvent event) override;
 
+        // Only the plain raw-image preview is redrawn immediately (see
+        // IndiModule::onStretchModeChanged()) - the HFR/shape/corners/
+        // collimation maps depend on the SEP solver's own (asynchronous)
+        // results and just pick up the new stretch mode on the next
+        // frame via newBLOB().
+        void refreshPreview() override;
+
     private:
         void newBLOB(INDI::PropertyBlob pblob);
 
@@ -90,12 +97,9 @@ class MODULE_INIT Inspector : public IndiModule
         bool goExtra(void);
         bool hasFocuser(void);
 
-        void publishRawImage(void);
-
         // Reset an image element to a blank URL so the frontend stops showing it.
         void blankImage(const QString &prop);
 
-        QPointer<fileio> _image;
         Solver _solver;
         FITSImage::Statistic stats;
 

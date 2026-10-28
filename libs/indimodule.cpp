@@ -68,6 +68,10 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
 
         QVariantMap eltval;
         eltval["value"] = e.begin().value().toVariant();
+        if (event.prpkey == "imgparms" && event.eltkey == "stretch")
+        {
+            onStretchModeChanged();
+        }
         if (event.prpkey == "serveractions" && event.eltkey == "conserv" && eltval["value"].toBool())
         {
             getProperty(event.prpkey)->setState(OST::Busy, true);
@@ -1179,6 +1183,42 @@ bool IndiModule::defineMeAsPlanner()
     return true;
 
 }
+void IndiModule::onStretchModeChanged()
+{
+    QMutexLocker locker(&mImageMutex);
+    if (!_image)
+        return;
+    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
+    _image->generateQImage();
+    refreshPreview();
+}
+
+bool IndiModule::loadImageFromBlob(INDI::PropertyBlob pblob, int histoSize, const std::function<void()> &afterLoad)
+{
+    QMutexLocker locker(&mImageMutex);
+    delete _image;
+    _image = new fileio();
+    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
+    bool ok = _image->loadBlob(pblob, histoSize);
+    if (afterLoad)
+        afterLoad();
+    return ok;
+}
+
+bool IndiModule::loadImageFromFits(const QString &path, const std::function<void()> &afterLoad)
+{
+    QMutexLocker locker(&mImageMutex);
+    delete _image;
+    _image = new fileio();
+    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
+    bool ok = _image->loadFits(path);
+    if (ok)
+        _image->generateQImage();
+    if (afterLoad)
+        afterLoad();
+    return ok;
+}
+
 bool IndiModule::giveMeAnImage()
 {
     // "image" is the live frame itself - read-only, no profile (it's

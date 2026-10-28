@@ -48,6 +48,16 @@ class MODULE_INIT Polar : public IndiModule
     protected:
         void onExternalEvent(OST::ExtEvent event) override;
 
+        // Regenerates and republishes the plain (non-overlaid) preview
+        // jpeg from the frame already held in _image - called
+        // automatically by IndiModule::onStretchModeChanged(), and
+        // right after a new blob lands via newBLOB()'s
+        // loadImageFromBlob() afterLoad. Does not redraw the
+        // polar-error overlay (SMCompute()/SMCorrCompute() own their
+        // own redraw, tied to the alignment procedure's state, not
+        // just the frame).
+        void refreshPreview() override;
+
     public slots:
         void OnSucessSolve();
         void OnFailSolve();
@@ -55,14 +65,6 @@ class MODULE_INIT Polar : public IndiModule
     private:
         void updateProperty(INDI::Property property) override;
         void newBLOB(INDI::PropertyBlob pblob);
-
-        // Regenerates and republishes the plain (non-overlaid) preview
-        // jpeg from the frame already held in image - used both right
-        // after a new blob lands and when "imgparms.stretch" changes
-        // on its own, between frames. Does not redraw the polar-error
-        // overlay (SMCompute()/SMCorrCompute() own their own redraw,
-        // tied to the alignment procedure's state, not just the frame).
-        void refreshPreviewJpeg();
 
         /*SwitchProperty* _actions;
         NumberProperty* _commonParams;
@@ -74,8 +76,7 @@ class MODULE_INIT Polar : public IndiModule
         LightProperty*  _states;*/
 
 
-        //std::unique_ptr<Image> image =nullptr;
-        QPointer<fileio> image;
+        //std::unique_ptr<Image> _image =nullptr;
         FITSImage::Statistic mStats;
 
         double _exposure = 2;

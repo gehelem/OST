@@ -345,175 +345,178 @@ void Allsky::newBLOB(INDI::PropertyBlob pblob)
         }
 
         getProperty("actions")->setState(OST::Ok, true);
-        delete _image;
-        _image = new fileio();
-        _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-        _image->loadBlob(pblob, 64);
 
-        QList<fileio::Record> rec = _image->getRecords();
-        stats = _image->getStats();
-        _image->saveAsFITS(getWebroot() + "/" + getModuleName() + QString(pblob.getDeviceName()) + ".FITS", stats,
-                           _image->getImageBuffer(),
-                           FITSImage::Solution(), rec, false);
-        _index++;
-        QImage rawImage = _image->getRawQImage();
-        QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
-        im.setColorTable(rawImage.colorTable());
-        QRect r;
-        r.setRect(rawImage.width() / 2, 1, 1, rawImage.height());
-        if (firstStack)
+        // Everything below reads _image (directly, or via the "stats"
+        // snapshot taken right after loading) - all of it runs inside
+        // this one afterLoad callback, still holding mImageMutex, so a
+        // concurrent "imgparms.stretch" edit can't mutate _image mid-frame.
+        loadImageFromBlob(pblob, 64, [this, &pblob]()
         {
-            imageStacked = im;
-            firstStack = false;
-        }
-        else
-        {
-            for (int y = 0; y < im.height(); ++y)
+            QList<fileio::Record> rec = _image->getRecords();
+            stats = _image->getStats();
+            _image->saveAsFITS(getWebroot() + "/" + getModuleName() + QString(pblob.getDeviceName()) + ".FITS", stats,
+                               _image->getImageBuffer(),
+                               FITSImage::Solution(), rec, false);
+
+            _index++;
+            QImage rawImage = _image->getRawQImage();
+            QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
+            im.setColorTable(rawImage.colorTable());
+            QRect r;
+            r.setRect(rawImage.width() / 2, 1, 1, rawImage.height());
+            if (firstStack)
             {
-                QRgb *line_current = reinterpret_cast<QRgb*>(im.scanLine(y));
-                QRgb *line_stacked = reinterpret_cast<QRgb*>(imageStacked.scanLine(y));
-                for (int x = 0; x < im.width(); ++x)
+                imageStacked = im;
+                firstStack = false;
+            }
+            else
+            {
+                for (int y = 0; y < im.height(); ++y)
                 {
-                    QRgb &rgb_current = line_current[x];
-                    QRgb &rgb_stacked = line_stacked[x];
-                    rgb_stacked = qRgb(
-                                      std::max(qRed(rgb_current), qRed(rgb_stacked)),
-                                      std::max(qGreen(rgb_current), qGreen(rgb_stacked)),
-                                      std::max(qBlue(rgb_current), qBlue(rgb_stacked))
-                                  );
+                    QRgb *line_current = reinterpret_cast<QRgb*>(im.scanLine(y));
+                    QRgb *line_stacked = reinterpret_cast<QRgb*>(imageStacked.scanLine(y));
+                    for (int x = 0; x < im.width(); ++x)
+                    {
+                        QRgb &rgb_current = line_current[x];
+                        QRgb &rgb_stacked = line_stacked[x];
+                        rgb_stacked = qRgb(
+                                          std::max(qRed(rgb_current), qRed(rgb_stacked)),
+                                          std::max(qGreen(rgb_current), qGreen(rgb_stacked)),
+                                          std::max(qBlue(rgb_current), qBlue(rgb_stacked))
+                                      );
+                    }
                 }
             }
-        }
-        atomicSaveJpeg(imageStacked, getWebroot() + "/" + getModuleName() + "/" + mFolder + "/stacked.jpeg");
+            atomicSaveJpeg(imageStacked, getWebroot() + "/" + getModuleName() + "/" + mFolder + "/stacked.jpeg");
 
 
-        QImage image1 = mKeog;
-        QImage image2 = im.copy(r);
+            QImage image1 = mKeog;
+            QImage image2 = im.copy(r);
 
-        // Draw weather data overlay on the 1px band
-        QPainter bandPainter(&image2);
+            // Draw weather data overlay on the 1px band
+            QPainter bandPainter(&image2);
 
-        // Temperature: red point (range -15°C to +35°C)
-        float tempKeog = getFloat("measures", "temp");
-        // Always draw temperature (0°C is a valid value)
-        float tempMin = -15.0;
-        float tempMax = 35.0;
-        float tempNormalized = (tempKeog - tempMin) / (tempMax - tempMin); // 0 to 1
-        int tempY = image2.height() - (int)(tempNormalized * image2.height()); // Invert Y (0=top)
+            // Temperature: red point (range -15°C to +35°C)
+            float tempKeog = getFloat("measures", "temp");
+            // Always draw temperature (0°C is a valid value)
+            float tempMin = -15.0;
+            float tempMax = 35.0;
+            float tempNormalized = (tempKeog - tempMin) / (tempMax - tempMin); // 0 to 1
+            int tempY = image2.height() - (int)(tempNormalized * image2.height()); // Invert Y (0=top)
 
-        // Clamp to image bounds
-        if (tempY < 0) tempY = 0;
-        if (tempY >= image2.height()) tempY = image2.height() - 1;
+            // Clamp to image bounds
+            if (tempY < 0) tempY = 0;
+            if (tempY >= image2.height()) tempY = image2.height() - 1;
 
-        bandPainter.setPen(QPen(QColor(255, 0, 0), 1)); // Red
-        bandPainter.drawPoint(0, tempY);
+            bandPainter.setPen(QPen(QColor(255, 0, 0), 1)); // Red
+            bandPainter.drawPoint(0, tempY);
 
-        // Humidity: green point (range 0% to 100%)
-        float humKeog = getFloat("measures", "hum");
-        if (humKeog != 0)
-        {
-            float humNormalized = humKeog / 100.0; // 0 to 1
-            int humY = image2.height() - (int)(humNormalized * image2.height());
+            // Humidity: green point (range 0% to 100%)
+            float humKeog = getFloat("measures", "hum");
+            if (humKeog != 0)
+            {
+                float humNormalized = humKeog / 100.0; // 0 to 1
+                int humY = image2.height() - (int)(humNormalized * image2.height());
 
-            if (humY < 0) humY = 0;
-            if (humY >= image2.height()) humY = image2.height() - 1;
+                if (humY < 0) humY = 0;
+                if (humY >= image2.height()) humY = image2.height() - 1;
 
-            bandPainter.setPen(QPen(QColor(0, 255, 0), 1)); // Green
-            bandPainter.drawPoint(0, humY);
-        }
+                bandPainter.setPen(QPen(QColor(0, 255, 0), 1)); // Green
+                bandPainter.drawPoint(0, humY);
+            }
 
-        // Pressure: blue point (range 950 to 1050 hPa)
-        float pressKeog = getFloat("measures", "press");
-        if (pressKeog != 0)
-        {
-            float pressMin = 950.0;
-            float pressMax = 1050.0;
-            float pressNormalized = (pressKeog - pressMin) / (pressMax - pressMin);
-            int pressY = image2.height() - (int)(pressNormalized * image2.height());
+            // Pressure: blue point (range 950 to 1050 hPa)
+            float pressKeog = getFloat("measures", "press");
+            if (pressKeog != 0)
+            {
+                float pressMin = 950.0;
+                float pressMax = 1050.0;
+                float pressNormalized = (pressKeog - pressMin) / (pressMax - pressMin);
+                int pressY = image2.height() - (int)(pressNormalized * image2.height());
 
-            if (pressY < 0) pressY = 0;
-            if (pressY >= image2.height()) pressY = image2.height() - 1;
+                if (pressY < 0) pressY = 0;
+                if (pressY >= image2.height()) pressY = image2.height() - 1;
 
-            bandPainter.setPen(QPen(QColor(0, 0, 255), 1)); // Blue
-            bandPainter.drawPoint(0, pressY);
-        }
+                bandPainter.setPen(QPen(QColor(0, 0, 255), 1)); // Blue
+                bandPainter.drawPoint(0, pressY);
+            }
 
-        bandPainter.end();
+            bandPainter.end();
 
-        QImage result(mKeog.width() + 1, rawImage.height(), QImage::Format_RGB32);
-        QPainter painter(&result);
-        painter.drawImage(0, 0, image1);
-        painter.drawImage(mKeog.width(), 0, image2);
-        mKeog = result;
+            QImage result(mKeog.width() + 1, rawImage.height(), QImage::Format_RGB32);
+            QPainter painter(&result);
+            painter.drawImage(0, 0, image1);
+            painter.drawImage(mKeog.width(), 0, image2);
+            mKeog = result;
 
-        atomicSaveJpeg(mKeog, getWebroot() + "/" + getModuleName() + "/" + mFolder + "/keogram.jpeg");
-        OST::ImgData keo;
-        keo.mUrlJpeg = getModuleName() + "/" + mFolder + "/keogram" + ".jpeg";
-        getEltImg("keogram", "image1")->setValue(keo, true);
+            atomicSaveJpeg(mKeog, getWebroot() + "/" + getModuleName() + "/" + mFolder + "/keogram.jpeg");
+            OST::ImgData keo;
+            keo.mUrlJpeg = getModuleName() + "/" + mFolder + "/keogram" + ".jpeg";
+            getEltImg("keogram", "image1")->setValue(keo, true);
 
-        r.setRect(0, 0, im.width(), im.height() / 10);
-        QPainter p;
-        p.begin(&im);
-        p.setPen(QPen(Qt::red));
-        p.setFont(QFont("Times", 15, QFont::Bold));
-        p.drawText(r, Qt::AlignLeft, QDateTime::currentDateTime().toString("dd/MM/yyyy hh:mm:ss zzz") );
+            r.setRect(0, 0, im.width(), im.height() / 10);
+            QPainter p;
+            p.begin(&im);
+            p.setPen(QPen(Qt::red));
+            p.setFont(QFont("Times", 15, QFont::Bold));
+            p.drawText(r, Qt::AlignLeft, QDateTime::currentDateTime().toString("dd/MM/yyyy hh:mm:ss zzz") );
 
-        // Display weather data below date/time with color-coded text (vertical layout)
-        float temp = getFloat("measures", "temp");
-        float hum = getFloat("measures", "hum");
-        float press = getFloat("measures", "press");
+            // Display weather data below date/time with color-coded text (vertical layout)
+            float temp = getFloat("measures", "temp");
+            float hum = getFloat("measures", "hum");
+            float press = getFloat("measures", "press");
 
-        int lineHeight = 18; // Reduced line height for tighter spacing
-        int yStart = im.height() / 10; // Start position below date/time
-        int xPos = 5; // Left margin
+            int lineHeight = 18; // Reduced line height for tighter spacing
+            int yStart = im.height() / 10; // Start position below date/time
+            int xPos = 5; // Left margin
 
-        p.setFont(QFont("Times", 12, QFont::Bold)); // Slightly smaller font
+            p.setFont(QFont("Times", 12, QFont::Bold)); // Slightly smaller font
 
-        // Temperature in red (always displayed)
-        p.setPen(QPen(QColor(255, 0, 0))); // Red
-        QString tempText = QString("T: %1°C").arg(temp, 0, 'f', 1);
-        p.drawText(xPos, yStart, tempText);
+            // Temperature in red (always displayed)
+            p.setPen(QPen(QColor(255, 0, 0))); // Red
+            QString tempText = QString("T: %1°C").arg(temp, 0, 'f', 1);
+            p.drawText(xPos, yStart, tempText);
 
-        // Humidity in green
-        if (hum != 0)
-        {
-            p.setPen(QPen(QColor(0, 255, 0))); // Green
-            QString humText = QString("H: %1%").arg(hum, 0, 'f', 0);
-            p.drawText(xPos, yStart + lineHeight, humText);
-        }
+            // Humidity in green
+            if (hum != 0)
+            {
+                p.setPen(QPen(QColor(0, 255, 0))); // Green
+                QString humText = QString("H: %1%").arg(hum, 0, 'f', 0);
+                p.drawText(xPos, yStart + lineHeight, humText);
+            }
 
-        // Pressure in blue
-        if (press != 0)
-        {
-            p.setPen(QPen(QColor(0, 0, 255))); // Blue
-            QString pressText = QString("P: %1 hPa").arg(press, 0, 'f', 0);
-            p.drawText(xPos, yStart + 2 * lineHeight, pressText);
-        }
+            // Pressure in blue
+            if (press != 0)
+            {
+                p.setPen(QPen(QColor(0, 0, 255))); // Blue
+                QString pressText = QString("P: %1 hPa").arg(press, 0, 'f', 0);
+                p.drawText(xPos, yStart + 2 * lineHeight, pressText);
+            }
 
-        p.end();
+            p.end();
 
-        int quality = getInt("imgparms", "jpegquality");
-        atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + QString(pblob.getDeviceName()) + ".jpeg", quality);
-        OST::ImgData dta = _image->ImgStats();
-        dta.mUrlJpeg = getModuleName() + QString(pblob.getDeviceName()) + ".jpeg";
-        dta.mAlternates.clear();
-        dta.mAlternates.push_front(getModuleName() + "/" + mFolder + "/keogram" + ".jpeg");
-        dta.mAlternates.push_front(getModuleName() + "/" + mFolder + "/stacked" + ".jpeg");
-        getEltImg("image", "image")->setValue(dta, true);
+            int quality = getInt("imgparms", "jpegquality");
+            atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + QString(pblob.getDeviceName()) + ".jpeg", quality);
+            OST::ImgData dta = _image->ImgStats();
+            dta.mUrlJpeg = getModuleName() + QString(pblob.getDeviceName()) + ".jpeg";
+            dta.mAlternates.clear();
+            dta.mAlternates.push_front(getModuleName() + "/" + mFolder + "/keogram" + ".jpeg");
+            dta.mAlternates.push_front(getModuleName() + "/" + mFolder + "/stacked" + ".jpeg");
+            getEltImg("image", "image")->setValue(dta, true);
 
-        QString _n = QStringLiteral("%1").arg(_index, 10, 10, QLatin1Char('0'));
-        im.save(getWebroot() + "/" + getModuleName() + "/" + mFolder + + "/images/" + _n + ".jpeg", "JPG", 100);
+            QString _n = QStringLiteral("%1").arg(_index, 10, 10, QLatin1Char('0'));
+            im.save(getWebroot() + "/" + getModuleName() + "/" + mFolder + + "/images/" + _n + ".jpeg", "JPG", 100);
 
-        getEltDateTime("log", "time")->setValue(QDateTime::currentDateTime(), false);
-        getEltFloat("log", "snr")->setValue(_image->getStats().SNR, true);
-        getProperty("log")->push();
+            getEltDateTime("log", "time")->setValue(QDateTime::currentDateTime(), false);
+            getEltFloat("log", "snr")->setValue(stats.SNR, true);
+            getProperty("log")->push();
 
-        if (getBool("autoparms", "enabled"))
-        {
-            if (getString("autoparms", "measure") == "mean") computeExposureOrGain(_image->getStats().mean[0]);
-            if (getString("autoparms", "measure") == "median") computeExposureOrGain(_image->getStats().median[0]);
-        }
-
+            if (getBool("autoparms", "enabled"))
+            {
+                if (getString("autoparms", "measure") == "mean") computeExposureOrGain(stats.mean[0]);
+                if (getString("autoparms", "measure") == "median") computeExposureOrGain(stats.median[0]);
+            }
+        });
     }
 
 

@@ -50,16 +50,6 @@ Polar::~Polar()
 }
 void Polar::onExternalEvent(OST::ExtEvent event)
 {
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
-    {
-        if (image)
-        {
-            image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-            image->generateQImage();
-            refreshPreviewJpeg();
-        }
-    }
-
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
         if (event.eltkey == "start")
@@ -143,18 +133,18 @@ void Polar::updateProperty(INDI::Property property)
         emit FrameResetDone();
     }
 }
-void Polar::refreshPreviewJpeg()
+void Polar::refreshPreview()
 {
-    if (!image)
+    if (!_image)
         return;
 
-    QImage rawImage = image->getRawQImage();
+    QImage rawImage = _image->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     _lastRawImage = im;  // keep a copy for error overlay
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
-    OST::ImgData dta = image->ImgStats();
+    OST::ImgData dta = _image->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     getEltImg("image", "image")->setValue(dta, true);
 }
@@ -165,11 +155,10 @@ void Polar::newBLOB(INDI::PropertyBlob  bp)
         (QString(bp.getDeviceName()) == getString("devices", "camera")) && (_machine.isRunning())
     )
     {
-        delete image;
-        image = new fileio();
-        image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-        image->loadBlob(bp, 64);
-        refreshPreviewJpeg();
+        loadImageFromBlob(bp, 64, [this]()
+        {
+            refreshPreview();
+        });
         emit ExposureDone();
     }
 
@@ -440,7 +429,7 @@ void Polar::SMCompute()
     //coord2000.rightascension=_solver.stellarSolver.getSolution().ra;
     //coord2000.declination=_solver.stellarSolver.getSolution().dec;
 
-    OST::ImgData dta = image->ImgStats();
+    OST::ImgData dta = _image->ImgStats();
     dta.starsCount = _solver.stars.size();
     dta.solverRA = _solver.stellarSolver.getSolution().ra;
     dta.solverDE = _solver.stellarSolver.getSolution().dec;
@@ -657,7 +646,7 @@ void Polar::SMComputeFinal()
         drawErrorOverlay(overlaid, _erraz, _erralt, _errtot,
                          _solver.stellarSolver.getSolution().orientation);
         atomicSaveJpeg(overlaid, getWebroot() + "/" + getModuleName() + ".jpeg", 90);
-        OST::ImgData dta = image->ImgStats();
+        OST::ImgData dta = _image->ImgStats();
         dta.mUrlJpeg = getModuleName() + ".jpeg";
         dta.solverOrientation = _solver.stellarSolver.getSolution().orientation;
         dta.isSolved = true;
@@ -715,7 +704,7 @@ void Polar::SMCorrCompute()
         drawErrorOverlay(overlaid, remainAz, remainAlt, remainTot,
                          _solver.stellarSolver.getSolution().orientation);
         atomicSaveJpeg(overlaid, getWebroot() + "/" + getModuleName() + ".jpeg", 90);
-        OST::ImgData dta = image->ImgStats();
+        OST::ImgData dta = _image->ImgStats();
         dta.mUrlJpeg = getModuleName() + ".jpeg";
         dta.solverOrientation = _solver.stellarSolver.getSolution().orientation;
         dta.isSolved = true;
@@ -819,8 +808,8 @@ void Polar::SMFindStars()
         return;
     }
 
-    mStats = image->getStats();
-    _solver.ResetSolver(mStats, image->getImageBuffer());
+    mStats = _image->getStats();
+    _solver.ResetSolver(mStats, _image->getImageBuffer());
     QStringList folders;
     folders.append("/usr/share/astrometry");
     _solver.stellarSolver.setIndexFolderPaths(folders);
@@ -849,7 +838,7 @@ void Polar::OnSucessSolve()
 {
 
     logInfo("SEP finished");
-    OST::ImgData dta = image->ImgStats();
+    OST::ImgData dta = _image->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.starsCount = _solver.stars.size();
     dta.solverRA = _solver.stellarSolver.getSolution().ra;

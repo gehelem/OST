@@ -108,16 +108,6 @@ Sequencer::~Sequencer() {}
 
 void Sequencer::onExternalEvent(OST::ExtEvent event)
 {
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "imgparms" && event.eltkey == "stretch")
-    {
-        if (_image)
-        {
-            _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-            _image->generateQImage();
-            refreshPreviewJpeg();
-        }
-    }
-
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
         if (event.eltkey == "startsequence" && getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
@@ -801,7 +791,7 @@ void Sequencer::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QSt
 // INDI callbacks
 // =============================================================================
 
-void Sequencer::refreshPreviewJpeg()
+void Sequencer::refreshPreview()
 {
     if (!_image)
         return;
@@ -824,35 +814,34 @@ void Sequencer::newBLOB(INDI::PropertyBlob pblob)
     if (!pMachine->isRunning() || !pMachine->isActive("Exposing"))
         return;
 
-    delete _image;
-    _image = new fileio();
-    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-    _image->loadBlob(pblob, 64);
-    stats = _image->getStats();
-
-    refreshPreviewJpeg();
-
-    QString tt = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss_zzz");
-    QStorageInfo storage(mCurrentFolder);
-    qint64 freeBytes  = storage.bytesFree();
-    qint64 totalBytes = storage.bytesTotal();
-    mLastFitsPath.clear();
-    if (totalBytes > 0 && freeBytes * 100 / totalBytes < getMinFreePercent())
+    loadImageFromBlob(pblob, 64, [this]()
     {
-        logWarning("Sequencer: disk too full (%1 MB free, threshold %2%) — FITS not saved: %3",
-        {freeBytes / (1024 * 1024), getMinFreePercent(), mCurrentFolder});
-    }
-    else
-    {
-        // Skip empty segments (object name, filter) instead of leaving a bare "--"
-        QStringList nameParts;
-        if (!mObjectName.isEmpty()) nameParts << mObjectName;
-        nameParts << mCurrentFrameType;
-        if (!mCurrentFilter.isEmpty()) nameParts << mCurrentFilter;
-        nameParts << tt;
-        mLastFitsPath = mCurrentFolder + "/" + nameParts.join("-") + ".FITS";
-        _image->saveAsFITSSimple(mLastFitsPath);
-    }
+        stats = _image->getStats();
+
+        refreshPreview();
+
+        QString tt = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss_zzz");
+        QStorageInfo storage(mCurrentFolder);
+        qint64 freeBytes  = storage.bytesFree();
+        qint64 totalBytes = storage.bytesTotal();
+        mLastFitsPath.clear();
+        if (totalBytes > 0 && freeBytes * 100 / totalBytes < getMinFreePercent())
+        {
+            logWarning("Sequencer: disk too full (%1 MB free, threshold %2%) — FITS not saved: %3",
+            {freeBytes / (1024 * 1024), getMinFreePercent(), mCurrentFolder});
+        }
+        else
+        {
+            // Skip empty segments (object name, filter) instead of leaving a bare "--"
+            QStringList nameParts;
+            if (!mObjectName.isEmpty()) nameParts << mObjectName;
+            nameParts << mCurrentFrameType;
+            if (!mCurrentFilter.isEmpty()) nameParts << mCurrentFilter;
+            nameParts << tt;
+            mLastFitsPath = mCurrentFolder + "/" + nameParts.join("-") + ".FITS";
+            _image->saveAsFITSSimple(mLastFitsPath);
+        }
+    });
 
     // newBLOB runs in the INDI thread — only do I/O here.
     // The state machine submits ExposureDone which triggers FindingStars on the main thread.
