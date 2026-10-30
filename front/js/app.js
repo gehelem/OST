@@ -271,12 +271,15 @@ if (hist[0]) {
   // Web: auto-init from the browser's own URL (Gilles, 2026-10-06: "l'URL
   // doit etre initialise automatiquement sur la version web, avec l'URL
   // du navigateur"). The Android app has no page URL to derive anything
-  // from at all - "pour l'app android on est oblige de saisir ou
-  // discover" - left empty there, same as before this change.
+  // from at all, so it gets its own fixed default below instead.
   serverHostInput.value = window.location.hostname || "127.0.0.1";
   setSsl(window.location.protocol === "https:");
 } else {
-  setSsl(false);
+  // Android app, first launch (no history yet): a demo server over SSL,
+  // so there's something reachable to connect to out of the box - the
+  // user can still type a real host or use discover from there.
+  serverHostInput.value = "demo.ostserver.fr";
+  setSsl(true);
 }
 setMediaBaseUrl(normalizeMediaUrl(deriveUrlsFromHost(serverHostInput.value, sslOn()).mediaUrl));
 
