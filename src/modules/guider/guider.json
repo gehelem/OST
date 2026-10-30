@@ -660,6 +660,46 @@
             }
         }
     },
+    "decguidealgo": {
+        "devcat": "Guiding",
+        "group": "",
+        "order":"Parameters250",
+        "permission": 2,
+        "rule": 0,
+        "hasprofile":true,
+        "label": "DEC guide algorithm",
+        "e": {
+            "pi": {
+                "type":"bool",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "PI (integral)",
+                "order":"01",
+                "value":true
+            },
+            "hysteresis": {
+                "type":"bool",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "Hysteresis",
+                "order":"02",
+                "value":false,
+                "hint": "Low-pass filter on the raw error instead of an accumulating integral - cannot wind up while mechanical DEC backlash is absorbing pulses on a direction reversal, at the cost of a slower response to a real, lasting drift change"
+            },
+            "factor": {
+                "type":"float",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "Hysteresis factor",
+                "order":"03",
+                "value":0.1,
+                "format": "0.99",
+                "min":0,
+                "max":0.95,
+                "hint": "Weight kept from the previous frame's filtered error (PHD2 default: 0.1). Higher is smoother but slower to react to a real drift change; 0 disables the smoothing."
+            }
+        }
+    },
     "revCorrections": {
         "devcat": "Guiding",
         "group": "",
@@ -800,6 +840,25 @@
                 "min":0.1,
                 "max":0.5,
                 "hint": "Periods longer than this fraction of the session's total duration are dropped from the spectrum/top periods - too few cycles fit in the window to trust the estimate"
+            }
+        }
+    },
+    "sessionlog": {
+        "devcat": "Guiding",
+        "group": "",
+        "order":"Parameters650",
+        "permission": 2,
+        "hasprofile":true,
+        "label": "OST session log",
+        "e": {
+            "enable": {
+                "type":"bool",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "Enable",
+                "order":"01",
+                "value":false,
+                "hint": "Write a richer, OST-native session log (JSON Lines) alongside the PHD2-format GuideLog: the full parameter set at session start, every mid-session parameter change, detailed per-pulse calibration data, and extra internal state on each guiding frame. Off by default to avoid cluttering the webroot for users who don't need it."
             }
         }
     }
