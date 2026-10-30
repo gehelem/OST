@@ -271,12 +271,15 @@ if (hist[0]) {
   // Web: auto-init from the browser's own URL (Gilles, 2026-10-06: "l'URL
   // doit etre initialise automatiquement sur la version web, avec l'URL
   // du navigateur"). The Android app has no page URL to derive anything
-  // from at all - "pour l'app android on est oblige de saisir ou
-  // discover" - left empty there, same as before this change.
+  // from at all, so it gets its own fixed default below instead.
   serverHostInput.value = window.location.hostname || "127.0.0.1";
   setSsl(window.location.protocol === "https:");
 } else {
-  setSsl(false);
+  // Android app, first launch (no history yet): a demo server over SSL,
+  // so there's something reachable to connect to out of the box - the
+  // user can still type a real host or use discover from there.
+  serverHostInput.value = "demo.ostserver.fr";
+  setSsl(true);
 }
 setMediaBaseUrl(normalizeMediaUrl(deriveUrlsFromHost(serverHostInput.value, sslOn()).mediaUrl));
 
@@ -335,6 +338,16 @@ const zoomWidgetEl = document.getElementById("zoom-widget");
 const zoomToggleEl = document.getElementById("zoom-toggle");
 const zoomPanelEl = document.getElementById("zoom-panel");
 const zoomSliderEl = document.getElementById("zoom-slider");
+// Re-parented straight onto <body> - position:fixed only escapes to the
+// real viewport as long as no ancestor has a filter/backdrop-filter (a
+// CSS rule, not a bug of this page). #top-right-items gets exactly that
+// once it collapses into the "..." dropdown on a narrow phone screen
+// (panels.css's own #top-right.collapsed.open rule, vertical layout on
+// purpose), which silently traps this panel inside that small box
+// instead of the real viewport - Gilles, 2026-10-30: worked fine on a
+// tablet, broke once the top bar stacked vertically on a phone. Same fix
+// imagelayer.js's own fullscreen viewer already uses for the same reason.
+document.body.appendChild(zoomPanelEl);
 
 let zoomLevel = applyZoom(parseFloat(localStorage.getItem("ostcore-ui3.zoom")) || 1);
 zoomSliderEl.value = zoomLevel;
@@ -357,7 +370,11 @@ function setZoomPanelOpen(open) {
 }
 zoomToggleEl.addEventListener("click", () => setZoomPanelOpen(zoomPanelEl.classList.contains("hidden")));
 document.addEventListener("click", (ev) => {
-  if (!zoomPanelEl.classList.contains("hidden") && !zoomWidgetEl.contains(ev.target)) setZoomPanelOpen(false);
+  // zoomPanelEl no longer lives inside zoomWidgetEl (see the reparenting
+  // comment above), so it needs its own explicit check here too, or a
+  // click on the slider itself would now count as "outside" and instantly
+  // close the panel it's trying to interact with.
+  if (!zoomPanelEl.classList.contains("hidden") && !zoomWidgetEl.contains(ev.target) && !zoomPanelEl.contains(ev.target)) setZoomPanelOpen(false);
 });
 zoomSliderEl.addEventListener("input", () => {
   zoomLevel = applyZoom(parseFloat(zoomSliderEl.value));
@@ -489,6 +506,13 @@ if (zeroconf.isAvailable()) {
       discoverResultsEl.appendChild(el("div", { class: "muted small", text: t("chrome.discoverNone") }));
       return;
     }
+    // Remember every server this scan found, not just the one the user
+    // ends up picking - so "recent servers" already lists them next time,
+    // even for the ones never actually connected to. Same "no SSL" rule as
+    // picking one below (local-network-only discovery, zeroconf.js's own
+    // header comment).
+    for (const s of servers) saveHistory({ host: s.host, ssl: false });
+    renderRecentServers();
     for (const s of servers) {
       const btn = el("button", { class: "btn btn-sm spacer", text: s.name });
       btn.addEventListener("click", () => {
