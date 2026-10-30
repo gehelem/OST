@@ -742,6 +742,7 @@ void Guider::SMInitGuide()
     _intDE = 0;
     _intRAsat = false;
     _intDEsat = false;
+    _decHistory = 0;
     _firstGuideFrame = true;   // settle: no correction on the first frame
 
     // Set grid limits to match RMS buffer size for consistent visualization
@@ -898,7 +899,7 @@ void Guider::openGuideLog()
     h.minMoveX            = (calPulseRACompensated > 1e-6) ? pulsemin / calPulseRACompensated : 0.0;
     h.minMoveY            = (_calPulseDEC > 1e-6) ? pulsemin / _calPulseDEC : 0.0;
     h.xGuideAlgorithm     = "PI";
-    h.yGuideAlgorithm     = "PI";
+    h.yGuideAlgorithm     = getBool("decguidealgo", "hysteresis") ? "Hysteresis" : "PI";
     h.maxRaDurationMs     = getInt("guideParams", "pulsemax");
     h.maxDecDurationMs    = getInt("guideParams", "pulsemax");
     h.decGuideMode        = "On";
@@ -1611,16 +1612,31 @@ void Guider::SMComputeGuide()
     // saturated last frame; it is reset at guide start / after a dither.
     double intMax = getFloat("guideParams", "intmax");
     if (!_intRAsat) _intRA += _driftRA;
-    if (!_intDEsat) _intDE += _driftDE;
-    if (intMax > 0)
-    {
-        _intRA = qBound(-intMax, _intRA, intMax);
-        _intDE = qBound(-intMax, _intDE, intMax);
-    }
+    if (intMax > 0) _intRA = qBound(-intMax, _intRA, intMax);
     double kiRA = getFloat("guideParams", "raintgain");
-    double kiDE = getFloat("guideParams", "deintgain");
     double driftRAeff = _driftRA + kiRA * _intRA;
-    double driftDEeff = _driftDE + kiDE * _intDE;
+
+    // DEC: selectable between the same PI integral as RA, and Hysteresis - a
+    // low-pass filter on the raw error instead of an accumulator. A PI
+    // integral keeps summing the same residual every frame while mechanical
+    // DEC backlash absorbs pulses on a direction reversal (the star doesn't
+    // move yet), then fires that pent-up correction all at once once the gears
+    // engage, overshooting; Hysteresis has no such accumulator to wind up.
+    double driftDEeff;
+    if (getBool("decguidealgo", "hysteresis"))
+    {
+        double hyst = getFloat("decguidealgo", "factor");
+        _decHistory = hyst * _decHistory + (1.0 - hyst) * _driftDE;
+        driftDEeff = _decHistory;
+        _intDE = 0;   // keep the PI accumulator inert so switching back to it mid-session starts clean
+    }
+    else
+    {
+        if (!_intDEsat) _intDE += _driftDE;
+        if (intMax > 0) _intDE = qBound(-intMax, _intDE, intMax);
+        double kiDE = getFloat("guideParams", "deintgain");
+        driftDEeff = _driftDE + kiDE * _intDE;
+    }
 
     // Per-frame diagnostic - kept but silenced, it floods the log.
     // logInfo("Guide: dxy(ref-cur)=(%1,%2)px  drift RA/DE=(%3,%4)px  I=(%5,%6)  matched=%7",

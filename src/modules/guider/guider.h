@@ -84,6 +84,7 @@ class MODULE_INIT Guider  : public IndiModule
         double _intDE = 0;
         bool   _intRAsat = false;           ///< RA pulse saturated last frame -> freeze the RA integrator
         bool   _intDEsat = false;
+        double _decHistory = 0;             ///< DEC low-pass filtered error (decguidealgo/hysteresis), reset at guide start
 
         // ==================== Current Guiding Pulses (ms) ====================
         int _pulseN = 0;  ///< Pulse to send North (positive DEC)
