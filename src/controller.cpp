@@ -1,5 +1,6 @@
 #include "controller.h"
 #include <QNetworkInterface>
+#include <QAbstractSocket>
 #include <QDirIterator>
 #include <QFileSystemWatcher>
 #include <QFileInfo>
@@ -1682,7 +1683,11 @@ void Controller::onSystemWatch()
         }
     }
 
-    // --- Network (throughput) ---
+    // --- Network (throughput + IP + wifi details) ---
+    // Wifi details matter here because in the field this machine is often
+    // the one joining a phone/hotspot wifi rather than a fixed LAN - seeing
+    // which network it actually joined, and the signal strength, isn't
+    // visible anywhere else.
     {
         QFile f("/proc/net/dev");
         if (f.open(QIODevice::ReadOnly))
@@ -1715,6 +1720,38 @@ void Controller::onSystemWatch()
                 }
                 mNetPrevRx[iface] = rx;
                 mNetPrevTx[iface] = tx;
+
+                QStringList ips;
+                const QNetworkInterface qni = QNetworkInterface::interfaceFromName(iface);
+                if (qni.isValid())
+                    for (const QNetworkAddressEntry &e : qni.addressEntries())
+                        if (e.ip().protocol() == QAbstractSocket::IPv4Protocol)
+                            ips.append(e.ip().toString());
+                net["ip"] = ips.join(", ");
+
+                const bool isWifi = QFile::exists("/sys/class/net/" + iface + "/wireless");
+                net["isWifi"] = isWifi;
+                if (isWifi)
+                {
+                    // Best-effort: works whether the connection is managed by
+                    // NetworkManager, wpa_supplicant directly, or anything
+                    // else - iw talks to the kernel's nl80211 state, not to
+                    // whichever connection manager set it up. Silently empty
+                    // if iw isn't installed or the interface isn't connected.
+                    QProcess iw;
+                    iw.start("iw", {"dev", iface, "link"});
+                    if (iw.waitForFinished(1000) && iw.exitCode() == 0)
+                    {
+                        const QString out = QString(iw.readAllStandardOutput());
+                        QRegularExpressionMatch m;
+                        m = QRegularExpression("SSID:\\s*(.+)").match(out);
+                        if (m.hasMatch()) net["ssid"] = m.captured(1).trimmed();
+                        m = QRegularExpression("signal:\\s*(-?\\d+)\\s*dBm").match(out);
+                        if (m.hasMatch()) net["signalDbm"] = m.captured(1).toInt();
+                        m = QRegularExpression("tx bitrate:\\s*([\\d.]+)\\s*MBit/s").match(out);
+                        if (m.hasMatch()) net["bitrateMbps"] = m.captured(1).toDouble();
+                    }
+                }
                 interfaces.append(net);
             }
             data["network"] = interfaces;
