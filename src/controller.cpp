@@ -1847,7 +1847,10 @@ void Controller::onSystemWatch()
             dev["product"]      = product;
             dev["speedMbps"]    = speedMbps;
             dev["speed"]        = speedLabel;
-            dev["isRootHub"]    = (manufacturer == "Linux Foundation");
+            // idVendor, not manufacturer: the manufacturer string file is
+            // often empty for a root hub, but the kernel's virtual root hub
+            // devices always use its reserved vendor id 1d6b.
+            dev["isRootHub"]    = (vendorId.compare("1d6b", Qt::CaseInsensitive) == 0);
             usbDevices.append(dev);
         }
         data["usb"] = usbDevices;
