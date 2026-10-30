@@ -1102,6 +1102,23 @@ void Guider::runLogAnalysis()
         getProperty("spectrum")->push(true);
     }
     getProperty("spectrum")->emitAll();
+
+    // Common-problem advice from the OST session log (richer internal state
+    // than the PHD2-format log carries - see libs/ostguidelogadvisor.h).
+    // Nothing to do if the session log wasn't enabled for this run.
+    if (_sessionLog.fileName().isEmpty())
+    {
+        logInfo("Guide log analysis: enable the OST session log (sessionlog/enable) for backlash/windup/calibration advice");
+    }
+    else
+    {
+        const QStringList advice = OSTGuideLogAdvisor::Advise(_sessionLog.fileName());
+        if (advice.isEmpty())
+            logInfo("Guide log analysis: no common guiding problem flagged by the OST session log");
+        else
+            for (const QString &line : advice)
+                logWarning("Guide log analysis: %1", {line});
+    }
 }
 
 void Guider::SMRequestFrameReset()

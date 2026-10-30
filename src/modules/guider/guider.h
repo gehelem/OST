@@ -5,6 +5,7 @@
 #include <phd2guidelog.h>
 #include <phd2loganalyzer.h>
 #include <ostguidelog.h>
+#include <ostguidelogadvisor.h>
 #include <solver.h>
 #include "startracker.h"
 
