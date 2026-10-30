@@ -338,6 +338,16 @@ const zoomWidgetEl = document.getElementById("zoom-widget");
 const zoomToggleEl = document.getElementById("zoom-toggle");
 const zoomPanelEl = document.getElementById("zoom-panel");
 const zoomSliderEl = document.getElementById("zoom-slider");
+// Re-parented straight onto <body> - position:fixed only escapes to the
+// real viewport as long as no ancestor has a filter/backdrop-filter (a
+// CSS rule, not a bug of this page). #top-right-items gets exactly that
+// once it collapses into the "..." dropdown on a narrow phone screen
+// (panels.css's own #top-right.collapsed.open rule, vertical layout on
+// purpose), which silently traps this panel inside that small box
+// instead of the real viewport - Gilles, 2026-10-30: worked fine on a
+// tablet, broke once the top bar stacked vertically on a phone. Same fix
+// imagelayer.js's own fullscreen viewer already uses for the same reason.
+document.body.appendChild(zoomPanelEl);
 
 let zoomLevel = applyZoom(parseFloat(localStorage.getItem("ostcore-ui3.zoom")) || 1);
 zoomSliderEl.value = zoomLevel;
@@ -360,7 +370,11 @@ function setZoomPanelOpen(open) {
 }
 zoomToggleEl.addEventListener("click", () => setZoomPanelOpen(zoomPanelEl.classList.contains("hidden")));
 document.addEventListener("click", (ev) => {
-  if (!zoomPanelEl.classList.contains("hidden") && !zoomWidgetEl.contains(ev.target)) setZoomPanelOpen(false);
+  // zoomPanelEl no longer lives inside zoomWidgetEl (see the reparenting
+  // comment above), so it needs its own explicit check here too, or a
+  // click on the slider itself would now count as "outside" and instantly
+  // close the panel it's trying to interact with.
+  if (!zoomPanelEl.classList.contains("hidden") && !zoomWidgetEl.contains(ev.target) && !zoomPanelEl.contains(ev.target)) setZoomPanelOpen(false);
 });
 zoomSliderEl.addEventListener("input", () => {
   zoomLevel = applyZoom(parseFloat(zoomSliderEl.value));
