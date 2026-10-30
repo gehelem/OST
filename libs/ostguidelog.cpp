@@ -40,9 +40,11 @@ void OSTGuideLog::write(const QString &type, const QJsonObject &fields)
     if (!_file.isOpen())
         return;
 
+    const QDateTime now = QDateTime::currentDateTime();
     QJsonObject o = fields;
     o["type"] = type;
-    o["t"] = (QDateTime::currentDateTime().toMSecsSinceEpoch() - _t0Ms) / 1000.0;
+    o["t"] = (now.toMSecsSinceEpoch() - _t0Ms) / 1000.0;
+    o["clock"] = now.toString("HH:mm:ss.zzz");   // wall-clock time, for findings - easier to place than elapsed seconds
 
     _file.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
     _file.write("\n");

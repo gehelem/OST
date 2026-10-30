@@ -20,6 +20,7 @@ struct CalPulse
 struct ParamChange
 {
     double  t = 0;
+    QString clock;        // wall-clock "HH:mm", for display
     QString changeDesc;   // e.g. "deAgr 2 -> 0.7" (built while streaming, see groupSnapshots below)
 };
 
@@ -82,8 +83,9 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
     // taking longer than that to clear.) intDE is forced to 0 every frame
     // while the Hysteresis algorithm is selected, so this naturally finds
     // nothing during a Hysteresis session.
-    double prevAbsIntDE = 0, runStartT = 0, runPeak = 0;
-    double bestRunStartT = 0, bestRunPeak = 0;
+    double prevAbsIntDE = 0, runPeak = 0;
+    double bestRunPeak = 0;
+    QString runStartClock, bestRunStartClock;
     int    runLen = 0, bestRunLen = 0;
 
     // Per-state (2=North, 3=South) calibration pulses, in order, to judge
@@ -155,7 +157,7 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
             const double absIntDE = std::fabs(o["intDE"].toDouble());
             if (absIntDE > 0.3 && absIntDE >= prevAbsIntDE)
             {
-                if (runLen == 0) runStartT = t;
+                if (runLen == 0) runStartClock = o["clock"].toString();
                 runLen++;
                 runPeak = qMax(runPeak, absIntDE);
             }
@@ -164,7 +166,7 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
                 if (runLen > bestRunLen)
                 {
                     bestRunLen = runLen;
-                    bestRunStartT = runStartT;
+                    bestRunStartClock = runStartClock;
                     bestRunPeak = runPeak;
                 }
                 runLen = 0;
@@ -233,6 +235,7 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
             {
                 ParamChange c;
                 c.t = o["t"].toDouble();
+                c.clock = o["clock"].toString();
                 c.changeDesc = changes.join(", ");
                 paramChanges.append(c);
             }
@@ -261,14 +264,14 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
     if (runLen > bestRunLen)
     {
         bestRunLen = runLen;
-        bestRunStartT = runStartT;
+        bestRunStartClock = runStartClock;
         bestRunPeak = runPeak;
     }
 
     if (bestRunLen >= 5)
     {
-        findings << QString("DEC integral grew for %1 consecutive frames (starting at t=%2s), peaking at %3px before a correction fired - classic backlash windup; consider the Hysteresis DEC algorithm (decguidealgo) or a larger backlash kick.")
-                 .arg(bestRunLen).arg(bestRunStartT, 0, 'f', 1).arg(bestRunPeak, 0, 'f', 2);
+        findings << QString("DEC integral grew for %1 consecutive frames (starting at %2), peaking at %3px before a correction fired - classic backlash windup; consider the Hysteresis DEC algorithm (decguidealgo) or a larger backlash kick.")
+                 .arg(bestRunLen).arg(bestRunStartClock).arg(bestRunPeak, 0, 'f', 2);
     }
 
     for (int state : {2, 3})
@@ -385,8 +388,8 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
         const double raBefore = rms(raRaws, beforeFrom, idx), raAfter = rms(raRaws, idx, afterTo);
         const double decBefore = rms(decRaws, beforeFrom, idx), decAfter = rms(decRaws, idx, afterTo);
 
-        findings << QString("Parameter change at t=%1s: %2 | RMS RA %3px -> %4px%5, RMS DEC %6px -> %7px%8 (%9 frames each side, no causality implied).")
-                 .arg(c.t, 0, 'f', 1).arg(c.changeDesc)
+        findings << QString("Parameter change at %1: %2 | RMS RA %3px -> %4px%5, RMS DEC %6px -> %7px%8 (%9 frames each side, no causality implied).")
+                 .arg(c.clock).arg(c.changeDesc)
                  .arg(raBefore, 0, 'f', 2).arg(raAfter, 0, 'f', 2).arg(rmsVerdict(raBefore, raAfter))
                  .arg(decBefore, 0, 'f', 2).arg(decAfter, 0, 'f', 2).arg(rmsVerdict(decBefore, decAfter))
                  .arg(qMin(idx - beforeFrom, afterTo - idx));
