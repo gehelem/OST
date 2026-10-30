@@ -45,15 +45,40 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
     int    calRetries = 0;
     double calDriftRatio = -1;
 
+    // Thresholds read from the one session_start record (always first).
+    double pulsemaxCap = -1, backlashMaxCap = -1;
+
+    // DEC direction reversals: each one re-crosses the mechanical backlash
+    // dead zone, so a high rate is itself worth flagging regardless of
+    // windup, independently of whichever DEC algorithm is in use.
+    QString lastDecDir;
+    int     decReversals = 0;
+    double  firstGuideT = -1, lastGuideT = -1;
+
+    // Pulse saturation and backlash-ceiling tracking.
+    int    guideFrameCount = 0, raSatCount = 0, decSatCount = 0;
+    bool   backlashHitCeiling = false;
+    QVector<double> snrs;
+
     while (!f.atEnd())
     {
         const QByteArray line = f.readLine();
         const QJsonObject o = QJsonDocument::fromJson(line).object();
         const QString type = o["type"].toString();
 
-        if (type == "guide_frame")
+        if (type == "session_start")
+        {
+            const QJsonObject params = o["params"].toObject();
+            pulsemaxCap    = params["guideParams"].toObject()["pulsemax"].toDouble(-1);
+            backlashMaxCap = params["backlash"].toObject()["max"].toDouble(-1);
+        }
+        else if (type == "guide_frame")
         {
             const double t = o["t"].toDouble();
+            if (firstGuideT < 0) firstGuideT = t;
+            lastGuideT = t;
+            guideFrameCount++;
+
             const double absIntDE = std::fabs(o["intDE"].toDouble());
             if (absIntDE > 0.3 && absIntDE >= prevAbsIntDE)
             {
@@ -73,6 +98,26 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
                 runPeak = 0;
             }
             prevAbsIntDE = absIntDE;
+
+            const QString decDir = o["decDirection"].toString();
+            if (!decDir.isEmpty())
+            {
+                if (!lastDecDir.isEmpty() && decDir != lastDecDir)
+                    decReversals++;
+                lastDecDir = decDir;
+            }
+
+            if (pulsemaxCap > 0)
+            {
+                const double raMs = o["raDurationMs"].toDouble();
+                const double decMs = o["decDurationMs"].toDouble();
+                if (raMs >= pulsemaxCap) raSatCount++;
+                if (decMs >= pulsemaxCap) decSatCount++;
+            }
+            if (backlashMaxCap > 0 && o["decBacklashCompensationMs"].toDouble() >= 0.95 * backlashMaxCap)
+                backlashHitCeiling = true;
+
+            snrs.append(o["snr"].toDouble());
         }
         else if (type == "cal_pulse")
         {
@@ -137,6 +182,40 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
     if (calDriftRatio > 0.3)
         findings << QString("Calibration's background drift ratio is %1 - a significant fraction of the measured rate is tracking/polar-alignment drift rather than the pulse itself.")
                  .arg(calDriftRatio, 0, 'f', 2);
+
+    const double durationMin = (lastGuideT > firstGuideT) ? (lastGuideT - firstGuideT) / 60.0 : 0;
+    if (durationMin > 0.5 && decReversals / durationMin > 2.0)
+    {
+        findings << QString("DEC reversed direction %1 times over %2 min (~%3/min) - each reversal re-crosses the mechanical backlash dead zone; consider single-direction DEC guiding (disCorrections) or a deliberate declination drift to avoid reversing at all.")
+                 .arg(decReversals).arg(durationMin, 0, 'f', 1).arg(decReversals / durationMin, 0, 'f', 1);
+    }
+
+    if (guideFrameCount > 0 && pulsemaxCap > 0)
+    {
+        if ((double)raSatCount / guideFrameCount > 0.2)
+            findings << QString("RA pulse hit its max duration on %1% of frames - periodic error or drift may exceed what the current pulsemax/raAgr can correct.")
+                     .arg(100.0 * raSatCount / guideFrameCount, 0, 'f', 0);
+        if ((double)decSatCount / guideFrameCount > 0.2)
+            findings << QString("DEC pulse hit its max duration on %1% of frames - deAgr may be too low, or the mount can't keep up with the current drift/backlash.")
+                     .arg(100.0 * decSatCount / guideFrameCount, 0, 'f', 0);
+    }
+
+    if (backlashHitCeiling)
+        findings << QString("DEC backlash compensation reached its configured maximum (%1ms) at some point - the real backlash may be larger than that ceiling allows; consider raising it.")
+                 .arg(backlashMaxCap, 0, 'f', 0);
+
+    if (snrs.size() >= 30)
+    {
+        const int third = snrs.size() / 3;
+        double firstAvg = 0, lastAvg = 0;
+        for (int i = 0; i < third; i++) firstAvg += snrs[i];
+        for (int i = snrs.size() - third; i < snrs.size(); i++) lastAvg += snrs[i];
+        firstAvg /= third;
+        lastAvg /= third;
+        if (firstAvg > 1.0 && lastAvg < 0.5 * firstAvg)
+            findings << QString("Guide star SNR dropped from %1 to %2 over the session - check for clouds, dew, or focus drift.")
+                     .arg(firstAvg, 0, 'f', 1).arg(lastAvg, 0, 'f', 1);
+    }
 
     return findings;
 }
