@@ -606,6 +606,14 @@ function buildSystemCard(client, onReorder) {
     if (rings.children.length) body.appendChild(rings);
     if (sw.cpu) body.appendChild(el("div", { class: "home-card-row" }, [el("span", { class: "muted small", text: t("views.cpuLabel") }), el("span", { class: "mono", text: `${sw.cpu.load_1m} / ${sw.cpu.load_5m} / ${sw.cpu.load_15m}` })]));
     for (const temp of sw.temperatures || []) body.appendChild(el("div", { class: "home-card-row" }, [el("span", { class: "muted small", text: temp.type }), el("span", { class: "mono", text: `${temp.temp_c.toFixed(1)} °C` })]));
+    // Root hubs omitted - just the actual devices, so a USB3 peripheral
+    // stuck on a USB2 port/cable/hub stands out at a glance.
+    for (const dev of (sw.usb || []).filter((d) => !d.isRootHub)) {
+      body.appendChild(el("div", { class: "home-card-row" }, [
+        el("span", { class: "muted small", text: dev.product }),
+        el("span", { class: "mono", text: dev.speed }),
+      ]));
+    }
   });
   return { node: card, dispose: unsub };
 }

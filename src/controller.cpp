@@ -1800,6 +1800,59 @@ void Controller::onSystemWatch()
         }
     }
 
+    // --- USB devices (negotiated speed, to catch a USB3 device stuck on a
+    // USB2 port/cable/hub) ---
+    {
+        auto readSysFile = [](const QString & path) -> QString
+        {
+            QFile f(path);
+            if (!f.open(QIODevice::ReadOnly)) return QString();
+            return QString(f.readAll()).trimmed();
+        };
+
+        QDir usbDir("/sys/bus/usb/devices");
+        const QStringList entries = usbDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        QVariantList usbDevices;
+        for (const QString &entry : entries)
+        {
+            // Interface sub-entries look like "1-1:1.0" - only whole devices
+            // (plain bus-port paths, or "usbN" for a root hub) have a speed.
+            if (entry.contains(':')) continue;
+
+            const QString base = "/sys/bus/usb/devices/" + entry;
+            const QString speedStr = readSysFile(base + "/speed");
+            if (speedStr.isEmpty()) continue;
+
+            const double speedMbps = speedStr.toDouble();
+            QString speedLabel;
+            if (speedMbps >= 10000)     speedLabel = "USB 3.1 Gen2+ (10+ Gbps)";
+            else if (speedMbps >= 5000) speedLabel = "USB 3.0 (5 Gbps)";
+            else if (speedMbps >= 480)  speedLabel = "USB 2.0 (480 Mbps)";
+            else if (speedMbps >= 12)   speedLabel = "USB 1.1 (12 Mbps)";
+            else                        speedLabel = "USB 1.0 (1.5 Mbps)";
+
+            const QString manufacturer = readSysFile(base + "/manufacturer");
+            const QString vendorId     = readSysFile(base + "/idVendor");
+            const QString productId    = readSysFile(base + "/idProduct");
+            QString product = readSysFile(base + "/product");
+            if (product.isEmpty())
+                product = "USB device " + vendorId + ":" + productId;
+
+            QVariantMap dev;
+            dev["port"]         = entry;
+            dev["bus"]          = readSysFile(base + "/busnum");
+            dev["vendorId"]     = vendorId;
+            dev["productId"]    = productId;
+            dev["manufacturer"] = manufacturer;
+            dev["product"]      = product;
+            dev["speedMbps"]    = speedMbps;
+            dev["speed"]        = speedLabel;
+            dev["isRootHub"]    = (manufacturer == "Linux Foundation");
+            usbDevices.append(dev);
+        }
+        data["usb"] = usbDevices;
+    }
+
     // --- INDI server ---
     // "Y": the process is OST's own, already tracked live via QProcess's
     // finished signal (setIndiServerState()) and updated on every
