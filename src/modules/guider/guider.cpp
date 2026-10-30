@@ -1632,7 +1632,14 @@ void Guider::SMComputeGuide()
     }
     else
     {
-        if (!_intDEsat) _intDE += _driftDE;
+        // Anti-windup: this frame measures the backlash kick sent last frame
+        // (_decBacklashLearning is still set, consumed further down) - that
+        // residual isn't a clean drift measurement (same reasoning as the
+        // calibration pass, see SMComputeCal), so don't let it feed the
+        // integral. Without this, the integral keeps summing the same large
+        // residual for as long as backlash is being taken up, then dumps it
+        // all at once once the gears engage.
+        if (!_intDEsat && !_decBacklashLearning) _intDE += _driftDE;
         if (intMax > 0) _intDE = qBound(-intMax, _intDE, intMax);
         double kiDE = getFloat("guideParams", "deintgain");
         driftDEeff = _driftDE + kiDE * _intDE;
