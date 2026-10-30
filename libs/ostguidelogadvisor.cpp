@@ -16,6 +16,20 @@ struct CalPulse
     double dx = 0, dy = 0;
 };
 
+// Average of the first and last third of a sequence - a cheap way to spot a
+// level shift over a session without a full linear regression. Used both
+// for the SNR trend and the over/under-correction bias checks below.
+void firstLastThirdAvg(const QVector<double> &v, double &firstAvg, double &lastAvg)
+{
+    firstAvg = lastAvg = 0;
+    const int third = v.size() / 3;
+    if (third == 0) return;
+    for (int i = 0; i < third; i++) firstAvg += v[i];
+    for (int i = v.size() - third; i < v.size(); i++) lastAvg += v[i];
+    firstAvg /= third;
+    lastAvg /= third;
+}
+
 }
 
 QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
@@ -47,6 +61,7 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
 
     // Thresholds read from the one session_start record (always first).
     double pulsemaxCap = -1, backlashMaxCap = -1;
+    bool   decHysteresisActive = false;
 
     // DEC direction reversals: each one re-crosses the mechanical backlash
     // dead zone, so a high rate is itself worth flagging regardless of
@@ -60,6 +75,16 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
     bool   backlashHitCeiling = false;
     QVector<double> snrs;
 
+    // Over/under-correction: raRawDistance/decRawDistance is each frame's
+    // measured drift, i.e. whatever the previous pulse left behind - its
+    // own sign-flip rate and level over the session are exactly the usual
+    // control-loop tuning signals (oscillation vs sluggish response).
+    QVector<double> raRaws, decRaws;
+    double prevRaRaw = 0, prevDecRaw = 0;
+    bool   havePrevRaRaw = false, havePrevDecRaw = false;
+    int    raFlips = 0, raTransitions = 0, decFlips = 0, decTransitions = 0;
+    double sumAbsRaRaw = 0, sumAbsDecRaw = 0;
+
     while (!f.atEnd())
     {
         const QByteArray line = f.readLine();
@@ -69,8 +94,9 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
         if (type == "session_start")
         {
             const QJsonObject params = o["params"].toObject();
-            pulsemaxCap    = params["guideParams"].toObject()["pulsemax"].toDouble(-1);
-            backlashMaxCap = params["backlash"].toObject()["max"].toDouble(-1);
+            pulsemaxCap        = params["guideParams"].toObject()["pulsemax"].toDouble(-1);
+            backlashMaxCap     = params["backlash"].toObject()["max"].toDouble(-1);
+            decHysteresisActive = params["decguidealgo"].toObject()["hysteresis"].toBool(false);
         }
         else if (type == "guide_frame")
         {
@@ -118,6 +144,29 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
                 backlashHitCeiling = true;
 
             snrs.append(o["snr"].toDouble());
+
+            const double raRaw = o["raRawDistance"].toDouble();
+            const double decRaw = o["decRawDistance"].toDouble();
+            raRaws.append(raRaw);
+            decRaws.append(decRaw);
+            sumAbsRaRaw += std::fabs(raRaw);
+            sumAbsDecRaw += std::fabs(decRaw);
+            // Ignore near-zero values on either side of a transition - their
+            // sign is noise, not a meaningful flip.
+            if (havePrevRaRaw && std::fabs(raRaw) > 0.05 && std::fabs(prevRaRaw) > 0.05)
+            {
+                raTransitions++;
+                if ((raRaw > 0) != (prevRaRaw > 0)) raFlips++;
+            }
+            prevRaRaw = raRaw;
+            havePrevRaRaw = true;
+            if (havePrevDecRaw && std::fabs(decRaw) > 0.05 && std::fabs(prevDecRaw) > 0.05)
+            {
+                decTransitions++;
+                if ((decRaw > 0) != (prevDecRaw > 0)) decFlips++;
+            }
+            prevDecRaw = decRaw;
+            havePrevDecRaw = true;
         }
         else if (type == "cal_pulse")
         {
@@ -206,15 +255,46 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
 
     if (snrs.size() >= 30)
     {
-        const int third = snrs.size() / 3;
-        double firstAvg = 0, lastAvg = 0;
-        for (int i = 0; i < third; i++) firstAvg += snrs[i];
-        for (int i = snrs.size() - third; i < snrs.size(); i++) lastAvg += snrs[i];
-        firstAvg /= third;
-        lastAvg /= third;
+        double firstAvg, lastAvg;
+        firstLastThirdAvg(snrs, firstAvg, lastAvg);
         if (firstAvg > 1.0 && lastAvg < 0.5 * firstAvg)
             findings << QString("Guide star SNR dropped from %1 to %2 over the session - check for clouds, dew, or focus drift.")
                      .arg(firstAvg, 0, 'f', 1).arg(lastAvg, 0, 'f', 1);
+    }
+
+    // Overcorrection: the raw residual flips sign on most frames with a
+    // non-trivial amplitude - a square-wave-like oscillation typical of too
+    // high a gain, as opposed to the gentle, mostly-random sign flips normal
+    // seeing noise produces around a well-centered residual.
+    if (raTransitions >= 20 && (double)raFlips / raTransitions > 0.65 && sumAbsRaRaw / raRaws.size() > 1.0)
+        findings << QString("RA raw residual flips sign on %1% of consecutive frames with a %2px average swing - looks like overcorrection; consider lowering raAgr or raintgain.")
+                 .arg(100.0 * raFlips / raTransitions, 0, 'f', 0).arg(sumAbsRaRaw / raRaws.size(), 0, 'f', 2);
+
+    if (decTransitions >= 20 && (double)decFlips / decTransitions > 0.65 && sumAbsDecRaw / decRaws.size() > 1.0)
+        findings << QString("DEC raw residual flips sign on %1% of consecutive frames with a %2px average swing - looks like overcorrection; consider lowering %3.")
+                 .arg(100.0 * decFlips / decTransitions, 0, 'f', 0).arg(sumAbsDecRaw / decRaws.size(), 0, 'f', 2)
+                 .arg(decHysteresisActive ? "the Hysteresis factor (decguidealgo)" : "deAgr or deintgain");
+
+    // Undercorrection: the raw residual sits on the same side of zero for
+    // both the start and the end of the session instead of centering on it -
+    // a persistent bias the gain isn't nulling, as opposed to drift/windup
+    // which grow rather than hold steady.
+    if (raRaws.size() >= 30)
+    {
+        double firstAvg, lastAvg;
+        firstLastThirdAvg(raRaws, firstAvg, lastAvg);
+        if (std::fabs(firstAvg) > 1.0 && std::fabs(lastAvg) > 1.0 && firstAvg * lastAvg > 0)
+            findings << QString("RA raw residual keeps a persistent ~%1px bias throughout the session instead of centering on zero - gain may be too low to null it; consider raising raAgr or raintgain.")
+                     .arg((std::fabs(firstAvg) + std::fabs(lastAvg)) / 2.0, 0, 'f', 2);
+    }
+    if (decRaws.size() >= 30)
+    {
+        double firstAvg, lastAvg;
+        firstLastThirdAvg(decRaws, firstAvg, lastAvg);
+        if (std::fabs(firstAvg) > 1.0 && std::fabs(lastAvg) > 1.0 && firstAvg * lastAvg > 0)
+            findings << QString("DEC raw residual keeps a persistent ~%1px bias throughout the session instead of centering on zero - gain may be too low to null it; consider raising %2.")
+                     .arg((std::fabs(firstAvg) + std::fabs(lastAvg)) / 2.0, 0, 'f', 2)
+                     .arg(decHysteresisActive ? "the Hysteresis factor (decguidealgo)" : "deAgr or deintgain");
     }
 
     return findings;
