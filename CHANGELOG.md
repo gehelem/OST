@@ -1,3 +1,56 @@
+## 0.0.25 (2026-10-30)
+
+### fixed (18 changes)
+
+- [Android app: fix the UI-size slider panel not showing on narrow phones](https://gitlab.ostserver.fr/ost/ostserver/-/commit/6bdb227f5e013de9ab97a0c40f7e939af5178db8) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/283))
+- [CI: name nightly release assets nightly, not latest](https://gitlab.ostserver.fr/ost/ostserver/-/commit/8f912760d1b0ee5f48ffe11fcf4ebc3d00b56be7) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/283))
+- [Android app: add touch pinch/pan to the image viewer, move top bars off the screen edge](https://gitlab.ostserver.fr/ost/ostserver/-/commit/d0ffed87153ccb723da2c587f3b4e6c81b63949b) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/283))
+- [hardware monitoring: fix root-hub detection, tidy up the USB card display](https://gitlab.ostserver.fr/ost/ostserver/-/commit/7d6ff447ae13e2303148d9b0f6005512656bfb1d) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/282))
+- [guider: correlate parameter changes to the exact key/value and tag the result](https://gitlab.ostserver.fr/ost/ostserver/-/commit/9daed7c2cdbf9ecd277c2aaefa2f4f3e0aeb5da6) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/281))
+- [guider: freeze the DEC PI integral during the backlash kick](https://gitlab.ostserver.fr/ost/ostserver/-/commit/b2eb46be5161c8d699e75ed4fa8e1e09f1fdda52) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/281))
+- [Stop dropping header records (BAYERPAT) when capturing BLOB frames](https://gitlab.ostserver.fr/ost/ostserver/-/commit/384303f65eda3e463321fbb57f36f91a46ab7cda) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Fix checkDebayer() use-after-close segfault on justLoadBuffer loads](https://gitlab.ostserver.fr/ost/ostserver/-/commit/11a336bb0269ab2953fe6e691d9283fa29c1a13d) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Drop the inlier-ratio requirement, keep only the absolute floor](https://gitlab.ostserver.fr/ost/ostserver/-/commit/b01b3814b88bf4ad529d7bc3089f7e4343dc2f0f) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Tighten SEP triangle-match tolerance, log raw matched-pair count](https://gitlab.ostserver.fr/ost/ostserver/-/commit/33f47f46439ae2c1e5dbc43057ecb3c6dd4b4b48) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Re-apply alignment config on Play, not just construction/live edits](https://gitlab.ostserver.fr/ost/ostserver/-/commit/661d764b033084bb00005014d82b51d4a250c7ce) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Fix SEP triangle matching: cap star count, dedup votes, reject thin triangles](https://gitlab.ostserver.fr/ost/ostserver/-/commit/e4250cca1177ae4f6e05ea916265cb8c0d381b8b) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Skip plate-solving header lookup entirely on stacker's stack re-read](https://gitlab.ostserver.fr/ost/ostserver/-/commit/e7399d8641e632eb1ef5d057ac29bac6e8ad9f72) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Fix stack re-read race and silence header-lookup log spam](https://gitlab.ostserver.fr/ost/ostserver/-/commit/bc75191996ffe58c0aef979cfcc905fe6c5bfe9e) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Cache the alignment reference once per session, reject weak RANSAC fits](https://gitlab.ostserver.fr/ost/ostserver/-/commit/0461a0d2128409af10a7bd2444a4b95d1caa855f) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Populate image stats/histogram and apply default stretch for stacker's preview](https://gitlab.ostserver.fr/ost/ostserver/-/commit/d9275618c24b7ca313f590b7830297c4bccf0028) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Reset stack accumulator when stopping, not just on shutdown](https://gitlab.ostserver.fr/ost/ostserver/-/commit/3516fe5da56f58b52fd9aba18ebb75b6a7ae8abc) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Fix case-sensitive FITS extension check in fileio::loadImage](https://gitlab.ostserver.fr/ost/ostserver/-/commit/f882e1798d898418a7575bdf4204507a8cacff80) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+
+### changed (4 changes)
+
+- [Android app: remember every discovered server, not just the one picked](https://gitlab.ostserver.fr/ost/ostserver/-/commit/a10c87b33e9f9b71f0b71c7ab641d5723f1475f2) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/283))
+- [Android app: default the server host field to demo.ostserver.fr over SSL](https://gitlab.ostserver.fr/ost/ostserver/-/commit/bf2a26de69edc4cf465cc1306d55475c92e0858d) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/283))
+- [guider: show wall-clock time instead of elapsed seconds in advisor findings](https://gitlab.ostserver.fr/ost/ostserver/-/commit/c4e00f20290bfbaeeb52080e00bfaf4f6eb274c1) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/281))
+- [Stop scanning triangles once enough confident matches are found](https://gitlab.ostserver.fr/ost/ostserver/-/commit/64490fc2ef0cfdbfb5eb505ead97178104c2535f) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+
+### added (12 changes)
+
+- [hardware monitoring: add IP and wifi details (SSID, signal, bitrate)](https://gitlab.ostserver.fr/ost/ostserver/-/commit/5ab361784bfad002da1bb2af1e6af8b5a7279399) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/282))
+- [hardware monitoring: list connected USB devices with negotiated speed](https://gitlab.ostserver.fr/ost/ostserver/-/commit/61da9fa7c4d476c281186576e2cf80dec6673905) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/282))
+- [guider: detect over/under-correction in the session log advisor](https://gitlab.ostserver.fr/ost/ostserver/-/commit/b52971065cd61533970796d1655a25c8ddb13e01) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/281))
+- [guider: extend the session log advisor with more common-problem checks](https://gitlab.ostserver.fr/ost/ostserver/-/commit/6d7fd272030600c65915c8e20e1972433cbb327d) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/281))
+- [guider: add common-problem advice from the OST session log](https://gitlab.ostserver.fr/ost/ostserver/-/commit/d45945f76eaac65df0f48e310e1882825140bdfa) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/281))
+- [guider: add selectable Hysteresis algorithm for DEC guiding](https://gitlab.ostserver.fr/ost/ostserver/-/commit/e1230258af35489e00fcd16c6d65d7e575d24f1f) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/281))
+- [guider: add optional OST-native session log](https://gitlab.ostserver.fr/ost/ostserver/-/commit/efb08b739087031cf3e04c98466da7e8b7b1e0ca) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/281))
+- [Add real pre-processing: debayer, hot-pixel removal, master dark (milestone 6)](https://gitlab.ostserver.fr/ost/ostserver/-/commit/a3e5f5fd250eae2755dd05b48bcaec8df9d9d0e1) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Expose pipeline queue depths and worker busy/idle state in status](https://gitlab.ostserver.fr/ost/ostserver/-/commit/2fb5bad4bf8c0c9e302af2638961f8cd74bb3203) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Log frame detection, rejection and stack updates in stacker](https://gitlab.ostserver.fr/ost/ostserver/-/commit/1ccc8726a115b88e9d76b60c364d23d8aa2bd9c1) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Add SEP and OpenCV frame-alignment backends to stacker (milestone 5)](https://gitlab.ostserver.fr/ost/ostserver/-/commit/18232d572957298c8f7eccb000d51b6db4c1393f) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+- [Log stack min/max/mean after each save, drop per-queue debug spam](https://gitlab.ostserver.fr/ost/ostserver/-/commit/b268c6d85a63f908ff5a861577d67fa052127d25) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+
+### other (1 change)
+
+- [Re-enable generate_version build-time wiring](https://gitlab.ostserver.fr/ost/ostserver/-/commit/50c53c4f025601d7c2bdd26a87dfb9cb56958842) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+
+### performance (1 change)
+
+- [Skip discarded stats/histogram computation in stacker's ingestion stages](https://gitlab.ostserver.fr/ost/ostserver/-/commit/f9fab55a28dbcd59ff0cb5c45fd75c3c472ccbb2) ([merge request](https://gitlab.ostserver.fr/ost/ostserver/-/merge_requests/280))
+
 ## 0.0.24 (2026-10-25)
 
 ### changed (7 changes)
