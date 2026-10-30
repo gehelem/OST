@@ -589,7 +589,7 @@ function buildSystemCard(client, onReorder) {
   handle.title = t("views.homeDragHint");
   handle.addEventListener("click", (ev) => ev.stopPropagation());
   const body = el("div", { class: "home-system-body" });
-  const card = el("div", { class: "home-card home-card-system" }, [
+  const card = el("div", { class: "home-card home-card-system home-card-cols-2" }, [
     el("div", { class: "home-card-header" }, [handle, icon("dns"), el("span", { class: "home-card-title", text: t("views.serverLoad") })]),
     body,
   ]);
@@ -606,6 +606,40 @@ function buildSystemCard(client, onReorder) {
     if (rings.children.length) body.appendChild(rings);
     if (sw.cpu) body.appendChild(el("div", { class: "home-card-row" }, [el("span", { class: "muted small", text: t("views.cpuLabel") }), el("span", { class: "mono", text: `${sw.cpu.load_1m} / ${sw.cpu.load_5m} / ${sw.cpu.load_15m}` })]));
     for (const temp of sw.temperatures || []) body.appendChild(el("div", { class: "home-card-row" }, [el("span", { class: "muted small", text: temp.type }), el("span", { class: "mono", text: `${temp.temp_c.toFixed(1)} °C` })]));
+    // Which network this machine actually joined and how strong the signal
+    // is matters most for wifi - half the time in the field this is a
+    // phone/hotspot connection, not a fixed LAN.
+    const networks = sw.network || [];
+    if (networks.length) {
+      const netList = el("div", { class: "home-compact-list" });
+      for (const net of networks) {
+        const left = net.isWifi && net.ssid ? `${net.iface} · ${net.ssid}` : net.iface;
+        const right = [net.ip, net.isWifi && net.signalDbm !== undefined ? `${net.signalDbm} dBm` : null]
+          .filter(Boolean).join(" · ");
+        netList.appendChild(el("div", { class: "home-card-row" }, [
+          el("span", { class: "muted small", text: left }),
+          el("span", { class: "mono", text: right }),
+        ]));
+      }
+      body.appendChild(netList);
+    }
+    // Root hubs omitted - just the actual devices, so a USB3 peripheral
+    // stuck on a USB2 port/cable/hub stands out at a glance. Tighter list
+    // than the plain rows above (home-compact-list) so a handful of
+    // peripherals doesn't tower over every other home card; the
+    // double-width card still avoids wrapping the longer product/speed
+    // text onto a second line.
+    const usbDevices = (sw.usb || []).filter((d) => !d.isRootHub);
+    if (usbDevices.length) {
+      const usbList = el("div", { class: "home-compact-list" });
+      for (const dev of usbDevices) {
+        usbList.appendChild(el("div", { class: "home-card-row" }, [
+          el("span", { class: "muted small", text: dev.product }),
+          el("span", { class: "mono", text: dev.speed }),
+        ]));
+      }
+      body.appendChild(usbList);
+    }
   });
   return { node: card, dispose: unsub };
 }
@@ -663,7 +697,7 @@ export function renderHome(client, onSelect) {
     cardDisposers.forEach((d) => d());
     cardDisposers = [];
     grid.innerHTML = "";
-    const ids = orderedModuleNames([HOME_SYSTEM_ID, ...client.get(client.topics.modules())]);
+    const ids = orderedModuleNames([...client.get(client.topics.modules()), HOME_SYSTEM_ID]);
     for (const id of ids) {
       const { node, dispose } = id === HOME_SYSTEM_ID ? buildSystemCard(client, onReorder) : buildHomeCard(client, id, onSelect, onReorder);
       cardDisposers.push(dispose);
