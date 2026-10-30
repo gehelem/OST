@@ -492,6 +492,13 @@ if (zeroconf.isAvailable()) {
       discoverResultsEl.appendChild(el("div", { class: "muted small", text: t("chrome.discoverNone") }));
       return;
     }
+    // Remember every server this scan found, not just the one the user
+    // ends up picking - so "recent servers" already lists them next time,
+    // even for the ones never actually connected to. Same "no SSL" rule as
+    // picking one below (local-network-only discovery, zeroconf.js's own
+    // header comment).
+    for (const s of servers) saveHistory({ host: s.host, ssl: false });
+    renderRecentServers();
     for (const s of servers) {
       const btn = el("button", { class: "btn btn-sm spacer", text: s.name });
       btn.addEventListener("click", () => {
