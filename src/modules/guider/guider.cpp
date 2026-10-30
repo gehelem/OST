@@ -316,10 +316,10 @@ void Guider::newBLOB(INDI::PropertyBlob pblob)
 
     _expectingFrame = false;
 
-    delete _image;
-    _image = new fileio();
-    _image->loadBlob(pblob, 64);
-    stats = _image->getStats();
+    loadImageFromBlob(pblob, 64, [this]()
+    {
+        stats = _image->getStats();
+    });
 
     emit ExposureDone();
 }
@@ -1749,8 +1749,11 @@ void Guider::SMFindStars()
     _solver.FindStars(_solver.stellarSolverProfiles[0]);
 }
 
-void Guider::OnSucessSEP()
+void Guider::refreshPreview()
 {
+    if (!_image)
+        return;
+
     OST::ImgData dta = _image->ImgStats();
 
     double ech = getSampling();
@@ -1776,11 +1779,16 @@ void Guider::OnSucessSEP()
             painter.drawEllipse(QPointF(star.x / 2.0, star.y / 2.0), r, r);
         }
     }
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
     dta.mUrlJpeg = getModuleName() + ".jpeg";
 
     getEltImg("image", "image")->setValue(dta, true);
+}
+
+void Guider::OnSucessSEP()
+{
+    refreshPreview();
 
     if (_solver.stars.size() < 3 )
     {

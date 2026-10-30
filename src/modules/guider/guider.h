@@ -58,12 +58,17 @@ class MODULE_INIT Guider  : public IndiModule
         void OnSucessSEP();
     protected:
         void onExternalEvent(OST::ExtEvent event) override;
+
+        // Redraws and republishes the preview jpeg (star circles
+        // overlay) from the frame/solver results already held - called
+        // automatically by IndiModule::onStretchModeChanged(), and at
+        // the end of OnSucessSEP() once solving completes.
+        void refreshPreview() override;
     private:
         // ==================== INDI Integration ====================
         void newBLOB(INDI::PropertyBlob pblob);          ///< Handle incoming CCD images
 
         // ==================== Image Processing ====================
-        QPointer<fileio> _image;       ///< Current image from CCD
         Solver _solver;                ///< Star detection and centroid solver
         FITSImage::Statistic stats;    ///< Image statistics
         QList<FITSImage::Star> starsFirst;  ///< fixed reference star field (also the green overlay)

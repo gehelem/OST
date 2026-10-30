@@ -1321,7 +1321,7 @@ void BlindPec::publishFrame()
         painter.drawLine(QPointF(cx, cy),
                          QPointF(cx + _measX / 2.0, cy + _measY / 2.0));
     }
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
 
     OST::ImgData dta = _image->ImgStats();

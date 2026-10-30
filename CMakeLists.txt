@@ -601,6 +601,45 @@ target_link_libraries(ostmeteo PRIVATE
 )
 target_compile_definitions(ostmeteo PRIVATE METEO_MODULE)
 
+# Stacker module (live stacking - issue #247)
+add_library(oststacker SHARED
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stacker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stacker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stacker.qrc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackqueue.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackqueue.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/queueworker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/queueworker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/passthroughworker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackerframe.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackresetsentinel.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/stackaccumulator.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/stackaccumulator.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/framealigner.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/framealigner.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/sepframealigner.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/sepframealigner.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/opencvframealigner.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/opencvframealigner.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/saveworker.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/saveworker.cpp
+)
+target_include_directories(oststacker PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(oststacker PRIVATE
+    ostindimodule
+    Qt${QT_VERSION_MAJOR}::Core
+    Qt${QT_VERSION_MAJOR}::Concurrent
+    Qt${QT_VERSION_MAJOR}::Widgets
+    Threads::Threads
+    ${OpenCV_LIBS}
+    z
+)
+target_compile_definitions(oststacker PRIVATE STACKER_MODULE)
+
 # Captured once so the "Complete" component (issue #229 - same compiled
 # binary + modules, packaged a second time alongside front/'s static
 # files, not a dependent of the Runtime component - see
@@ -623,6 +662,7 @@ set(OST_RUNTIME_TARGETS
     ostparkmanager
     ostmonitor
     ostmeteo
+    oststacker
 )
 
 install(TARGETS ${OST_RUNTIME_TARGETS}

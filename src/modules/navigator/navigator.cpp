@@ -229,6 +229,22 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
     //    }
 }
 
+void Navigator::refreshPreview()
+{
+    if (!_image)
+        return;
+
+    QImage rawImage = _image->getRawQImage();
+    QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
+    im.setColorTable(rawImage.colorTable());
+    int quality = getInt("imgparms", "jpegquality");
+    atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
+    OST::ImgData dta = _image->ImgStats();
+    dta.mUrlJpeg = getModuleName() + ".jpeg";
+    dta.isSolved = false;
+    getEltImg("image", "image")->setValue(dta, true);
+}
+
 void Navigator::newBLOB(INDI::PropertyBlob pblob)
 {
     if (
@@ -236,18 +252,10 @@ void Navigator::newBLOB(INDI::PropertyBlob pblob)
     )
     {
         getProperty("actions")->setState(OST::Idle, true);
-        delete pImage;
-        pImage = new fileio();
-        pImage->loadBlob(pblob, 64);
-        QImage rawImage = pImage->getRawQImage();
-        QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
-        im.setColorTable(rawImage.colorTable());
-        int quality = getInt("parms", "jpegquality");
-        atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
-        OST::ImgData dta = pImage->ImgStats();
-        dta.mUrlJpeg = getModuleName() + ".jpeg";
-        dta.isSolved = false;
-        getEltImg("image", "image")->setValue(dta, true);
+        loadImageFromBlob(pblob, 64, [this]()
+        {
+            refreshPreview();
+        });
 
         emit newImage();
     }
@@ -275,7 +283,7 @@ void Navigator::OnNewImage()
     {
         double wra = ra * 360 / 24;
         double wde = dec;
-        stellarSolver.loadNewImageBuffer(pImage->getStats(), pImage->getImageBuffer());
+        stellarSolver.loadNewImageBuffer(_image->getStats(), _image->getImageBuffer());
         QStringList folders;
         folders.append("/usr/share/astrometry/");
         stellarSolver.setIndexFolderPaths(folders);
@@ -473,7 +481,7 @@ void Navigator::OnSucessSolve()
     double solvedRA = solution.ra * 24 / 360;
     double solvedDEC = solution.dec;
     // Update image with solve data
-    OST::ImgData dta = pImage->ImgStats();
+    OST::ImgData dta = _image->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.solverRA = solvedRA;
     dta.solverDE = solvedDEC;

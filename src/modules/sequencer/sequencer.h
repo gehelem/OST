@@ -32,6 +32,12 @@ class MODULE_INIT Sequencer: public IndiModule
 
     protected:
         void onExternalEvent(OST::ExtEvent event) override;
+
+        // Regenerates and republishes the preview jpeg from the frame
+        // already held in _image - called automatically by
+        // IndiModule::onStretchModeChanged(), and right after a new
+        // blob lands via newBLOB()'s loadImageFromBlob() afterLoad.
+        void refreshPreview() override;
         QVariantMap onModuleQuery(const QString &queryName, const QVariantMap &params) override;
 
     public slots:
@@ -151,7 +157,6 @@ class MODULE_INIT Sequencer: public IndiModule
         int     mLineMetricSamples    = 0;
 
         // ── Image processing ────────────────────────────────────────────────
-        QPointer<fileio>     _image;
         Solver               _solver;
         FITSImage::Statistic stats;
 };

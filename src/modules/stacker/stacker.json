@@ -1,0 +1,207 @@
+{
+"p":{
+    "status": {
+        "devcat": "Status",
+        "group": "",
+        "permission": 0,
+        "label": "Status",
+        "order": "00",
+        "e": {
+            "state": {
+                "type": "string",
+                "label": "State",
+                "order": "10",
+                "value": "idle"
+            },
+            "prequeue": {
+                "type": "int",
+                "label": "Pre-process queue",
+                "order": "20",
+                "value": 0
+            },
+            "alignqueue": {
+                "type": "int",
+                "label": "Align+stack queue",
+                "order": "30",
+                "value": 0
+            },
+            "postqueue": {
+                "type": "int",
+                "label": "Post-process queue",
+                "order": "40",
+                "value": 0
+            },
+            "savequeue": {
+                "type": "int",
+                "label": "Save queue",
+                "order": "50",
+                "value": 0
+            },
+            "preworker": {
+                "type": "light",
+                "label": "Pre-process worker",
+                "order": "60"
+            },
+            "alignworker": {
+                "type": "light",
+                "label": "Align+stack worker",
+                "order": "70"
+            },
+            "postworker": {
+                "type": "light",
+                "label": "Post-process worker",
+                "order": "80"
+            },
+            "saveworker": {
+                "type": "light",
+                "label": "Save worker",
+                "order": "90"
+            }
+        }
+    },
+    "input": {
+        "devcat": "Input",
+        "group": "",
+        "permission": 2,
+        "rule": 0,
+        "hasprofile": true,
+        "label": "Input source",
+        "order": "10",
+        "e": {
+            "folder": {
+                "type": "bool",
+                "label": "Watch folder",
+                "order": "10",
+                "value": true,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "blob": {
+                "type": "bool",
+                "label": "Camera BLOB",
+                "order": "20",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "path": {
+                "type": "string",
+                "label": "Watched folder path",
+                "order": "30",
+                "value": "",
+                "directedit": true,
+                "autoupdate": true
+            }
+        }
+    },
+    "alignment": {
+        "devcat": "Alignment",
+        "group": "",
+        "permission": 2,
+        "hasprofile": true,
+        "label": "Alignment",
+        "order": "11",
+        "e": {
+            "enabled": {
+                "type": "bool",
+                "label": "Align frames before stacking",
+                "order": "10",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            }
+        }
+    },
+    "alignmentbackend": {
+        "devcat": "Alignment",
+        "group": "",
+        "permission": 2,
+        "rule": 0,
+        "hasprofile": true,
+        "label": "Alignment method",
+        "order": "12",
+        "e": {
+            "sep": {
+                "type": "bool",
+                "label": "Star detection (SEP)",
+                "order": "10",
+                "value": true,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "opencv": {
+                "type": "bool",
+                "label": "Feature matching (OpenCV)",
+                "order": "20",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            }
+        }
+    },
+    "preprocess": {
+        "devcat": "Preprocess",
+        "group": "",
+        "permission": 2,
+        "hasprofile": true,
+        "label": "Pre-processing",
+        "order": "13",
+        "e": {
+            "hotpixelremoval": {
+                "type": "bool",
+                "label": "Remove hot pixels",
+                "order": "10",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "usemasterdark": {
+                "type": "bool",
+                "label": "Subtract master dark",
+                "order": "20",
+                "value": false,
+                "directedit": true,
+                "autoupdate": true
+            },
+            "masterdarkpath": {
+                "type": "string",
+                "label": "Master dark path",
+                "order": "30",
+                "value": "",
+                "directedit": true,
+                "autoupdate": true
+            }
+        }
+    },
+    "image": {
+        "devcat": "Status",
+        "group": "",
+        "permission": 0,
+        "label": "Image",
+        "order": "20",
+        "e": {
+            "image": {
+                "type": "img",
+                "label": "Image",
+                "order": "00",
+                "urljpeg": "stacker.jpeg"
+            }
+        }
+    },
+    "stack": {
+        "devcat": "Status",
+        "group": "",
+        "permission": 0,
+        "label": "Stack",
+        "order": "15",
+        "e": {
+            "size": {
+                "type": "int",
+                "label": "Stacked frames",
+                "order": "10",
+                "value": 0
+            }
+        }
+    }
+}
+}
