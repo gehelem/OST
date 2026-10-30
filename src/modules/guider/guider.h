@@ -4,6 +4,7 @@
 #include <fileio.h>
 #include <phd2guidelog.h>
 #include <phd2loganalyzer.h>
+#include <ostguidelog.h>
 #include <solver.h>
 #include "startracker.h"
 
@@ -141,6 +142,16 @@ class MODULE_INIT Guider  : public IndiModule
                                  int revRA, int revDE);  ///< from SMComputeGuide, after pulses are decided
         void   closeGuideLog();                          ///< "Guiding Ends" / "Log closed" + close (from SMAbort)
         void   runLogAnalysis();                         ///< read the (possibly still-open) guide log and logInfo the stats
+
+        // ==================== OST-native session log (JSON Lines, opt-in) ====================
+        // Richer companion to _guideLog (see ostguidelog.h): opened at session start
+        // (covers calibration too, unlike the PHD2-format log), closed either at
+        // SMAbort or, for a standalone calibration run, right after it completes.
+        OSTGuideLog _sessionLog;
+        bool _sessionLogCalibrateOnly = false;  ///< true while a "calibrate"-only session is running (no guide chained after it)
+        void openSessionLog();                  ///< no-op if sessionlog/enable is off (from the calibrate/guide action handlers)
+        void closeSessionLog();                 ///< from SMAbort, or from _SMCalibration finishing a standalone calibration
+        void logSessionParams();                ///< full dump of every hasProfile property, written right after open
 
         // ==================== State Machines (3 phases: Init → Calibration → Guiding) ====================
         QStateMachine _SMInit;          ///< State machine: Connection and star reference detection

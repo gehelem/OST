@@ -802,6 +802,25 @@
                 "hint": "Periods longer than this fraction of the session's total duration are dropped from the spectrum/top periods - too few cycles fit in the window to trust the estimate"
             }
         }
+    },
+    "sessionlog": {
+        "devcat": "Guiding",
+        "group": "",
+        "order":"Parameters650",
+        "permission": 2,
+        "hasprofile":true,
+        "label": "OST session log",
+        "e": {
+            "enable": {
+                "type":"bool",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "Enable",
+                "order":"01",
+                "value":false,
+                "hint": "Write a richer, OST-native session log (JSON Lines) alongside the PHD2-format GuideLog: the full parameter set at session start, every mid-session parameter change, detailed per-pulse calibration data, and extra internal state on each guiding frame. Off by default to avoid cluttering the webroot for users who don't need it."
+            }
+        }
     }
 }
 }
