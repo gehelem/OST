@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QVector>
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -15,6 +16,39 @@ struct CalPulse
     bool   isKick = false;
     double dx = 0, dy = 0;
 };
+
+struct ParamChange
+{
+    double  t = 0;
+    QString changeDesc;   // e.g. "deAgr 2 -> 0.7" (built while streaming, see groupSnapshots below)
+};
+
+double rms(const QVector<double> &v, int from, int to)   // [from, to)
+{
+    if (to <= from) return 0;
+    double sum = 0;
+    for (int i = from; i < to; i++) sum += v[i] * v[i];
+    return std::sqrt(sum / (to - from));
+}
+
+// Symmetric verdict from an RMS ratio: clearly better, clearly worse, or
+// not a big enough swing either way to say anything. 0.05px floor on
+// "before" avoids a division blowing up a tiny, near-zero starting RMS
+// into a huge, meaningless ratio.
+QString rmsVerdict(double before, double after)
+{
+    const double ratio = after / qMax(before, 0.05);
+    if (ratio < 0.6) return " (improved)";
+    if (ratio > 1.7) return " (worse)";
+    return QString();
+}
+
+QString jsonValueToString(const QJsonValue &v)
+{
+    if (v.isBool()) return v.toBool() ? "true" : "false";
+    if (v.isDouble()) return QString::number(v.toDouble(), 'g', 4);
+    return v.toString();
+}
 
 // Average of the first and last third of a sequence - a cheap way to spot a
 // level shift over a session without a full linear regression. Used both
@@ -79,9 +113,20 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
     // measured drift, i.e. whatever the previous pulse left behind - its
     // own sign-flip rate and level over the session are exactly the usual
     // control-loop tuning signals (oscillation vs sluggish response).
-    QVector<double> raRaws, decRaws;
+    QVector<double> raRaws, decRaws, guideTs;
     double prevRaRaw = 0, prevDecRaw = 0;
     bool   havePrevRaRaw = false, havePrevDecRaw = false;
+
+    // Mid-session parameter changes, to report the surrounding guiding
+    // quality before/after each one - no verdict, just the two numbers
+    // side by side (too easy to blame/credit a change for something the sky
+    // or the mount did on its own at the same time). groupSnapshots holds
+    // each group's last known values (seeded from session_start, updated at
+    // every subsequent param_change for that group) so the specific
+    // key(s) that actually changed - and their old/new value - can be
+    // reported, not just which group was touched.
+    QVector<ParamChange> paramChanges;
+    QJsonObject groupSnapshots;
     int    raFlips = 0, raTransitions = 0, decFlips = 0, decTransitions = 0;
     double sumAbsRaRaw = 0, sumAbsDecRaw = 0;
 
@@ -97,6 +142,7 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
             pulsemaxCap        = params["guideParams"].toObject()["pulsemax"].toDouble(-1);
             backlashMaxCap     = params["backlash"].toObject()["max"].toDouble(-1);
             decHysteresisActive = params["decguidealgo"].toObject()["hysteresis"].toBool(false);
+            groupSnapshots = params;
         }
         else if (type == "guide_frame")
         {
@@ -104,6 +150,7 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
             if (firstGuideT < 0) firstGuideT = t;
             lastGuideT = t;
             guideFrameCount++;
+            guideTs.append(t);
 
             const double absIntDE = std::fabs(o["intDE"].toDouble());
             if (absIntDE > 0.3 && absIntDE >= prevAbsIntDE)
@@ -167,6 +214,28 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
             }
             prevDecRaw = decRaw;
             havePrevDecRaw = true;
+        }
+        else if (type == "param_change")
+        {
+            const QString group = o["group"].toString();
+            const QJsonObject newVals = o["values"].toObject();
+            const QJsonObject oldVals = groupSnapshots[group].toObject();
+
+            QStringList changes;
+            for (const QString &key : newVals.keys())
+            {
+                if (newVals[key] != oldVals[key])
+                    changes << QString("%1 %2 -> %3").arg(key, jsonValueToString(oldVals[key]), jsonValueToString(newVals[key]));
+            }
+            groupSnapshots[group] = newVals;
+
+            if (!changes.isEmpty())
+            {
+                ParamChange c;
+                c.t = o["t"].toDouble();
+                c.changeDesc = changes.join(", ");
+                paramChanges.append(c);
+            }
         }
         else if (type == "cal_pulse")
         {
@@ -295,6 +364,32 @@ QStringList OSTGuideLogAdvisor::Advise(const QString &logFilePath)
             findings << QString("DEC raw residual keeps a persistent ~%1px bias throughout the session instead of centering on zero - gain may be too low to null it; consider raising %2.")
                      .arg((std::fabs(firstAvg) + std::fabs(lastAvg)) / 2.0, 0, 'f', 2)
                      .arg(decHysteresisActive ? "the Hysteresis factor (decguidealgo)" : "deAgr or deintgain");
+    }
+
+    // Mid-session parameter changes: RMS of the raw residual just before vs
+    // just after, same window size each side, tagged (improved)/(worse)
+    // from that ratio alone - symmetric on purpose, a change can help as
+    // easily as it can hurt, and both are worth seeing. Still no causality
+    // claim beyond "this is what the numbers did right around it" - a
+    // session-wide average would dilute a swing tied to one specific tweak,
+    // which is why this looks at that tweak's own window instead.
+    const int window = 20;
+    for (const ParamChange &c : paramChanges)
+    {
+        const int idx = std::lower_bound(guideTs.begin(), guideTs.end(), c.t) - guideTs.begin();
+        const int beforeFrom = qMax(0, idx - window);
+        const int afterTo    = qMin((int)raRaws.size(), idx + window);
+        if (idx - beforeFrom < 10 || afterTo - idx < 10)
+            continue;   // too close to the start/end of the session to say anything
+
+        const double raBefore = rms(raRaws, beforeFrom, idx), raAfter = rms(raRaws, idx, afterTo);
+        const double decBefore = rms(decRaws, beforeFrom, idx), decAfter = rms(decRaws, idx, afterTo);
+
+        findings << QString("Parameter change at t=%1s: %2 | RMS RA %3px -> %4px%5, RMS DEC %6px -> %7px%8 (%9 frames each side, no causality implied).")
+                 .arg(c.t, 0, 'f', 1).arg(c.changeDesc)
+                 .arg(raBefore, 0, 'f', 2).arg(raAfter, 0, 'f', 2).arg(rmsVerdict(raBefore, raAfter))
+                 .arg(decBefore, 0, 'f', 2).arg(decAfter, 0, 'f', 2).arg(rmsVerdict(decBefore, decAfter))
+                 .arg(qMin(idx - beforeFrom, afterTo - idx));
     }
 
     return findings;
