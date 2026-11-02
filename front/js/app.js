@@ -244,6 +244,28 @@ function removeHistory(host) {
   try { localStorage.setItem("ostcore-ui3.history", JSON.stringify(hist)); } catch (e) { /* ignore */ }
 }
 
+// Which backends should auto-reconnect on load (issue #256, Gilles,
+// 2026-11-02: "je perds mon second backend [...] ce n'est pas
+// remanent") - deliberately separate from the history above, which is
+// just "hosts seen before" (including ones only ever found by Discover,
+// never actually connected to) and caps at 10 entries; this is the
+// exact, small set of backends the pool should come back with. Updated
+// by addBackend()/removeBackend() themselves, read once at boot.
+function loadActivePool() {
+  try { return JSON.parse(localStorage.getItem("ostcore-ui3.activepool") || "[]"); } catch (e) { return []; }
+}
+function saveActivePool(pool) {
+  try { localStorage.setItem("ostcore-ui3.activepool", JSON.stringify(pool)); } catch (e) { /* ignore */ }
+}
+function rememberActiveBackend(host, ssl) {
+  const pool = loadActivePool().filter((e) => backendIdFor(e.host, e.ssl) !== backendIdFor(host, ssl));
+  pool.push({ host, ssl });
+  saveActivePool(pool);
+}
+function forgetActiveBackend(host, ssl) {
+  saveActivePool(loadActivePool().filter((e) => backendIdFor(e.host, e.ssl) !== backendIdFor(host, ssl)));
+}
+
 // Lives inside #controller-settings-box (index.html) rather than on a
 // separate "not connected" screen - Gilles, 2026-10-18: disconnecting
 // while already on Controller used to bounce back to that other screen
@@ -971,6 +993,7 @@ function addBackend(host, ssl) {
   const entry = { id, client, host, ssl, loginShown: false, unsubscribers: [] };
   backends.set(id, entry);
   saveHistory({ host, ssl });
+  rememberActiveBackend(host, ssl);
 
   let seenLogsCount = -1;
   entry.unsubscribers.push(
@@ -1077,6 +1100,7 @@ function removeBackend(id) {
   entry.unsubscribers.forEach((u) => u());
   entry.client.disconnect();
   backends.delete(id);
+  forgetActiveBackend(entry.host, entry.ssl);
   renderActiveBackends();
   if (activeBackendId === id && isModuleView()) {
     selectView(null, "__home"); // already re-renders modbar + content
@@ -1117,11 +1141,18 @@ const DEFAULT_TITLE = document.title;
 renderModbarNow();
 renderContentNow();
 
-// Auto-connect on load/reload, using whatever URL is already filled in
-// (last-used from history, or the derived default) — Gilles, 2026-09-25:
-// "apres un f5 ou au premier chargement de la page on devrait tenter de se
-// connecter". Only ever adds this one backend at boot - the pool itself
-// isn't persisted/restored across a reload (issue #256, left open on
-// purpose), so this is exactly today's single-backend behaviour, not a
-// restore of whatever was in the pool last time.
-addBackend(serverHostInput.value, sslOn());
+// Auto-connect on load/reload — Gilles, 2026-09-25: "apres un f5 ou au
+// premier chargement de la page on devrait tenter de se connecter",
+// extended 2026-11-02 (issue #256) to the whole pool, not just one
+// backend: "j'en ajoute un [...] je ré-ouvre [...] j'ai perdu mon
+// second backend, ce n'est pas remanent". The active pool
+// (rememberActiveBackend()/forgetActiveBackend(), updated by
+// addBackend()/removeBackend() themselves) is what actually comes back;
+// an empty one (first-ever visit, or a cleared cache) falls back to the
+// single pre-filled host/ssl field, exactly like before this existed.
+const activePool = loadActivePool();
+if (activePool.length) {
+  for (const entry of activePool) addBackend(entry.host, entry.ssl);
+} else {
+  addBackend(serverHostInput.value, sslOn());
+}
