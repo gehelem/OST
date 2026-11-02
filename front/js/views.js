@@ -55,17 +55,22 @@ const LOG_LEVELS = ["debug", "info", "warning", "error", "critical"];
 // fragment leaves no such wrapper behind: the buttons become #modbar's
 // direct children. `dispose` must be called before the caller rebuilds the
 // bar (app.js's renderModbarNow()) — see the per-module subscription below.
-// `client` is the FOCUSED backend's client, or null when no backend is
-// focused yet (fresh Home, nothing opened) - module buttons only ever
-// come from this one client, never mixed across backends (the "module
-// display unchanged" part of issue #256's direction). `anyConnected`
-// (at least one backend in app.js's pool is connected, regardless of
-// which is focused) gates the Home button on its own, independently of
-// whether a backend is currently focused.
-export function renderModbar(client, anyConnected, activeKey, onSelect) {
+// `backends` is the full pool (app.js, an iterable of {id, client}) -
+// needed to know how many backends are active at all (gates both the
+// Home button and the switch button below) independently of which one,
+// if any, is currently focused. `client` is the FOCUSED backend's
+// client, or null when no backend is focused yet (fresh Home, nothing
+// opened) - module buttons only ever come from this one client, never
+// mixed across backends (the "module display unchanged" part of issue
+// #256's direction). `onToggleSwitch(buttonEl)` is called with the
+// switch button's own element on click, so app.js can position its
+// flyout under it.
+export function renderModbar(backends, client, activeKey, onSelect, onToggleSwitch) {
   const bar = document.createDocumentFragment();
   const names = client ? client.get(client.topics.modules()) : [];
   const disposers = [];
+  const backendList = [...backends];
+  const anyConnected = backendList.some((e) => e.client.connection.status === "connected");
   // "Home" dashboard - Gilles, 2026-10-05: "une home en premier dans la
   // liste des modules [...] inspire toi de osterix qui a une telle page".
   // Not a real backend module (no entry in `names`, no "signals" to
@@ -82,6 +87,17 @@ export function renderModbar(client, anyConnected, activeKey, onSelect) {
       class: "mod-btn" + (activeKey === "__home" ? " active" : ""), title: t("views.home"),
       onclick: () => onSelect(null, "__home"),
     }, [icon("home"), el("span", { class: "mod-btn-label", text: t("views.home") })]));
+  }
+  // Switch-backend button (issue #256, "Direction retenue": a button
+  // after Home to change which backend is at focus, hidden with a
+  // single backend) - right after Home, same .mod-btn look. Its own
+  // flyout (app.js's #backend-switch-panel) is built/positioned by
+  // app.js, this just toggles it open against its own button element.
+  if (backendList.length > 1) {
+    bar.appendChild(el("button", {
+      id: "backend-switch-toggle", class: "mod-btn", title: t("views.switchBackend"),
+      onclick: (ev) => onToggleSwitch(ev.currentTarget),
+    }, [icon("swap_horiz"), el("span", { class: "mod-btn-label", text: t("views.switchBackend") })]));
   }
   for (const name of names) {
     const mod = client.get(client.topics.module(name));
@@ -336,6 +352,11 @@ function buildHomeCard(client, backendId, name, onSelect, onReorder) {
   handle.title = t("views.homeDragHint");
   handle.addEventListener("click", (ev) => ev.stopPropagation());
   const header = el("div", { class: "home-card-header" }, [handle, dot, icon(moduleIcon(mod)), el("span", { class: "home-card-title", text: label })]);
+  // Issue #256, Gilles: "les titres des widgets ont l'arriere-plan
+  // selon la couleur choisie pour le backend correspondant" - an
+  // arbitrary per-backend color (app.js's BACKEND_COLOR_PALETTE), not
+  // a theme value, hence inline rather than a CSS class.
+  header.style.background = client.color;
   const card = el("div", {
     class: "home-card" + (columnBuilders ? ` home-card-big home-card-cols-${columnBuilders.length}` : ""), title: t("views.homeGeneric"), onclick: () => onSelect(backendId, name),
   }, [header]);
@@ -603,10 +624,9 @@ function buildSystemCard(client, backendId, onReorder) {
   handle.title = t("views.homeDragHint");
   handle.addEventListener("click", (ev) => ev.stopPropagation());
   const body = el("div", { class: "home-system-body" });
-  const card = el("div", { class: "home-card home-card-system home-card-cols-2" }, [
-    el("div", { class: "home-card-header" }, [handle, icon("dns"), el("span", { class: "home-card-title", text: t("views.serverLoad") })]),
-    body,
-  ]);
+  const header = el("div", { class: "home-card-header" }, [handle, icon("dns"), el("span", { class: "home-card-title", text: t("views.serverLoad") })]);
+  header.style.background = client.color; // issue #256, see buildHomeCard()'s own comment
+  const card = el("div", { class: "home-card home-card-system home-card-cols-2" }, [header, body]);
   card.dataset.moduleName = cardId;
   handle.addEventListener("mousedown", (ev) => startCardDrag(card, cardId, ev, onReorder));
   handle.addEventListener("touchstart", (ev) => startCardDrag(card, cardId, ev, onReorder), { passive: false });

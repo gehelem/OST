@@ -400,6 +400,69 @@ zoomSliderEl.addEventListener("input", () => {
   try { localStorage.setItem("ostcore-ui3.zoom", zoomLevel); } catch (e) { /* ignore */ }
 });
 
+// ---- backend-switch flyout (issue #256) --------------------------------
+// Same construction as #zoom-panel right above: reparented onto <body>
+// once at boot, positioned from the clicked button's own
+// getBoundingClientRect(), closed on an outside click - see that block's
+// own comment for why (escaping #modbar's own backdrop-filter containing
+// block). The button itself lives in #modbar (views.js's renderModbar()),
+// rebuilt on every renderModbarNow() call - only this flyout and its
+// wiring are set up once here.
+const backendSwitchPanelEl = document.getElementById("backend-switch-panel");
+const backendSwitchListEl = document.getElementById("backend-switch-list");
+document.body.appendChild(backendSwitchPanelEl);
+
+function setBackendSwitchOpen(open, anchorEl) {
+  if (open && anchorEl) {
+    renderBackendSwitchList();
+    const r = anchorEl.getBoundingClientRect();
+    backendSwitchPanelEl.style.top = r.bottom + 6 + "px";
+    backendSwitchPanelEl.style.left = r.left + "px";
+  }
+  backendSwitchPanelEl.classList.toggle("hidden", !open);
+}
+// Passed to views.js's renderModbar() as onToggleSwitch - the button
+// itself is rebuilt on every render, so there is no stable element to
+// wire a single persistent click listener to; this is called fresh with
+// whichever button instance was actually clicked.
+function onToggleBackendSwitch(anchorEl) {
+  setBackendSwitchOpen(backendSwitchPanelEl.classList.contains("hidden"), anchorEl);
+}
+document.addEventListener("click", (ev) => {
+  // #backend-switch-toggle (views.js's renderModbar()) is rebuilt on
+  // every render, not a static wrapper like #zoom-widget - matched by id
+  // here instead, same exclusion purpose as that block's own
+  // zoomWidgetEl.contains() check (a click that just opened the panel
+  // must not also close it right back on the same bubble).
+  if (!backendSwitchPanelEl.classList.contains("hidden") && !backendSwitchPanelEl.contains(ev.target) && !ev.target.closest("#backend-switch-toggle")) {
+    setBackendSwitchOpen(false);
+  }
+});
+
+function renderBackendSwitchList() {
+  backendSwitchListEl.innerHTML = "";
+  for (const entry of backends.values()) {
+    const btn = el("button", { class: "btn" + (entry.id === activeBackendId ? " active" : "") }, [
+      colorSwatch(entry.client.color),
+      el("span", { text: entry.host }),
+    ]);
+    btn.addEventListener("click", () => { switchToBackend(entry.id); setBackendSwitchOpen(false); });
+    backendSwitchListEl.appendChild(el("li", null, [btn]));
+  }
+}
+
+// Opens the clicked backend's first loaded module - no attempt to
+// remember a per-backend "last open module" in this slice, always lands
+// on the first one; a backend with zero modules loaded is a silent
+// no-op (edge case, not expected in practice - every backend carries at
+// least GlobalDatastore).
+function switchToBackend(id) {
+  const entry = backends.get(id);
+  if (!entry) return;
+  const names = entry.client.get(entry.client.topics.modules()) || [];
+  if (names.length) selectView(id, names[0]);
+}
+
 // ---- parameters modal --------------------------------------------------
 // The profile-centric "Parameters" box (render.js's buildParamsPanel) is
 // not one of the module's floating panels — it opens on demand as a
@@ -594,7 +657,7 @@ creditsBtnEl.addEventListener("click", () => {
 function renderModbarNow() {
   if (modbarDispose) { modbarDispose(); modbarDispose = null; }
   modbarEl.innerHTML = "";
-  const modbar = renderModbar(focusedClient(), anyConnected(), activeView, selectView);
+  const modbar = renderModbar([...backends.values()], focusedClient(), activeView, selectView, onToggleBackendSwitch);
   modbarEl.appendChild(modbar.node);
   modbarDispose = modbar.dispose;
   // #modbar's own width can change with the module list/active selection
@@ -750,10 +813,6 @@ function backendIdFor(host, ssl) { return (ssl ? "ssl" : "ws") + "://" + host; }
 function focusedEntry() { return activeBackendId ? backends.get(activeBackendId) : null; }
 function focusedClient() { const e = focusedEntry(); return e ? e.client : null; }
 function firstPoolEntry() { return backends.values().next().value || null; }
-function anyConnected() {
-  for (const e of backends.values()) if (e.client.connection.status === "connected") return true;
-  return false;
-}
 
 // Re-applies the FOCUSED backend's already-known grant/login state to the
 // shared chrome (grantPill/loginToggleEl) - called on every focus change
@@ -802,19 +861,64 @@ function recomputeLogBadge() {
   else if (worst >= 4) logBadgeDotEl.classList.add("level-critical");
 }
 
+// Per-backend color (issue #256, Gilles: "les titres des widgets ont
+// l'arriere-plan selon la couleur choisie pour le backend
+// correspondant"). A curated palette rather than a free color picker -
+// 8 hand-picked colors that all read fine with the existing light card-
+// title text, no per-color contrast logic needed. client.color is
+// resolved once in addBackend() (persisted choice if any, else the next
+// unused palette slot by insertion order) and only ever changed
+// afterward through setBackendColor() below.
+const BACKEND_COLOR_PALETTE = ["#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#10b981", "#06b6d4", "#f43f5e", "#64748b"];
+function loadBackendColor(backendId) {
+  try { return localStorage.getItem("ostcore-ui3:backendColor:" + backendId); } catch (e) { return null; }
+}
+function saveBackendColor(backendId, color) {
+  try { localStorage.setItem("ostcore-ui3:backendColor:" + backendId, color); } catch (e) { /* ignore */ }
+}
+function setBackendColor(id, color) {
+  const entry = backends.get(id);
+  if (!entry) return;
+  entry.client.color = color;
+  saveBackendColor(id, color);
+  renderActiveBackends();
+  if (activeView === "__home") renderContentNow();
+}
+function colorSwatch(color) {
+  return el("span", { class: "color-swatch", style: `background:${color}` });
+}
+
+// Which active-backend row currently has its color picker expanded
+// (app.js-local UI state, one at a time - same pattern as every other
+// single-open-at-a-time popover in this file).
+let openPaletteFor = null;
+function buildPaletteRow(id) {
+  const row = el("div", { class: "color-palette-row" });
+  for (const color of BACKEND_COLOR_PALETTE) {
+    const dot = el("button", { class: "color-swatch-btn", style: `background:${color}`, title: color, type: "button" });
+    dot.addEventListener("click", () => { setBackendColor(id, color); openPaletteFor = null; renderActiveBackends(); });
+    row.appendChild(dot);
+  }
+  return row;
+}
+
 // Mirrors renderRecentServers() (the plain history list above) but for
-// the pool itself - one row per ACTIVE backend (status + host + a remove
-// button), not just a known host to reconnect to.
+// the pool itself - one row per ACTIVE backend (color swatch + status +
+// host + a remove button), not just a known host to reconnect to.
 function renderActiveBackends() {
   activeBackendsListEl.innerHTML = "";
   for (const entry of backends.values()) {
     const li = el("li");
+    const swatchBtn = el("button", { class: "color-swatch-btn", style: `background:${entry.client.color}`, title: t("chrome.backendColor"), type: "button" });
+    swatchBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openPaletteFor = openPaletteFor === entry.id ? null : entry.id; renderActiveBackends(); });
     const content = entry.ssl ? [icon("lock", { small: true }), el("span", { text: entry.host })] : entry.host;
     // Reuses the top-right status pill's own colour rule (panels.css's
     // .conn-toggle.status-*) rather than inventing a parallel one here.
     const row = el("span", { class: "btn spacer conn-toggle status-" + entry.client.connection.status }, content);
+    li.appendChild(swatchBtn);
     li.appendChild(row);
     li.appendChild(iconButton("close", t("chrome.removeServer"), () => removeBackend(entry.id), { danger: true }));
+    if (openPaletteFor === entry.id) li.appendChild(buildPaletteRow(entry.id));
     activeBackendsListEl.appendChild(li);
   }
   if (!backends.size) activeBackendsListEl.appendChild(el("li", { class: "muted small", text: t("chrome.noActiveBackends") }));
@@ -839,6 +943,10 @@ function addBackend(host, ssl) {
   client.host = host;
   client.ssl = ssl;
   client.mediaBaseUrl = normalizeMediaUrl(urls.mediaUrl);
+  // backends.size read BEFORE this entry is added, so the very first
+  // backend gets palette[0], the second palette[1], etc. - a host seen
+  // before keeps whatever color was explicitly picked for it last time.
+  client.color = loadBackendColor(id) || BACKEND_COLOR_PALETTE[backends.size % BACKEND_COLOR_PALETTE.length];
 
   const entry = { id, client, host, ssl, loginShown: false, unsubscribers: [] };
   backends.set(id, entry);
@@ -848,7 +956,7 @@ function addBackend(host, ssl) {
   entry.unsubscribers.push(
     client.onStatus((s) => {
       renderActiveBackends();
-      renderModbarNow(); // anyConnected() can flip on ANY backend's status, not just the focused one
+      renderModbarNow(); // Home/switch button visibility can flip on ANY backend's status, not just the focused one
       if (id !== activeBackendId) return;
       connToggleEl.classList.remove("status-connected", "status-connecting", "status-disconnected");
       connToggleEl.classList.add("status-" + s);

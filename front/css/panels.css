@@ -205,6 +205,21 @@
 /* .hidden (base.css, !important) toggles this panel's visibility. */
 #zoom-slider { width: 110px; accent-color: var(--accent); cursor: pointer; }
 
+/* Backend-switch flyout (issue #256) - same construction as .zoom-panel
+   right above: reparented onto <body> once at boot (app.js), positioned
+   from the clicked modbar button's own getBoundingClientRect() rather
+   than flowing in place, to escape #modbar's own backdrop-filter (.glass)
+   containing-block trap - the exact bug already hit once with the zoom
+   panel itself, see NOTES-frontend-ostcore-multi-backend.md. */
+.backend-switch-panel {
+  position: fixed; z-index: 30; padding: var(--space-2); display: flex; flex-direction: column; gap: 2px;
+  min-width: 180px; max-height: 60vh; overflow-y: auto;
+  zoom: calc(1 / var(--ui-zoom, 1));
+}
+.backend-switch-panel ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.backend-switch-panel li button { width: 100%; justify-content: flex-start; gap: var(--space-2); }
+.backend-switch-panel li button.active { border-color: var(--accent); color: var(--accent); }
+
 .icon-chip {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center;
