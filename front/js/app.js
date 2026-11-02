@@ -116,7 +116,7 @@ function applyStaticLabels() {
   clearCacheBtnLabelEl.textContent = t("chrome.clearCache");
   creditsBtnLabelEl.textContent = t("credits.title");
   discoverBtnLabelEl.textContent = t("chrome.discover");
-  connToggleEl.title = t("status." + (focusedClient() ? focusedClient().connection.status : "disconnected"));
+  applyFocusedConnStatus();
   syncLangButtons();
   activeBackendsTitleEl.textContent = t("chrome.activeBackends");
   renderActiveBackends();
@@ -790,6 +790,7 @@ function selectView(backendId, key) {
   // server one). Hidden/cleared when leaving module focus entirely
   // (backendId null), so a previously-focused backend's grant state
   // never lingers once "which backend" becomes ambiguous (e.g. Home).
+  applyFocusedConnStatus();
   applyFocusedGrantUI();
   renderModbarNow();
   renderContentNow();
@@ -813,6 +814,25 @@ function backendIdFor(host, ssl) { return (ssl ? "ssl" : "ws") + "://" + host; }
 function focusedEntry() { return activeBackendId ? backends.get(activeBackendId) : null; }
 function focusedClient() { const e = focusedEntry(); return e ? e.client : null; }
 function firstPoolEntry() { return backends.values().next().value || null; }
+
+// Re-applies the FOCUSED backend's current connection status to
+// connToggleEl (classList + title) - same reasoning as
+// applyFocusedGrantUI() right below: a focus change is a local event,
+// not a status change, so nothing would otherwise refresh this until
+// that backend's own status happens to flip again on its own (bug found
+// live while testing issue #256's reconnection work, 2026-11-02 - the
+// status pill kept showing whatever the previously-focused backend's
+// last status was after switching focus, not the newly-focused one's
+// actual current status). No backend focused (Home) falls back to
+// "disconnected" styling - same default `applyStaticLabels()` already
+// used before any backend was ever focused.
+function applyFocusedConnStatus() {
+  const fc = focusedClient();
+  const s = fc ? fc.connection.status : "disconnected";
+  connToggleEl.classList.remove("status-connected", "status-connecting", "status-disconnected");
+  connToggleEl.classList.add("status-" + s);
+  connToggleEl.title = t("status." + s);
+}
 
 // Re-applies the FOCUSED backend's already-known grant/login state to the
 // shared chrome (grantPill/loginToggleEl) - called on every focus change
@@ -958,23 +978,21 @@ function addBackend(host, ssl) {
       renderActiveBackends();
       renderModbarNow(); // Home/switch button visibility can flip on ANY backend's status, not just the focused one
       if (id !== activeBackendId) return;
-      connToggleEl.classList.remove("status-connected", "status-connecting", "status-disconnected");
-      connToggleEl.classList.add("status-" + s);
-      connToggleEl.title = t("status." + s);
+      applyFocusedConnStatus();
       // Just blanks the text here rather than going through
       // applyFocusedGrantUI() - ds.reset() (connection.js) hasn't
       // necessarily run yet at this exact point, so re-reading this
       // backend's session topic right now could still echo back
       // whatever grant it had right before dropping.
       if (s !== "connected") grantPill.textContent = "";
-      // Gilles, 2026-10-18 (back when there was only one backend): a
-      // module view showing stale/no data once its own backend drops is
-      // no better than showing nothing - bounce to Home, which stays
-      // meaningful as long as any OTHER backend in the pool is still up
-      // (unlike before the pool existed, this no longer bounces away
-      // from Home itself - a disconnected backend's own cards just sit
-      // there, the rest of the grid is unaffected).
-      if ((s === "connecting" || s === "disconnected") && isModuleView()) selectView(null, "__home");
+      // No more bounce-to-Home on a drop (there used to be one here,
+      // 2026-10-18, back when there was only one backend) - issue #256,
+      // Gilles: once reconnection is automatic (connection.js), a
+      // transient blip should be invisible, not just one less click to
+      // recover from. The open module simply stays on screen, frozen
+      // (connection.js deliberately leaves its datastore untouched
+      // through an unexpected drop), and catches up on its own once the
+      // backend comes back - no action needed here at all.
     }),
     client.subscribe(client.topics.modules(), (names) => {
       if (id !== activeBackendId) return;
