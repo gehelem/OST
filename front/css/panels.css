@@ -83,6 +83,12 @@
   font-size: 8px; color: var(--text-muted); opacity: 0.75; max-width: 56px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* Switch-backend button's own per-backend color marker (issue #256,
+   Gilles, 2026-11-02) - a plain flow child, not an absolute dot like
+   .mod-btn-dot/.has-changes above, specifically so it doesn't read as
+   another status indicator. Width matches .mod-btn-label's own max-width
+   ("la largeur interne du bouton"). */
+.mod-btn-color-bar { width: 44px; height: 6px; border-radius: 3px; }
 
 /* --------------------------------------------------------------- quicknav
  * Per-module bottom bar, one glass pill like #modbar — Gilles, 2026-09-27:
