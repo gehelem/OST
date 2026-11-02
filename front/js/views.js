@@ -83,9 +83,15 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
   // would just show that one card and look like a broken/pointless
   // destination.
   if (anyConnected) {
+    // Keeps whichever backend is currently focused (client, already
+    // resolved by app.js) rather than clearing it - Gilles, 2026-11-02:
+    // "quand on est sur la home on ne voit plus la navbar des modules,
+    // il faudrait afficher celle du backend actif". Home is a dashboard
+    // overlay on top of that focus, not a reason to drop it - same
+    // treatment the gear/Controller button already gave it.
     bar.appendChild(el("button", {
       class: "mod-btn" + (activeKey === "__home" ? " active" : ""), title: t("views.home"),
-      onclick: () => onSelect(null, "__home"),
+      onclick: () => onSelect(client ? client.backendId : null, "__home"),
     }, [icon("home"), el("span", { class: "mod-btn-label", text: t("views.home") })]));
   }
   // Switch-backend button (issue #256, "Direction retenue": a button

@@ -1000,8 +1000,11 @@ function addBackend(host, ssl) {
       // Gilles, 2026-10-10, after seeing a crashed module (issue #234)
       // leave render.js's own "Module not found" fallback panel on
       // screen until picked around by hand: "Auto vers Home, c'est plus
-      // propre".
-      if (isModuleView() && !names.includes(activeView)) selectView(null, "__home");
+      // propre". Keeps this backend focused (id, not null) rather than
+      // dropping it - issue #256, 2026-11-02: Home should still show the
+      // active backend's own navbar, this one is still very much alive,
+      // just missing the one module that just vanished.
+      if (isModuleView() && !names.includes(activeView)) selectView(id, "__home");
     }),
     // Gilles, 2026-10-03: "la quand je navigue l'onglet chrome indique
     // 'OST-UI3' - est-ce qu'il est possible de mettre controllerdata.banner
