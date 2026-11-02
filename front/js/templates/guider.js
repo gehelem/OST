@@ -624,7 +624,7 @@ export const PANEL_LAYOUT = {
 };
 
 export function mount(client, moduleName) {
-  Panels.setScope(moduleName);
+  Panels.setScope(client.backendId + "::" + moduleName);
   Panels.clear();
 
   let disposers = [];
