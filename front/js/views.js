@@ -93,11 +93,22 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
   // single backend) - right after Home, same .mod-btn look. Its own
   // flyout (app.js's #backend-switch-panel) is built/positioned by
   // app.js, this just toggles it open against its own button element.
+  // Carries the FOCUSED backend's own color (Gilles, 2026-11-02: "donne
+  // lui aussi une touche de couleur selon le backend" - then, after a
+  // first corner-dot attempt read as one of the existing status dots:
+  // "cette forme de pastille va etre confondue ... place plutot une
+  // barre qui prend la largeur interne du bouton sous le libellé") - a
+  // plain flex child under the label, not an absolute-positioned dot,
+  // so it reads as a distinct "this button = this backend" marker
+  // rather than another status indicator. Hidden on Home (client is
+  // null there - no single backend to represent).
   if (backendList.length > 1) {
+    const children = [icon("swap_horiz"), el("span", { class: "mod-btn-label", text: t("views.switchBackend") })];
+    if (client) children.push(el("span", { class: "mod-btn-color-bar", style: `background:${client.color}` }));
     bar.appendChild(el("button", {
       id: "backend-switch-toggle", class: "mod-btn", title: t("views.switchBackend"),
       onclick: (ev) => onToggleSwitch(ev.currentTarget),
-    }, [icon("swap_horiz"), el("span", { class: "mod-btn-label", text: t("views.switchBackend") })]));
+    }, children));
   }
   for (const name of names) {
     const mod = client.get(client.topics.module(name));
