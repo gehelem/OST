@@ -42,6 +42,16 @@
       <div id="docked-view" class="hidden"></div>
     </div>
     <nav id="modbar" class="glass"></nav>
+    <!-- Issue #256: the switch-backend button lives IN #modbar (built by
+         views.js's renderModbar(), right after Home - a .mod-btn like any
+         other), but this flyout itself is reparented onto <body> at boot
+         (app.js), same reasoning as #zoom-panel right above - #modbar has
+         its own backdrop-filter (.glass) and would otherwise trap a
+         position:fixed descendant inside its own small box instead of the
+         real viewport. -->
+    <div id="backend-switch-panel" class="glass backend-switch-panel hidden">
+      <ul id="backend-switch-list"></ul>
+    </div>
     <!-- Bottom bar for the module currently on screen: navigation (one
          button per panel/level1, filled by render.js/templates) on the
          left, params (this same module's own actions) on the right,

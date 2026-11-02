@@ -124,7 +124,20 @@ input[type="range"]::-moz-range-thumb {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .home-card:hover { border-color: var(--accent-dim); box-shadow: var(--shadow-glow); }
-.home-card-header { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+/* Backend color (issue #256, Gilles: "les titres des widgets ont
+   l'arriere-plan selon la couleur choisie pour le backend
+   correspondant") - views.js sets background directly (an arbitrary
+   per-backend color, not a theme value, so no CSS variable for it).
+   Bled out to the card's own edges (negative margin matching
+   .home-card's own padding) with its own padding/top radius instead of
+   sitting inset inside it, so the color reads as a real title bar
+   rather than a smudge floating inside the card. */
+.home-card-header {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) var(--space-2) calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
 .home-card-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-card-body { display: flex; flex-direction: column; gap: 2px; }
 .home-card-row { display: flex; justify-content: space-between; gap: var(--space-2); font-size: 13px; }
@@ -244,6 +257,21 @@ input[type="range"]::-moz-range-thumb {
 .status-dot.status-error { background: var(--error); box-shadow: 0 0 8px rgba(var(--error-rgb), 0.5); }
 
 .badge-star { color: var(--warn); margin-left: 4px; }
+
+/* Per-backend color (issue #256) - a plain dot (switch panel rows,
+   views.js) or a clickable button that opens a palette row of the same
+   dots underneath it (the active-backends list, app.js's
+   renderActiveBackends()/buildPaletteRow()). background is set inline
+   per use (an arbitrary per-backend color, not a theme value). */
+.color-swatch { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.color-swatch-btn {
+  flex: none; width: 18px; height: 18px; border-radius: 50%; padding: 0;
+  border: 1px solid var(--border); cursor: pointer;
+}
+.color-swatch-btn:hover { border-color: var(--text); }
+.color-palette-row { display: flex; gap: 6px; padding: var(--space-2) 0 0 0; flex-wrap: wrap; }
+.color-palette-row .color-swatch-btn { width: 20px; height: 20px; }
+.color-palette-row .color-swatch-btn:hover { transform: scale(1.15); }
 
 /* -------------------------------------------------------- module screen */
 .module-header { margin-bottom: var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
