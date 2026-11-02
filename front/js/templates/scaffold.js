@@ -110,7 +110,7 @@ export function buildScaffoldTemplate(panelSpecs, imagePos, opts) {
   const ip = { x: 660, y: 92, w: 280, ...imagePos };
 
   return function mount(client, moduleName) {
-    Panels.setScope(moduleName);
+    Panels.setScope(client.backendId + "::" + moduleName);
     Panels.clear();
 
     let disposers = [];

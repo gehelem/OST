@@ -25,10 +25,6 @@ import { t } from "./i18n.js";
 
 const DISPLAY_ONLY_TYPES = new Set(["img", "video", "light", "prg", "message"]);
 
-let mediaBaseUrl = "";
-export function setMediaBaseUrl(url) { mediaBaseUrl = url; }
-export function getMediaBaseUrl() { return mediaBaseUrl; }
-
 // Dev-mode escape hatch (Gilles, 2026-10-03: "j'ai fait ca sur
 // Osterix/Rooster, en phase de dev ca fait une bouee de sauvetage : on
 // force l'utilisation du template de base ... je suis certain de pouvoir
@@ -477,8 +473,8 @@ function renderDisplayOnly(elName, el_, ctx) {
     const wrap = el("div", { class: "img-elt" });
     if (v.urljpeg || v.urlthumbnail) {
       const path = v.urljpeg || v.urlthumbnail;
-      const src = buildMediaUrl(mediaBaseUrl, path) + "?t=" + Date.now();
-      const a = el("a", { href: buildMediaUrl(mediaBaseUrl, path), target: "_blank" }, [
+      const src = buildMediaUrl(ctx.client.mediaBaseUrl, path) + "?t=" + Date.now();
+      const a = el("a", { href: buildMediaUrl(ctx.client.mediaBaseUrl, path), target: "_blank" }, [
         el("img", { src, class: "preview-img" }),
       ]);
       wrap.appendChild(a);
@@ -498,7 +494,7 @@ function renderDisplayOnly(elName, el_, ctx) {
     const v = value || {};
     const url = v.url;
     if (!url) return el("div", { class: "muted", text: t("common.noVideo") });
-    return el("video", { src: buildMediaUrl(mediaBaseUrl, url), controls: "true", class: "preview-video" });
+    return el("video", { src: buildMediaUrl(ctx.client.mediaBaseUrl, url), controls: "true", class: "preview-video" });
   }
   if (type === "light") return statusDot(value);
   if (type === "prg") {
@@ -842,7 +838,7 @@ function renderPropertyBody(client, moduleName, propName, prop, editTracker, exc
     const valueCell = el("td", { class: "elt-value" });
 
     if (DISPLAY_ONLY_TYPES.has(e.type)) {
-      valueCell.appendChild(renderDisplayOnly(name, e, e.type === "img" ? { client, moduleName, propName } : null));
+      valueCell.appendChild(renderDisplayOnly(name, e, { client, moduleName, propName }));
     } else if (permOk && e.directedit) {
       // Only a directedit element gets an inline control here - anything
       // else (directedit:false) is display-only in this table, editable
@@ -1252,7 +1248,7 @@ export function buildParamsPanel(client, moduleName, mod, track, container, onTe
  * node to return, unlike the other views in this file).
  */
 export function renderModuleView(client, moduleName) {
-  Panels.setScope(moduleName);
+  Panels.setScope(client.backendId + "::" + moduleName);
   Panels.clear();
 
   let propertyDisposers = [];

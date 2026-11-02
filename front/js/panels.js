@@ -12,10 +12,17 @@
 //
 // Usage (mirrors ostnoctua's OstPanels exactly):
 //   Panels.setLayer(layerEl);              // once, at boot
-//   Panels.setScope(moduleName);           // layout persists per scope
+//   Panels.setScope(scopeKey);             // layout persists per scope
 //   Panels.clear();                        // drop the previous view's panels
 //   const body = Panels.make({ id, title, x, y, w });
 //   body.appendChild(...);
+//
+// `scopeKey` is the caller's own string, not interpreted here - every
+// caller in this codebase (render.js/templates/*.js) uses
+// `client.backendId + "::" + moduleName` (issue #256) rather than the
+// bare module name alone, so two backends with a same-named module never
+// collide on the same saved layout. Pure convention on the caller's
+// side, nothing this file enforces or needs to know about.
 //
 // Per-panel position/size/collapsed state persists to localStorage under
 // (scope, id), so each module remembers its own layout across reloads.
