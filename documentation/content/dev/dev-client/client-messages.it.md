@@ -43,6 +43,7 @@ Tutte le chiavi dei comandi client sono in **MAIUSCOLO** (es. `DU`, `SV`, `SA`, 
 | [`FS`](#fs) | Scegliere la cartella di file sorvegliata |
 | [`ML`](#ml) | Caricare un modulo |
 | [`MK`](#mk) | Scaricare un modulo |
+| [`MR`](#mr) | Rileggere le librerie di moduli installate |
 | [`QY`](#qy) | Interrogare un modulo (meccanismo inter-modulo, non destinato al client) |
 | [`YA`](#indi) | Avviare il server INDI integrato |
 | [`YZ`](#indi) | Arrestare il server INDI integrato |
@@ -561,6 +562,18 @@ Chiede al server di scaricare un modulo in esecuzione, indicato dal suo nome.
 ```
 
 `GlobalDatastore` non può essere scaricato: la richiesta viene rifiutata (messaggio di errore nei log).
+
+---
+
+### `MR` — Rileggere le librerie di moduli installate {#mr}
+
+Chiede al server di rileggere la descrizione di ogni libreria di moduli installata, poi di pubblicare di nuovo `controllerdata.libraries`. Nessun contenuto.
+
+```json
+{ "MR": {} }
+```
+
+All'avvio il server legge la descrizione di ogni libreria una sola volta: viene conservata nel suo database (tabella `MODULELIBS`) e riletta solo per una libreria nuova o modificata (dimensione, data di modifica), o dopo un aggiornamento del server; una libreria scomparsa viene dimenticata. `MR` le rilegge tutte, qualunque cosa dica il database — ad esempio per una libreria di moduli installata o sostituita mentre il server è in funzione. I moduli già caricati non sono toccati.
 
 ---
 

@@ -16,7 +16,7 @@ El controlador es el componente del servidor que carga los módulos y gestiona e
 | `currentconf` | Nombre de la configuración actual |
 | `banner` | Banner del servidor (texto libre, opción `--banner`) |
 | `git` | Versión del servidor: `Gitdate`, `Githash`, `Gitmessage`, `Gittag` |
-| `libraries` | Bibliotecas de módulos disponibles, un objeto de metadatos por biblioteca — las claves están **prefijadas con `libost`** (`libostfocus`, `libostdummy`...); quitar el prefijo antes de pasarlo a [`ML`]({{% relref "client-messages.es.md" %}}#ml) |
+| `libraries` | Bibliotecas de módulos disponibles, un objeto de metadatos por biblioteca — las claves están **prefijadas con `libost`** (`libostfocus`, `libostdummy`...); quitar el prefijo antes de pasarlo a [`ML`]({{% relref "client-messages.es.md" %}}#ml). Releídas por [`MR`]({{% relref "client-messages.es.md" %}}#mr) |
 | `profiles` | Perfiles disponibles: objeto `nombre de biblioteca transformado → lista de nombres de perfil` — ver la convención de claves más abajo |
 | `indiserver` | `"N"` si el servidor INDI embebido está desactivado (`--indiserver`); en caso contrario `"U"` una vez confirmado en ejecución, `"D"` una vez que no lo está (fallo de arranque, caída o detención) |
 | `indidrivers` | Catálogo de drivers INDI instalados: lista de `{binary, family, label, mdpd}` |
