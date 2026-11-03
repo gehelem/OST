@@ -789,6 +789,12 @@ void Controller::onExternalEvent(OST::ExtEvent event)
             loadIndiConfiguration(event.data["name"].toString());
             return;
         }
+        case OST::ExtEvType::MR:
+        {
+            checkModules(true);
+            updateControllerData("libraries", _availableModuleLibs);
+            return;
+        }
         default:
         {
             if (!event.data.contains("m"))
@@ -893,8 +899,20 @@ void Controller::onExternalEvent(OST::ExtEvent event)
 
 }
 
-void Controller::checkModules(void)
+// Reading a library's description means loading the library and
+// instantiating its module, so the descriptions are kept in the database
+// (MODULELIBS, #257): a library is only loaded again when it is new, or its
+// size, mtime or the server's version changed since - or when pRescan asks
+// for every one of them (MR). Rows of libraries no longer found are removed.
+void Controller::checkModules(bool pRescan)
 {
+    QVariantMap git = mControllerData["git"].toMap();
+    QString ostversion = git["Githash"].toString() + " " + git["Gittag"].toString();
+    QVariantMap known;
+    dbmanager->getDbModuleLibs(known);
+    QStringList found;
+    _availableModuleLibs.clear();
+
     for(const QString &path : QCoreApplication::libraryPaths())
     {
         mLogger->info("Check available modules in " + path);
@@ -904,9 +922,21 @@ void Controller::checkModules(void)
         QStringList libs = directory.entryList();
         for(QString lib : libs)
         {
+            QFileInfo file(path + "/" + lib);
             QString tt = lib.replace(".so", "");
             if (!((tt == "libostmaincontrol" ) || (tt == "libostbasemodule" ) || (tt == "libostindimodule" )))
             {
+                qint64 mtime = file.lastModified().toMSecsSinceEpoch();
+                QVariantMap line = known.value(file.filePath()).toMap();
+                if (!pRescan && !line.isEmpty() && line["size"].toLongLong() == file.size()
+                        && line["mtime"].toLongLong() == mtime && line["ostversion"].toString() == ostversion)
+                {
+                    _availableModuleLibs[tt] = line["infos"].toMap();
+                    found.append(file.filePath());
+                    mLogger->info("found library " + path + "/" + lib + " (known)") ;
+                    continue;
+                }
+
                 QLibrary library(path + "/" + lib);
                 if (!library.load())
                 {
@@ -929,12 +959,17 @@ void Controller::checkModules(void)
                             _availableModuleLibs[tt] = info;
                             mLogger->info("found library " + path + "/" + lib) ;
                             delete mod;
+                            dbmanager->setDbModuleLib(file.filePath(), file.size(), mtime, ostversion, info);
+                            found.append(file.filePath());
                         }
                     }
                     else
                     {
                         mLogger->warning("Could not initialize module from the loaded library : " + lib);
                     }
+                    // Only its description was needed: a module loaded for
+                    // real loads its library again (loadModule()).
+                    library.unload();
                 }
 
             }
@@ -943,6 +978,10 @@ void Controller::checkModules(void)
         }
     }
 
+    for(QVariantMap::const_iterator iter = known.begin(); iter != known.end(); ++iter)
+    {
+        if (!found.contains(iter.key())) dbmanager->deleteDbModuleLib(iter.key());
+    }
 
 }
 void Controller::checkIndiDrivers(void)
