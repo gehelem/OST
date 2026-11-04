@@ -124,14 +124,13 @@ input[type="range"]::-moz-range-thumb {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .home-card:hover { border-color: var(--accent-dim); box-shadow: var(--shadow-glow); }
-/* Backend color (issue #256, Gilles: "les titres des widgets ont
-   l'arriere-plan selon la couleur choisie pour le backend
-   correspondant") - views.js sets background directly (an arbitrary
-   per-backend color, not a theme value, so no CSS variable for it).
-   Bled out to the card's own edges (negative margin matching
-   .home-card's own padding) with its own padding/top radius instead of
-   sitting inset inside it, so the color reads as a real title bar
-   rather than a smudge floating inside the card. */
+/* Backend color (issue #256) - views.js's tintHeader() sets background
+   directly (an arbitrary per-backend color, not a theme value, so no
+   CSS variable for it), at 50% opacity. Bled out to the card's own
+   edges (negative margin matching .home-card's own padding) with its
+   own padding/top radius instead of sitting inset inside it, so it
+   reads as a real title bar rather than a smudge floating inside the
+   card. */
 .home-card-header {
   display: flex; align-items: center; gap: var(--space-2);
   margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) var(--space-2) calc(-1 * var(--space-3));
