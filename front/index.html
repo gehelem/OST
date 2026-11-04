@@ -42,6 +42,16 @@
       <div id="docked-view" class="hidden"></div>
     </div>
     <nav id="modbar" class="glass"></nav>
+    <!-- Issue #256: the switch-backend button lives IN #modbar (built by
+         views.js's renderModbar(), right after Home - a .mod-btn like any
+         other), but this flyout itself is reparented onto <body> at boot
+         (app.js), same reasoning as #zoom-panel right above - #modbar has
+         its own backdrop-filter (.glass) and would otherwise trap a
+         position:fixed descendant inside its own small box instead of the
+         real viewport. -->
+    <div id="backend-switch-panel" class="glass backend-switch-panel hidden">
+      <ul id="backend-switch-list"></ul>
+    </div>
     <!-- Bottom bar for the module currently on screen: navigation (one
          button per panel/level1, filled by render.js/templates) on the
          left, params (this same module's own actions) on the right,
@@ -156,6 +166,13 @@
              renderController() like the boxes below it, since this one's
              own buttons (app.js's loadHistory()/removeHistory()) have
              nothing to do with any live server data. -->
+        <!-- Issue #256: several backends can be connected at once now
+             (app.js's pool, addBackend()/removeBackend()) - this list is
+             the active ones (status + a remove button each), separate
+             from the plain "known hosts" history right below it. -->
+        <div class="muted small" id="active-backends-title"></div>
+        <ul id="active-backends-list"></ul>
+        <div class="settings-sep"></div>
         <div class="muted small" id="recent-servers-title"></div>
         <ul id="recent-servers-list"></ul>
         <div class="settings-sep"></div>
@@ -194,9 +211,12 @@
           <button class="lang-flag-btn" data-lang="it" type="button" title="Italiano">🇮🇹</button>
           <button class="lang-flag-btn" data-lang="es" type="button" title="Español">🇪🇸</button>
         </div>
+        <!-- Adds to the pool above rather than replacing a single
+             connection (issue #256) - disconnecting one is now a
+             per-row action in #active-backends-list instead of this one
+             global button. -->
         <div class="form-row">
           <button id="connect-btn" class="btn btn-primary"><span class="material-icons">power</span><span id="connect-btn-label">Connect</span></button>
-          <button id="disconnect-btn" class="btn"><span id="disconnect-btn-label">Disconnect</span></button>
         </div>
         <div id="grant-pill" class="grant-pill"></div>
         <div class="settings-sep"></div>

@@ -24,7 +24,7 @@
 //                 panelsApi, track, disposers, quickNavEntries, pos)  the whole thing, one call
 
 import { el, icon, buildTabs } from "./dom.js";
-import { getMediaBaseUrl, imageStatsLine } from "./render.js";
+import { imageStatsLine } from "./render.js";
 import { mediaUrl as buildMediaUrl } from "../core/index.js";
 import { t } from "./i18n.js";
 
@@ -39,11 +39,11 @@ export function setBgLayer(node) { bgLayer = node; }
 // "last shot" mini thumbnail, next to its progress ring) rather than
 // duplicating this same urljpeg/urlthumbnail-fallback + cache-busting
 // logic there.
-export function jpegSrc(elDef) {
+export function jpegSrc(client, elDef) {
   const v = elDef && elDef.value;
   const path = v && (v.urljpeg || v.urlthumbnail);
   if (!path) return null;
-  return buildMediaUrl(getMediaBaseUrl(), path) + "?t=" + Date.now();
+  return buildMediaUrl(client.mediaBaseUrl, path) + "?t=" + Date.now();
 }
 
 /**
@@ -67,7 +67,7 @@ export function showBackgroundImage(client, moduleName, propName, elName) {
   img.addEventListener("click", onClick);
 
   const unsub = client.subscribe(client.topics.property(moduleName, propName), (prop) => {
-    const src = jpegSrc(prop && prop.elements && prop.elements[elName]);
+    const src = jpegSrc(client, prop && prop.elements && prop.elements[elName]);
     if (src) { img.src = src; lastSrc = src; refreshImageViewer(src); }
   });
 
@@ -456,7 +456,7 @@ export function buildImageAlternatesPanel(client, moduleName, propName, elName) 
     if (!alts.length) { wrap.appendChild(el("div", { class: "muted small", text: t("imagelayer.noAlternates") })); return; }
     const ts = Date.now();
     for (const path of alts) {
-      const src = buildMediaUrl(getMediaBaseUrl(), path) + "?t=" + ts;
+      const src = buildMediaUrl(client.mediaBaseUrl, path) + "?t=" + ts;
       const img = el("img", { class: "img-alternate-thumb", src, alt: "" });
       img.addEventListener("click", () => openImageViewer(src));
       wrap.appendChild(img);
@@ -509,7 +509,7 @@ export function buildImageGridPanel(client, moduleName, items) {
       if (prop && prop.label) label.textContent = prop.label;
       const v = elValue(prop, item.elName);
       const path = v.urljpeg || v.urlthumbnail;
-      src = path ? buildMediaUrl(getMediaBaseUrl(), path) + "?t=" + Date.now() : null;
+      src = path ? buildMediaUrl(client.mediaBaseUrl, path) + "?t=" + Date.now() : null;
       img.src = src || "";
       tile.classList.toggle("img-grid-tile-empty", !src);
       if (src) refreshImageViewer(src);
