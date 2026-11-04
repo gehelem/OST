@@ -338,6 +338,14 @@ function startCardDrag(card, name, ev, onReorder) {
   document.addEventListener("touchcancel", up);
 }
 
+/** Backend color for a home card header, at 50% opacity instead of a
+ * solid fill - softer than issue #256's original full-color pass while
+ * keeping the default (white) title/icon text, no per-color contrast
+ * concern. */
+function tintHeader(header, color) {
+  header.style.background = `color-mix(in srgb, ${color} 50%, transparent)`;
+}
+
 function buildHomeCard(client, backendId, name, onSelect, onReorder) {
   const mod = client.get(client.topics.module(name));
   const template = mod && mod.infos.template;
@@ -373,7 +381,7 @@ function buildHomeCard(client, backendId, name, onSelect, onReorder) {
   // selon la couleur choisie pour le backend correspondant" - an
   // arbitrary per-backend color (app.js's BACKEND_COLOR_PALETTE), not
   // a theme value, hence inline rather than a CSS class.
-  header.style.background = client.color;
+  tintHeader(header, client.color);
   const card = el("div", {
     class: "home-card" + (columnBuilders ? ` home-card-big home-card-cols-${columnBuilders.length}` : ""), title: t("views.homeGeneric"), onclick: () => onSelect(backendId, name),
   }, [header]);
@@ -642,7 +650,7 @@ function buildSystemCard(client, backendId, onReorder) {
   handle.addEventListener("click", (ev) => ev.stopPropagation());
   const body = el("div", { class: "home-system-body" });
   const header = el("div", { class: "home-card-header" }, [handle, icon("dns"), el("span", { class: "home-card-title", text: t("views.serverLoad") })]);
-  header.style.background = client.color; // issue #256, see buildHomeCard()'s own comment
+  tintHeader(header, client.color); // issue #256, see buildHomeCard()'s own comment
   const card = el("div", { class: "home-card home-card-system home-card-cols-2" }, [header, body]);
   card.dataset.moduleName = cardId;
   handle.addEventListener("mousedown", (ev) => startCardDrag(card, cardId, ev, onReorder));
