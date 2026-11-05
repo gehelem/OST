@@ -518,7 +518,12 @@ document.addEventListener("click", (ev) => {
 
 function renderBackendSwitchList() {
   backendSwitchListEl.innerHTML = "";
+  // Connected only (Gilles, 2026-11-05) - same reasoning as the toggle
+  // button's own visibility (views.js's renderModbar()): a backend stuck
+  // retrying isn't a real switch target, listing it just invites a dead
+  // click (switchToBackend() already no-ops on one with zero modules).
   for (const entry of backends.values()) {
+    if (entry.client.connection.status !== "connected") continue;
     const btn = el("button", { class: "btn" + (entry.id === activeBackendId ? " active" : "") }, [
       colorSwatch(entry.client.color),
       el("span", { text: entry.host }),
