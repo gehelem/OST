@@ -282,10 +282,10 @@
  * own onStatus()) - connecting pulses the same way a module button's own
  * "busy" status dot already does (.status-dot.status-busy, panels.css
  * above), not a colour of its own. Gilles, 2026-10-18: used to fold out a
- * dropdown of its own (#conn-panel, .settings-nav) - jumps straight to the
- * Controller screen instead now, so there is nothing left to toggle open
- * here; #controller-settings-box (index.html) is one of Controller's own
- * floating panels instead, no dropdown-specific CSS of its own. */
+ * dropdown of its own (#conn-panel, .settings-nav) - opens a plain modal
+ * dialog instead now (app.js's own openSettingsDialog()), so there is
+ * nothing left to toggle open here; #controller-settings-box (index.html)
+ * is that dialog's own content, no dropdown-specific CSS of its own. */
 #conn-widget { position: relative; flex-shrink: 0; }
 .conn-toggle.status-connected { color: var(--ok); }
 .conn-toggle.status-connecting { color: var(--busy); animation: pulse-dot 1s ease-in-out infinite; }
@@ -296,8 +296,8 @@
 /* ------------------------------------------------------------- canvas ---
  * Fills #app edge to edge (#modbar/#top-right float on top of it, see
  * above). Hosts either #panel-layer (floating panels, one module at a
- * time) or #docked-view (Controller/Files/Logs/connect screen), toggled
- * via .hidden — see js/app.js. */
+ * time) or #docked-view (Home, or the bare connect screen before any
+ * backend's first session dump), toggled via .hidden — see js/app.js. */
 #canvas { position: absolute; inset: 0; background: var(--bg); }
 /* Full-viewport background image (a template's own module.image, e.g. the
    guider template's guide frame) — sits behind #panel-layer/#docked-view
@@ -358,9 +358,9 @@
    tous les credits"). */
 .hips-bg .aladin-logo, .hips-bg .aladin-widgets-toolbar { display: none !important; }
 #panel-layer, #docked-view { position: absolute; inset: 0; overflow: auto; }
-/* #panel-layer now stays visible even over a docked view (Home/Controller/
-   Files/Logs - see app.js's renderContentNow(), Gilles, 2026-10-06: "on
-   doit pouvoir ouvrir les logs sans selection du module"), so its own
+/* #panel-layer now stays visible even over a docked view (Home - see
+   app.js's renderContentNow(), Gilles, 2026-10-06: "on doit pouvoir
+   ouvrir les logs sans selection du module"), so its own
    stacking order against #docked-view now actually matters for the first
    time - it used to simply come first in DOM order with #docked-view
    right after it, which put the docked view's own content (e.g. Home's
@@ -375,8 +375,8 @@
    it. Floating panels already dodge this by hand (every template's own
    Panels.make() call uses y:92 or more for its top row, below panels.js's
    own SAFE_TOP clamp which keeps anything lower anyway) - #docked-view
-   (Controller/Files/Logs/the Home dashboard/the connect screen) needs the
-   same top clearance, just reserved once here instead of per-view. Gilles,
+   (the Home dashboard/the bare connect screen) needs the same top
+   clearance, just reserved once here instead of per-view. Gilles,
    2026-10-06, caught on the Home dashboard: "la position par defaut des
    vignettes positionne les premieres sous la barre de menu general :
    interdit". */

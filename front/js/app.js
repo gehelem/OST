@@ -8,7 +8,7 @@
 
 import { createClient, deriveUrlsFromHost, cleanHost, normalizeMediaUrl } from "../core/index.js";
 import { renderModuleView, buildParamsPanel, setDialogRoot, setQuickNavRoot, getDisableTemplates } from "./render.js";
-import { renderModbar, renderHome, renderController, renderLogin, renderLogPanel } from "./views.js";
+import { renderModbar, renderHome, renderLogin, renderLogPanel } from "./views.js";
 import { openCreditsDialog } from "./credits.js";
 import { el, icon, iconButton } from "./dom.js";
 import * as Panels from "./panels.js";
@@ -143,14 +143,30 @@ function setSsl(on) {
 }
 serverSslToggleEl.addEventListener("click", () => setSsl(!sslOn()));
 
-// Jumps straight to Controller (selectView(), below), connected or not -
-// #controller-settings-box (index.html) is one of Controller's own
-// floating panels (views.js's renderController()), not toggled open/closed
-// here.
-// Stays on whichever backend is currently focused - activeBackendId is
-// left untouched going to Controller (unlike Home, which always drops
-// focus), so this re-opens on the backend you were just looking at.
-connToggleEl.addEventListener("click", () => selectView(activeBackendId, "__controller"));
+// Plain modal now, not a dedicated view (Gilles: the old Controller
+// screen's own quicknav/floating-panel machinery served no purpose once
+// all it held was this one box) - #controller-settings-box (index.html,
+// connect/SSL/discover/language/clear-cache/credits, all wired below)
+// reparented into a dialog exactly like openParamsDialog() does for a
+// module's own Parameters box. Its own content (active backends, recent
+// servers) isn't tied to any one backend, so there's no focus to pass in,
+// unlike the old selectView(activeBackendId, "__controller") call this
+// replaces.
+function openSettingsDialog() {
+  const overlay = el("div", { class: "dialog-overlay" });
+  const dialog = el("div", { class: "dialog" });
+  const close = () => { settingsBoxEl.classList.add("hidden"); overlay.remove(); };
+  dialog.appendChild(el("div", { class: "dialog-header" }, [
+    el("h3", { text: t("views.connectionSettings") }),
+    iconButton("close", t("common.close"), close),
+  ]));
+  settingsBoxEl.classList.remove("hidden");
+  dialog.appendChild(settingsBoxEl);
+  overlay.appendChild(dialog);
+  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
+  dialogRootEl.appendChild(overlay);
+}
+connToggleEl.addEventListener("click", openSettingsDialog);
 loginToggleEl.addEventListener("click", () => { const fc = focusedClient(); if (fc) renderLogin(fc); });
 // Gilles, 2026-10-03: "quand on clique depuis un module ca selectionne
 // les messages du module" - isModuleView()/activeView defined further
@@ -210,7 +226,7 @@ window.addEventListener("orientationchange", queueTopRightCollapseUpdate);
 
 setDialogRoot(document.getElementById("dialog-root"));
 
-let activeView = null; // module name, or "__home"/"__controller", or null
+let activeView = null; // module name, or "__home", or null
 let contentDispose = null; // disposes whatever subscriptions the current content view opened
 // A bespoke template's own optional PANEL_LAYOUT export (templates/
 // guider.js, etc. - Gilles, 2026-10-24: per-template reorganize rules,
@@ -274,12 +290,10 @@ function forgetActiveBackend(host, ssl) {
   saveActivePool(loadActivePool().filter((e) => backendIdFor(e.host, e.ssl) !== backendIdFor(host, ssl)));
 }
 
-// Lives inside #controller-settings-box (index.html) rather than on a
-// separate "not connected" screen - Gilles, 2026-10-18: disconnecting
-// while already on Controller used to bounce back to that other screen
-// instead of staying put, losing the current context for no reason, so
-// this needed to be reachable from Controller itself, connected or not,
-// same as the host/SSL fields right below it. Rebuilt
+// Lives inside #controller-settings-box (index.html), the settings
+// dialog's own content (openSettingsDialog() below) - reachable
+// regardless of connection status, same as the host/SSL fields right
+// below it. Rebuilt
 // (not just toggled) on every call - the list of entries, not just their
 // labels, can change (saveHistory()/removeHistory()).
 function renderRecentServers() {
@@ -302,7 +316,7 @@ function renderRecentServers() {
 // remanent") — persisted on every real selectView() call, restored once the
 // post-reconnect dump lands (see the session subscription below), but only
 // if it still resolves to something real: a module name that's no longer
-// loaded falls back to Controller, same as never having a saved view at all.
+// loaded falls back to Home, same as never having a saved view at all.
 function loadLastView() {
   try { return localStorage.getItem("ostcore-ui3.lastview") || null; } catch (e) { return null; }
 }
@@ -505,6 +519,11 @@ function switchToBackend(id) {
 // already uses — reused here rather than inventing a second modal pattern.
 
 function isModuleView() {
+  // "__controller" can never be saved as lastview again (its only
+  // selectView() call site is gone, replaced by openSettingsDialog()) -
+  // kept here only so a value saved before this change doesn't get
+  // treated as a real module name for the one render before the modules()
+  // bounce-to-home below self-heals it.
   return activeView && activeView !== "__home" && activeView !== "__controller";
 }
 
@@ -657,9 +676,10 @@ for (const btn of langButtonsEl.querySelectorAll(".lang-flag-btn")) {
     // module's own client.subscribe() callback and rebuilding its panels —
     // that rebuild is also what picks up this file's own local i18n.t()
     // calls for free. Views NOT driven by a module subscription (system
-    // views, login, Controller) don't get that free ride, so force them
-    // explicitly here too. Every connected backend in the pool, not just
-    // the focused one - the language is a per-connection server setting
+    // views, login, the settings dialog) don't get that free ride, so
+    // force them explicitly here too. Every connected backend in the
+    // pool, not just the focused one - the language is a per-connection
+    // server setting
     // (DU's own payload), not something to leave out of sync in the
     // background.
     for (const entry of backends.values()) if (entry.client.connection.status === "connected") entry.client.setLanguage(lang);
@@ -675,9 +695,8 @@ for (const btn of langButtonsEl.querySelectorAll(".lang-flag-btn")) {
 applyStaticLabels();
 
 // Credits - also the front/backend build info now (gitdata.json/
-// controllerdata.git), credits.js's own openCreditsDialog(). Same
-// focused-or-first resolution as Controller (openCreditsDialog() shows
-// one specific backend's build info, never several at once).
+// controllerdata.git), credits.js's own openCreditsDialog() - shows one
+// specific backend's build info, never several at once.
 creditsBtnEl.addEventListener("click", () => {
   const e = focusedEntry() || firstPoolEntry();
   if (e) openCreditsDialog(e.client);
@@ -699,19 +718,16 @@ function renderModbarNow() {
 
 // Two mutually-exclusive content modes: a module renders as a set of
 // floating panels directly on #panel-layer (see render.js/panels.js — no
-// single node comes back for those); Controller/the connect screen are
-// conventional "docked" full-width views appended to #docked-view. Only
-// one of the two containers is shown at a time.
+// single node comes back for those); Home (and the bare connection box
+// before any backend's first session dump) are conventional "docked"
+// full-width views appended to #docked-view. Only one of the two
+// containers is shown at a time.
 function renderContentNow() {
   if (contentDispose) { contentDispose(); contentDispose = null; }
   Panels.clear();
   dockedViewEl.innerHTML = "";
 
   const isModule = isModuleView();
-  // Controller renders its own sections as floating panels too (same
-  // panel-layer/quicknav mechanism as a module), alongside its docked
-  // settings box - so it needs the quicknav bar on, unlike Home.
-  const isController = activeView === "__controller";
 
   // A bespoke template (templates/index.js) wins over the generic,
   // level1-grouped renderer when infos.template names one we have — see
@@ -720,18 +736,18 @@ function renderContentNow() {
   // dev-mode checkbox, render.js) forces the generic one for THIS module
   // regardless, Gilles: "je suis certain de pouvoir toucher toutes les
   // proprietes lorsque le template n'est pas encore bien determine".
-  // The FOCUSED backend's client, or null outside a module view (Home/
-  // Controller resolve their own client separately below) - a module
-  // view only ever shows one backend's own modules (issue #256's
-  // "affichage d'un module inchangé" direction), never a mix.
+  // The FOCUSED backend's client, or null outside a module view (Home
+  // resolves its own client separately below) - a module view only ever
+  // shows one backend's own modules (issue #256's "affichage d'un module
+  // inchangé" direction), never a mix.
   const fc = isModule ? focusedClient() : null;
   const mod = isModule && fc && fc.get(fc.topics.module(activeView));
   const bespoke = isModule && !getDisableTemplates(activeView) && mod && templates[mod.infos.template];
   // A bespoke template can opt out of the floating #panel-layer entirely
   // (its own `DOCKED` export - indipanel.js is the one case so far, see
   // its own header) in favor of #docked-view instead, same container
-  // Home/Controller already use - needed here, ahead of the dockedViewEl
-  // toggle just below, which decides between the two containers.
+  // Home already uses - needed here, ahead of the dockedViewEl toggle
+  // just below, which decides between the two containers.
   const docked = !!(bespoke && bespoke.DOCKED);
   // A bespoke template can also opt out of #quicknav entirely (its own
   // `NO_QUICKNAV` export - globaldatastore.js is the one case so far) when
@@ -747,19 +763,20 @@ function renderContentNow() {
   // log panel (views.js's renderLogPanel(), panels.js's own
   // `persistent:true`) lives inside #panel-layer and survives
   // Panels.clear() by design, but hiding its whole ANCESTOR container
-  // whenever a docked view (Home/Controller) was active made it invisible
-  // and unclickable there regardless. Safe to leave it always on:
+  // whenever a docked view (Home) was active made it invisible and
+  // unclickable there regardless. Safe to leave it always on:
   // #panel-layer itself is pointer-events:none (panels.css),
   // so it doesn't block anything over empty space, and Panels.clear()
   // (above) already wipes every non-persistent (per-module) panel on
   // every call to this function, docked view or not.
   dockedViewEl.classList.toggle("hidden", isModule && !docked);
-  // #quicknav's own visibility follows the module/controller view
-  // directly, not whether it has nav entries to show — the actions zone
-  // (params) is still relevant for a module with zero level1 groups,
-  // except when the template itself says it has no use for either
-  // (noQuicknav above).
-  quicknavEl.classList.toggle("hidden", (!isModule && !isController) || noQuicknav);
+  // #quicknav's own visibility follows the module view directly, not
+  // whether it has nav entries to show — the actions zone (params) is
+  // still relevant for a module with zero level1 groups, except when
+  // the template itself says it has no use for either (noQuicknav
+  // above). Settings is a plain modal now, not a view of its own, so
+  // there's no other case left that needs the bar.
+  quicknavEl.classList.toggle("hidden", !isModule || noQuicknav);
   // Hide/show-all and reorganize only mean anything against the floating
   // #panel-layer - a docked template has no panels for either to act on.
   hideAllToggleEl.classList.toggle("hidden", docked);
@@ -800,19 +817,14 @@ function renderContentNow() {
   if (activeView === "__home") {
     result = renderHome([...backends.values()], selectView);
   } else {
-    // Controller (and the fallback below): the focused backend's client,
-    // or the pool's first entry when nothing is focused yet - Controller
-    // always operates on one specific backend, never several at once.
-    const e = focusedEntry() || firstPoolEntry();
-    if (e) {
-      result = renderController(e.client, settingsBoxEl);
-    } else {
-      // Truly empty pool (no backend ever added, or the last one just
-      // removed) - nothing to build a full Controller view around yet,
-      // just surface the bare connection/settings box itself.
-      settingsBoxEl.classList.remove("hidden");
-      result = { node: settingsBoxEl, dispose: null };
-    }
+    // Neither Home nor a module - realistically only the very first
+    // render of all, before any backend's session dump has set a real
+    // view yet (activeView still null), or a stale "__controller"
+    // lastview from before settings became a modal (isModuleView()
+    // guards that one out above) - same bare connection/settings box
+    // either way, nothing else to show yet.
+    settingsBoxEl.classList.remove("hidden");
+    result = { node: settingsBoxEl, dispose: null };
   }
   dockedViewEl.appendChild(result.node);
   contentDispose = result.dispose || null;
@@ -821,9 +833,7 @@ function renderContentNow() {
 
 // `backendId` is null for "__home" (never tied to one backend) and for
 // any other non-module destination where the caller has nothing more
-// specific to say - "__controller"'s own call site passes the current
-// activeBackendId back in deliberately, to stay on whichever backend
-// was last focused instead of losing that context.
+// specific to say.
 function selectView(backendId, key) {
   activeBackendId = backendId;
   activeView = key;
@@ -1105,7 +1115,10 @@ function addBackend(host, ssl) {
         // (Gilles: "je suis oblige d'aller sur la home et cliquer sur une
         // des vignettes").
         const last = loadLastView();
-        const stillThere = last === "__home" || last === "__controller" || client.get(client.topics.modules()).includes(last);
+        // A stale "__controller" (saved before settings became a modal)
+        // falls through to the "__home" default below, same as any other
+        // no-longer-valid value.
+        const stillThere = last === "__home" || client.get(client.topics.modules()).includes(last);
         selectView(id, stillThere ? last : "__home");
       } else if (id === activeBackendId) {
         applyFocusedGrantUI();
@@ -1114,9 +1127,9 @@ function addBackend(host, ssl) {
   );
 
   client.connect(urls.wsUrl, { language: getLanguage() });
-  // Home/Controller both resolve their client(s) fresh on every render
-  // (renderContentNow()) rather than caching anything about the pool, so
-  // a newly added backend just needs that render to happen once more.
+  // Home resolves its client list fresh on every render (renderContentNow())
+  // rather than caching anything about the pool, so a newly added backend
+  // just needs that render to happen once more.
   refreshContentForPoolChange();
 }
 
@@ -1136,29 +1149,16 @@ function removeBackend(id) {
   refreshContentForPoolChange();
 }
 
-// Shared by addBackend()/removeBackend() - only Home/Controller need to
-// react to the pool itself changing (both resolve their client(s) fresh
-// on every render, see renderContentNow()). Deferred out on "__controller"
-// specifically: the button that triggered this (Connect, or a backend
-// row's own remove icon) lives INSIDE the very "Connection & settings"
-// panel a synchronous renderContentNow() would tear down here - tearing
-// it down while the SAME click is still being handled left an orphaned,
-// empty panel behind (Panels.clear() had already forgotten it, but the
-// ancestor panel's own "click raises this panel" listener - a real,
-// trusted click, its bubble phase apparently scheduled by the browser
-// as its own step rather than inline with the rest of this same click -
-// fired on the now-detached node afterwards and reinserted it right
-// back in). A same-tick queueMicrotask() defer was NOT enough to dodge
-// this - confirmed live (Playwright + a real multi-backend session,
-// 2026-11-02): a script-dispatched el.click() never showed the bug, only
-// a real/CDP-simulated trusted click did, consistently, with that
-// ancestor listener measurably firing a few ms after this function's own
-// microtask had already run. setTimeout(fn, 0) (a macrotask, waits for
-// the browser's own input handling to fully settle, not just this tick's
-// JS) is what actually avoids the race. Home has no such risk (its cards
-// are plain DOM, not Panels-managed), so it stays synchronous.
+// Shared by addBackend()/removeBackend() - only Home needs to react to
+// the pool itself changing (it resolves its client list fresh on every
+// render, see renderContentNow()). The Connect button and each backend
+// row's own remove icon used to live INSIDE a Panels-managed floating
+// panel (the old Controller screen) - a synchronous render from here
+// while that same click was still bubbling raced its "click raises this
+// panel" listener and left an orphaned panel behind. Settings is a plain
+// modal now (its own dialog-root, untouched by this function), so that
+// race no longer applies and this can stay synchronous unconditionally.
 function refreshContentForPoolChange() {
-  if (activeView === "__controller") { setTimeout(renderContentNow, 0); return; }
   if (activeView === "__home" || activeView === null) renderContentNow();
 }
 

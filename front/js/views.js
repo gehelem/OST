@@ -1,13 +1,15 @@
-// views.js — the non-module screens: sidebar, controller/global settings,
-// file browser, log panel, login dialog. Same functional coverage as
+// views.js — the non-module screens: sidebar, home dashboard, file
+// browser, log panel, login dialog. Same functional coverage as
 // ostcore/UI2/js/views.js (verified against a real server), re-skinned for
-// UI3's design. Screens that stay on-screen and need live data
-// (controller/files/logs) subscribe themselves through client.scope() and
-// return {node, dispose}; the sidebar and login dialog don't hold any
-// subscription open, so they just return a node.
+// UI3's design. Screens that stay on-screen and need live data (files/
+// logs) subscribe themselves through client.scope() and return {node,
+// dispose}; the sidebar and login dialog don't hold any subscription
+// open, so they just return a node. Connection/general settings is a
+// plain modal dialog instead (app.js's own openSettingsDialog()), not a
+// screen of its own here.
 
 import { el, icon, iconButton, moduleIcon, statusDot, updateStatusDot } from "./dom.js";
-import { togglePanel, isPanelVisible, make as makePanel, setScope as setPanelsScope, clear as clearPanels } from "./panels.js";
+import { togglePanel, isPanelVisible, make as makePanel } from "./panels.js";
 import { t } from "./i18n.js";
 // Reused as-is on the Home dashboard's bigger focus/guider cards (Gilles,
 // 2026-10-05: "mets les graphes correspondants" then "Focus: values/curve /
@@ -21,11 +23,6 @@ import { buildCompactRms, buildGuidingChartPanel, buildDriftChartPanel } from ".
 // itself uses, not reinvented here.
 import { jpegSrc, openImageViewer, refreshImageViewer, buildImageGridPanel } from "./imagelayer.js";
 import { openSetupWizard } from "./wizard.js";
-// Controller's own sections render as floating panels now, same mechanism
-// as a module's own level1 panels - this fills the shared quicknav bar
-// with one toggle button per section, exactly like render.js's own
-// renderModuleView() does for its panels.
-import { updateQuickNav, getQuickNavButton } from "./render.js";
 // Inspector's own 4 control maps (hfr/shape/collim/corners), same list its
 // own "maps" panel already uses (Gilles, 2026-10-06: "sur inspector ajoute
 // les 4 images de controle en vignettes toutes petites").
@@ -40,11 +37,13 @@ import { buildMonitorGraphPanel } from "./templates/monitor.js";
 const LOG_LEVELS = ["debug", "info", "warning", "error", "critical"];
 
 // Horizontal module bar (ostnoctua's .on-modbar/.on-mod, see panels.css) —
-// only the actually-loaded OST modules. Controller is reached from the
-// power button instead (app.js's own conn-toggle handler) — Gilles,
+// only the actually-loaded OST modules. Connection/general settings is
+// reached from the power button instead (app.js's own conn-toggle
+// handler, a plain modal dialog, not a modbar destination) — Gilles,
 // 2026-09-25: "deplace les boutons controller/files/logs dans les
-// settings", then 2026-10-18: folded Files/connection settings into
-// Controller itself rather than keeping them as separate destinations.
+// settings", then 2026-10-18: folded Files/connection settings into one
+// screen rather than keeping them as separate destinations, then
+// 2026-11-05: that screen itself became the modal it is today.
 //
 // Returns {node, dispose}: node is a DocumentFragment, not a wrapping <div>
 // — #modbar itself is the flex row (panels.css), and .mod-btn is
@@ -75,7 +74,7 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
   // liste des modules [...] inspire toi de osterix qui a une telle page".
   // Not a real backend module (no entry in `names`, no "signals" to
   // subscribe to), but it belongs IN the modbar itself, first position,
-  // same look as a module button - unlike Controller, which is this
+  // same look as a module button - unlike settings, which is this
   // client's own chrome and is reached from the power button instead.
   // "__home" follows that same sentinel naming convention for app.js's
   // activeView. Hidden while nothing is connected: its cards are
@@ -88,7 +87,7 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
     // "quand on est sur la home on ne voit plus la navbar des modules,
     // il faudrait afficher celle du backend actif". Home is a dashboard
     // overlay on top of that focus, not a reason to drop it - same
-    // treatment the gear/Controller button already gave it.
+    // treatment the gear/settings button already gave it.
     bar.appendChild(el("button", {
       class: "mod-btn" + (activeKey === "__home" ? " active" : ""), title: t("views.home"),
       onclick: () => onSelect(client ? client.backendId : null, "__home"),
@@ -612,8 +611,7 @@ function buildHomeCard(client, backendId, name, onSelect, onReorder) {
 // Gilles, 2026-10-06: "ajoute une vignette 'en dur' (qui ne correspond pas
 // a un module) avec les donnees systeme ('server load') et fais un truc
 // joli avec des spinners" - reuses controllerData()'s own systemwatcher
-// data (same source as renderController()'s "Server load" section above,
-// just a compact dashboard-card version of it instead of the full table).
+// data, just a compact dashboard-card version of the full numbers.
 // A real determinate ring per percentage figure (RAM, each disk) - same
 // conic-gradient recipe as render.js's own "prg" spinner type
 // (components.css's .prg-ring*, reused here directly rather than
@@ -825,15 +823,16 @@ export function renderLogin(client, onDone) {
 }
 
 // ---- INDI server & drivers panel -----------------------------------------
-// Extracted out of renderController() (issue #238) so the setup wizard's own
-// first step (wizard.js) can reuse the exact same controls instead of
-// duplicating them - a second copy would drift the moment one of the two
-// got a fix/tweak the other didn't. `scope` is the caller's own
-// client.scope() (its subscriptions are torn down together with the rest of
-// the caller's own screen/step, not separately). `onChange` (optional) fires
-// every time this panel's own live data redraws - the wizard step uses it to
-// know when to recompute "is there at least one active driver yet" (see its
-// own `canProceed` gate), renderController() has no use for it and omits it.
+// Shared (issue #238) between the setup wizard's own first step
+// (wizard.js) and GlobalDatastore's own INDI tab (templates/
+// globaldatastore.js) - a second copy would drift the moment one of
+// the two got a fix/tweak the other didn't. `scope` is the caller's
+// own client.scope() (its subscriptions are torn down together with
+// the rest of the caller's own screen/step, not separately).
+// `onChange` (optional) fires every time this panel's own live data
+// redraws - the wizard step uses it to know when to recompute "is
+// there at least one active driver yet" (see its own `canProceed`
+// gate), GlobalDatastore has no use for it and omits it.
 //
 // Same overlay/select/confirm shape as render.js's own openLoadProfileDialog -
 // picks a name from controllerdata.indiconfigurations (object keyed by
@@ -1005,24 +1004,6 @@ export function buildIndiPanel(client, scope, onChange) {
   return indiSec;
 }
 
-// Default position for the Nth floating panel this view creates - a
-// three-column mosaic covering all 7 sections in the same order as the
-// quicknav bar (Connection & settings first), rather than render.js's own
-// two-column autoPos() for a module. Only matters for a never-before-seen
-// (scope, id): once the user drags/resizes one, panels.js persists that
-// instead.
-function controllerPanelPos(index) {
-  const cols = 3, w = 380, gap = 20;
-  const col = index % cols, row = Math.floor(index / cols);
-  return { x: 20 + col * (w + gap), y: 100 + row * 260, w };
-}
-
-// `settingsBoxEl`: the static #controller-settings-box node (index.html,
-// app.js's own connect/SSL/discover/language/clear-cache/credits wiring),
-// reparented in below rather than rebuilt here, so every one of app.js's
-// existing listeners on its children keeps working untouched - the node
-// itself survives detached whenever Controller isn't the active view,
-// ready to be reparented back in next time it is.
 // Wraps a live-rebuild function (e.g. a <select>'s options, torn down and
 // recreated from a backend push) so it's deferred while `selectEl` itself
 // is focused/mid-interaction instead of running right away. A native
@@ -1052,8 +1033,7 @@ function guardSelectRebuild(selectEl, rebuild) {
 // extracted out of buildModulesConfPanel() below so GlobalDatastore's own
 // docked template (templates/globaldatastore.js) can give it its own tab
 // instead of bundling it with Load a module/Loaded modules.
-// `includeWizardButton` (default true, Controller keeps it here via
-// buildModulesConfPanel below) - false when the setup wizard shortcut
+// `includeWizardButton` - false there, since the setup wizard shortcut
 // already has its own spot elsewhere (GlobalDatastore's overview tab).
 export function buildConfigurationsPanel(client, scope, { includeWizardButton = true } = {}) {
   const body = el("section", { class: "panel" });
@@ -1084,11 +1064,8 @@ export function buildConfigurationsPanel(client, scope, { includeWizardButton = 
 }
 
 // Load a module + Loaded modules, plus the Configurations panel above
-// unless a caller already shows it elsewhere (GlobalDatastore's own
-// dedicated tab - `includeConfigurations: false`) - extracted out of
-// renderController() so GlobalDatastore's own docked template can reuse
-// it wholesale too, same reasoning/shape as buildIndiPanel() just above
-// being shared with wizard.js's step 1.
+// unless the caller already shows it elsewhere (GlobalDatastore's own
+// dedicated tab - `includeConfigurations: false`, its only caller today).
 export function buildModulesConfPanel(client, scope, { includeConfigurations = true } = {}) {
   const confBody = el("section", { class: "panel" });
   if (includeConfigurations) {
@@ -1158,7 +1135,7 @@ export function buildModulesConfPanel(client, scope, { includeConfigurations = t
   confBody.appendChild(el("div", { class: "settings-sep" }));
 
   // ---- Loaded modules ----
-  // "Kill all" (Gilles, 2026-10-13, Controller screen only - explicitly
+  // "Kill all" (Gilles, 2026-10-13, this panel only - explicitly
   // NOT the setup wizard) - same client.killModule() loop a user would do
   // by hand one row at a time, GlobalDatastore excluded same as the
   // per-row button below (the backend itself refuses to kill it anyway,
@@ -1189,96 +1166,6 @@ export function buildModulesConfPanel(client, scope, { includeConfigurations = t
   });
 
   return confBody;
-}
-
-export function renderController(client, settingsBoxEl) {
-  const root = el("div", { class: "controller-view" });
-  const scope = client.scope();
-
-  // Every section, including Connection & settings, renders as a floating
-  // panel on the shared #panel-layer instead of a fixed docked grid, same
-  // mechanism a module's own level1 panels use (render.js's
-  // renderModuleView(): draggable, resizable, position/size/collapsed
-  // state persisted per (scope, id) in panels.js). One quicknav entry per
-  // panel shows/hides it, exactly like a module's own quicknav - no
-  // special-cased docked box any more.
-  setPanelsScope(client.backendId + "::__controller");
-  clearPanels();
-  let i = 0;
-  const quickNavEntries = [];
-  function makeSectionPanel(id, title) {
-    const pos = controllerPanelPos(i++);
-    const body = makePanel({ id, title, x: pos.x, y: pos.y, w: pos.w });
-    quickNavEntries.push({ id, label: title });
-    return body;
-  }
-
-  // ---- Connection & settings ----
-  // First in the mosaic (top-left) - unlike every other section below,
-  // never hidden by the disconnect handler, since it's the one thing
-  // still useful while offline.
-  const settingsTitle = t("views.connectionSettings");
-  const settingsBody = makeSectionPanel("settings", settingsTitle);
-  if (settingsBoxEl) {
-    settingsBoxEl.classList.remove("hidden");
-    settingsBody.appendChild(settingsBoxEl);
-  }
-
-  // Issue #231: the previous version rebuilt the *entire* view (including
-  // the "Load a module" and "Save configuration as" <input>s) from a
-  // single render() driven by the blanket controllerData() topic — so a
-  // periodic systemwatcher tick (nothing to do with what the user was
-  // typing) wiped whatever text was in those fields. Each section below
-  // now subscribes only to the controllerdata key(s) it actually renders
-  // (client-pattern.en.md "Rendering: scope updates to the property that
-  // changed") and redraws only its own sub-container, never the inputs
-  // that live in the same panel.
-
-  // ---- Configurations + Load a module + Loaded modules (one panel) ----
-  const confBody = makeSectionPanel("modules-panel", t("views.modulesPanelTitle"));
-  const confPanelEl = confBody.parentElement;
-  const confNode = buildModulesConfPanel(client, scope);
-  confNode.classList.remove("panel");
-  confBody.appendChild(confNode);
-
-  // ---- INDI server & drivers ----
-  const indiBody = makeSectionPanel("indi", "INDI");
-  const indiPanelEl = indiBody.parentElement;
-  // buildIndiPanel() is shared with wizard.js's own step container, which
-  // isn't itself boxed - strip its own .panel framing here only, so it
-  // doesn't double up with the floating panel's own border/padding.
-  const indiNode = buildIndiPanel(client, scope);
-  indiNode.classList.remove("panel");
-  indiBody.appendChild(indiNode);
-
-  updateQuickNav(quickNavEntries);
-
-  // Every panel but the settings box reads live server data with nothing
-  // meaningful to show while disconnected - Gilles, 2026-10-18: hidden
-  // instead of sitting there empty. onStatus() fires immediately with the
-  // current status too, so this also covers the very first render. Their
-  // quicknav buttons are disabled right alongside, rather than left
-  // clickable toggles for a panel that's hidden regardless.
-  const otherPanels = [confPanelEl, indiPanelEl];
-  const toggleableIds = quickNavEntries.map((e) => e.id).filter((id) => id !== "settings");
-  const unsubStatus = client.onStatus((status) => {
-    const connected = status === "connected";
-    for (const panelEl of otherPanels) panelEl.classList.toggle("hidden", !connected);
-    for (const id of toggleableIds) {
-      const btn = getQuickNavButton(id);
-      if (btn) btn.disabled = !connected;
-    }
-  });
-
-  return {
-    node: root,
-    dispose: () => {
-      scope.dispose();
-      unsubStatus();
-      updateQuickNav([]);
-      if (settingsBoxEl) settingsBoxEl.classList.add("hidden");
-    },
-  };
 }
 
 // ---- always-on floating log panel ----------------------------------------
