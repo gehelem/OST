@@ -9,7 +9,7 @@
 // drivers, 3) equipment/optics/locations (one tab, three short grids),
 // 4) load/unload modules, 5) named configurations (save/load).
 
-import { updateQuickNav, getQuickNavButton, renderProperty } from "../render.js";
+import { renderProperty, updateQuickNav } from "../render.js";
 import { buildIndiPanel, buildModulesConfPanel, buildConfigurationsPanel } from "../views.js";
 import { openSetupWizard } from "../wizard.js";
 import { el, icon } from "../dom.js";
@@ -17,13 +17,40 @@ import { t } from "../i18n.js";
 
 export const DOCKED = true;
 
-// One tab per section, quicknav acting as the tab strip - same recipe as
-// indipanel.js's own level1-group switcher, rather than every section
-// stacked at once. `scope` is shared/kept alive for all of them regardless
-// of which is currently shown, so switching tabs is instant (no
-// resubscribe) and a hidden tab's own data still stays current in the
-// background - cheap here, this is a handful of low-traffic sections, not
-// indipanel's dozens-of-properties-per-device case.
+// GlobalDatastore's own data (equipment/optics/locations) lives under a
+// single profile the backend always names "default" (Controller's own
+// constructor: `new GlobalDatastore(..., "default", {})` +
+// `loadProfile("default")`, never anything else) - nothing to name or
+// choose, just a "keep my latest changes" action. Shown as its own short
+// note ahead of the (unrelated) named Configurations list below, rather
+// than left for the generic per-module Parameters/profile dialog to
+// explain - that one is built for modules with several real profiles to
+// pick between, not this module's single always-"default" case.
+function buildOwnProfileNote(client) {
+  const body = el("div");
+  body.appendChild(el("p", { class: "muted small", text: t("views.globalDatastoreProfileNote") }));
+  let profileName = null;
+  const saveBtn = el("button", { class: "btn btn-sm", text: t("common.save"), onclick: () => { if (profileName) client.saveProfile("GlobalDatastore", profileName); } });
+  body.appendChild(el("div", { class: "form-row" }, [saveBtn]));
+  const unsub = client.subscribe(client.topics.module("GlobalDatastore"), (m) => {
+    profileName = (m && m.profile && m.profile.name) || null;
+    saveBtn.disabled = !profileName;
+  });
+  body._dispose = unsub;
+  return body;
+}
+
+// One tab per section, a classic numbered tab bar (below) as the sole
+// navigation for this screen - no quicknav (Gilles: it doesn't read as
+// "step 1/2/3" the way a proper tab bar does, and this module's own
+// Parameters/gear button stays reachable regardless since it lives in
+// #quicknav's own always-visible actions zone, not the per-section nav
+// list this screen used to drive). `scope` is shared/kept alive for every
+// section regardless of which is currently shown, so switching tabs is
+// instant (no resubscribe) and a hidden tab's own data still stays
+// current in the background - cheap here, this is a handful of
+// low-traffic sections, not indipanel's dozens-of-properties-per-device
+// case.
 export function mount(client, moduleName) {
   const root = el("div", { class: "globaldatastore-view panel" });
   const scope = client.scope();
@@ -34,16 +61,20 @@ export function mount(client, moduleName) {
   // table, Add row/edit/delete included for free). renderProperty() tracks
   // its own subscription via its returned node's `_dispose` rather than
   // `scope` - collected separately below.
-  const propertyDisposers = [];
+  const miscDisposers = [];
   function propertyPanel(propName) {
     const node = renderProperty(client, "GlobalDatastore", propName);
-    propertyDisposers.push(node._dispose);
+    miscDisposers.push(node._dispose);
     return node;
   }
 
   // Equipment, optics and locations share one tab - three short grids,
   // not worth a tab switch each.
   const configGridsNode = el("div", {}, [propertyPanel("equipments"), propertyPanel("optics"), propertyPanel("locations")]);
+
+  const ownProfileNote = buildOwnProfileNote(client);
+  miscDisposers.push(ownProfileNote._dispose);
+  const configurationsNode = el("div", {}, [ownProfileNote, el("div", { class: "settings-sep" }), buildConfigurationsPanel(client, scope, { includeWizardButton: false })]);
 
   // Overview: what this module is for and why the rest of this screen is
   // grouped the way it is - the wizard shortcut lives here now, framed as
@@ -62,15 +93,13 @@ export function mount(client, moduleName) {
     { id: "indi", label: "INDI", node: buildIndiPanel(client, scope) },
     { id: "config-grids", label: `${t("wizard.step.equipment")}, ${t("wizard.step.optics")} & ${t("wizard.step.location")}`, node: configGridsNode },
     { id: "modules", label: t("views.modulesPanelTitle"), node: buildModulesConfPanel(client, scope, { includeConfigurations: false }) },
-    { id: "configurations", label: t("views.configurations"), node: buildConfigurationsPanel(client, scope, { includeWizardButton: false }) },
+    { id: "configurations", label: t("views.configurations"), node: configurationsNode },
   ];
 
   // A classic, numbered tab bar (.tab-bar/.tab-btn, same look as
-  // render.js's own level1/level2 property tabs) - the quicknav alone
-  // doesn't read as "step 1/2/3 of this module", Gilles wants that more
-  // visible than the quicknav's own plain button row conveys. Kept
-  // alongside the quicknav for now rather than replacing it - both drive
-  // the same setActive() below, so they can never disagree.
+  // render.js's own level1/level2 property tabs) - sole navigation for
+  // this screen now, see this file's own header comment on why no
+  // quicknav alongside it.
   const tabBar = el("div", { class: "tab-bar" });
   root.appendChild(tabBar);
   sections.forEach((s, i) => {
@@ -86,17 +115,18 @@ export function mount(client, moduleName) {
     for (const s of sections) {
       s.node.classList.toggle("hidden", s.id !== activeId);
       s.tabBtn.classList.toggle("active", s.id === activeId);
-      const quickNavBtn = getQuickNavButton(s.id);
-      if (quickNavBtn) quickNavBtn.classList.toggle("active", s.id === activeId);
     }
   }
   setActive(activeId);
-  updateQuickNav(sections.map((s) => ({ id: s.id, label: s.label, onClick: () => setActive(s.id) })));
+  // No quicknav entries for this screen (see header comment) - cleared
+  // defensively rather than assumed already empty from whatever view was
+  // open before this one.
+  updateQuickNav([]);
 
   function build(mod) {
     // Nothing yet beyond the sections above.
   }
 
   const unsub = client.subscribe(client.topics.module(moduleName), build);
-  return { node: root, dispose: () => { unsub(); scope.dispose(); propertyDisposers.forEach((d) => d()); updateQuickNav([]); } };
+  return { node: root, dispose: () => { unsub(); scope.dispose(); miscDisposers.forEach((d) => d()); } };
 }
