@@ -7,9 +7,10 @@
 //
 // Tabs: 1) overview (incl. the setup wizard shortcut), 2) INDI server &
 // drivers, 3) equipment/optics/locations (one tab, three short grids),
-// 4) load/unload modules, 5) named configurations (save/load).
+// 4) load/unload modules, 5) named configurations (save/load), 6) raw
+// infos dump.
 
-import { renderProperty, updateQuickNav } from "../render.js";
+import { renderProperty, renderInfosTab, updateQuickNav } from "../render.js";
 import { buildIndiPanel, buildModulesConfPanel, buildConfigurationsPanel } from "../views.js";
 import { openSetupWizard } from "../wizard.js";
 import { el, icon } from "../dom.js";
@@ -95,12 +96,19 @@ export function mount(client, moduleName) {
     el("button", { class: "btn btn-primary btn-sm", onclick: () => openSetupWizard(client) }, [icon("auto_fix_high", { small: true }), t("wizard.title")]),
   ]);
 
+  // Raw infos dump - same plain key/value renderInfosTab() the generic
+  // Parameters box's own "Info" tab uses, refreshed from build(mod) below
+  // (the only section here that needs the live mod object rather than
+  // its own property subscription).
+  const infosNode = el("div");
+
   const sections = [
     { id: "overview", label: t("views.globalDatastoreOverviewTab"), node: overviewNode },
     { id: "indi", label: "INDI", node: buildIndiPanel(client, scope) },
     { id: "config-grids", label: `${t("wizard.step.equipment")}, ${t("wizard.step.optics")} & ${t("wizard.step.location")}`, node: configGridsNode },
-    { id: "modules", label: t("views.modulesPanelTitle"), node: buildModulesConfPanel(client, scope, { includeConfigurations: false }) },
+    { id: "modules", label: t("views.globalDatastoreModulesTab"), node: buildModulesConfPanel(client, scope, { includeConfigurations: false }) },
     { id: "configurations", label: t("views.configurations"), node: configurationsNode },
+    { id: "infos", label: t("common.moduleInfo"), node: infosNode },
   ];
 
   // A classic, numbered tab bar (.tab-bar/.tab-btn, same look as
@@ -131,7 +139,8 @@ export function mount(client, moduleName) {
   updateQuickNav([]);
 
   function build(mod) {
-    // Nothing yet beyond the sections above.
+    infosNode.innerHTML = "";
+    if (mod) infosNode.appendChild(renderInfosTab(mod));
   }
 
   const unsub = client.subscribe(client.topics.module(moduleName), build);

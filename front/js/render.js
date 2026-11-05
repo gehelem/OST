@@ -1123,7 +1123,9 @@ function autoPos(index) {
 // clef/valeur" - reuses .metric-row (views.js's own Controller screen:
 // cpu/ram/disk load), the existing plain label/value row style, rather
 // than inventing a new one.
-function renderInfosTab(mod) {
+// Exported for templates/globaldatastore.js's own Infos tab, same plain
+// key/value dump, no module-specific tabbing/profile bar around it.
+export function renderInfosTab(mod) {
   const wrap = el("div");
   for (const [key, value] of Object.entries(mod.infos || {})) {
     const text = Array.isArray(value) ? value.join(", ") : typeof value === "object" && value !== null ? JSON.stringify(value) : String(value);
