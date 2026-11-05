@@ -140,30 +140,27 @@
              Gilles, 2026-10-18: used to fold out a dropdown (#conn-panel,
              now gone) listing Controller/Files/Logs as an extra menu to
              pick from, one extra step to reach what was wanted most of
-             the time. Jumps straight to the Controller screen instead
-             (app.js's own selectView()), connected or not -
-             #controller-settings-box below is what used to be that
-             dropdown's own content, now one of Controller's own boxes
-             instead of a menu of its own. -->
+             the time. 2026-11-05: opens a plain modal dialog instead
+             (app.js's own openSettingsDialog()), connected or not -
+             #controller-settings-box below is that dialog's own content. -->
         <button id="conn-toggle" class="glass icon-chip conn-toggle" type="button">
           <span class="material-icons">power_settings_new</span>
         </button>
       </div>
       <!-- Was #conn-panel, a dropdown folded out from the button above -
-           now a plain Controller box (views.js's renderController()
-           reparents this whole node into its own panel-grid, first
-           position), same .panel styling as every other box there, no
+           now the settings dialog's own content (app.js's own
+           openSettingsDialog() reparents this whole node into its dialog),
+           same .panel styling as every other box there, no
            dropdown-specific CSS left to carry. Detached from the document
-           (this spot in the markup) whenever Controller isn't the active
-           view. -->
+           (this spot in the markup) whenever the dialog isn't open. -->
       <div id="controller-settings-box" class="hidden">
         <!-- Gilles, 2026-10-18: used to live only on the separate
              "not connected" welcome screen (now gone - that screen only
              ever showed before the very first connect, and disconnecting
-             while already on Controller bounced back to it, losing the
-             current context, instead of staying put). Filled/refreshed by
-             app.js's renderRecentServers() - a plain list, not rebuilt by
-             renderController() like the boxes below it, since this one's
+             while already on it bounced back to it, losing the current
+             context, instead of staying put). Filled/refreshed by
+             app.js's renderRecentServers() - a plain list, not rebuilt
+             alongside the rest of the dialog, since this one's
              own buttons (app.js's loadHistory()/removeHistory()) have
              nothing to do with any live server data. -->
         <!-- Issue #256: several backends can be connected at once now

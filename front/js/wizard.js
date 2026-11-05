@@ -1,15 +1,15 @@
 // js/wizard.js — "Setup wizard" (issue #238): a guided, linear sequence of
 // steps to get a first-time setup running, or to build a new named "jeu
 // d'utilisation" (configuration) more easily than doing each piece
-// separately from the Controller settings screen.
+// separately from GlobalDatastore's own settings screen.
 //
 // Gilles, 2026-10-13: "je pense que tu as toutes les infos necessaires deja
 // sur le front dans les settings generales, il faut les centraliser dans cet
 // assistant" - confirmed true for 5 of the 6 steps below (INDI drivers,
 // optics, equipment/device assignment, location, save/load configuration
-// all reuse the exact same controls/primitives views.js's renderController()
-// and render.js's generic grid-row form already use - no new backend
-// wiring). Only the "modules under a common prefix" step (5) is genuinely new UI; a
+// all reuse the exact same controls/primitives views.js's own buildIndiPanel()/
+// buildModulesConfPanel() and render.js's generic grid-row form already use -
+// no new backend wiring). Only the "modules under a common prefix" step (5) is genuinely new UI; a
 // single INDI driver listing/display path is deliberately deferred (1B,
 // "serveur INDI non integre" - Gilles: "on affinera ce cas dans un second
 // temps").
@@ -24,8 +24,9 @@
 // clicking any earlier step number in the stepper) is always free - every
 // action a step takes (starting a driver, creating a grid row, loading a
 // module, saving a configuration) already applies immediately through the
-// same client.* calls the Controller screen itself uses, so there is
-// nothing to roll back by going backward, only live state to re-check.
+// same client.* calls GlobalDatastore's own settings screen itself uses,
+// so there is nothing to roll back by going backward, only live state to
+// re-check.
 
 import { el, icon } from "./dom.js";
 import { buildIndiPanel } from "./views.js";
@@ -342,9 +343,10 @@ const HAS_LOCATION = new Set(["planner", "navigator", "parkmanager"]);
 
 // ---- Step 5: modules under a common prefix --------------------------------
 // The one genuinely new piece (Gilles's point 4: "S1 : S1-Navigator
-// S1-Planner etc etc") - today's "Load a module" section (renderController())
-// loads one instance at a time, by hand; this adds a batch layer over the
-// exact same primitive (client.loadModule()), nothing new server-side.
+// S1-Planner etc etc") - today's "Load a module" section
+// (buildModulesConfPanel(), views.js) loads one instance at a time, by
+// hand; this adds a batch layer over the exact same primitive
+// (client.loadModule()), nothing new server-side.
 function renderModulesStep(client, container, setValid, wizardSelection) {
   const scope = client.scope();
   container.appendChild(el("p", { class: "muted small", text: t("wizard.modules.intro") }));
@@ -624,8 +626,8 @@ function renderModulesStep(client, container, setValid, wizardSelection) {
 }
 
 // ---- Step 6: save as a named configuration ---------------------------------
-// Same primitive renderController()'s own "Configurations" section already
-// uses (client.saveConfiguration()/loadConfiguration()) - last step, no
+// Same primitive buildConfigurationsPanel() (views.js) already uses
+// (client.saveConfiguration()/loadConfiguration()) - last step, no
 // "Next" to gate (setValid(true) unconditionally - Finish just closes the
 // wizard, nothing forces a save here since the point of this screen is
 // also to let Gilles review what's already in place).
