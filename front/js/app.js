@@ -95,6 +95,14 @@ function syncLangButtons() {
   for (const btn of langButtonsEl.querySelectorAll(".lang-flag-btn")) btn.classList.toggle("active", btn.dataset.lang === current);
 }
 
+// Same localStorage pattern as theme/zoom below - i18n.js's own
+// currentLang is otherwise pure in-memory, so it silently fell back to
+// English on every reload (Gilles, noticed after Ctrl+Shift+R). Restored
+// here, ahead of any connect() call further down, so the very first
+// connection already requests the right language instead of "en".
+const langStored = localStorage.getItem("ostcore-ui3.lang");
+if (langStored) setLanguage(langStored);
+
 // Static chrome (this file's own top-right icon chips + the connect bar) is
 // never rebuilt from a server dump the way a module's panels are, so a
 // language change needs to touch it explicitly — called once at boot and
@@ -642,6 +650,7 @@ for (const btn of langButtonsEl.querySelectorAll(".lang-flag-btn")) {
   btn.addEventListener("click", () => {
     const lang = btn.dataset.lang;
     setLanguage(lang);
+    localStorage.setItem("ostcore-ui3.lang", lang);
     applyStaticLabels();
     // Everything server-sourced (property/element labels) follows this same
     // language once the server's own reply comes back, re-triggering each
