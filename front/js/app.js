@@ -495,16 +495,17 @@ function renderBackendSwitchList() {
   }
 }
 
-// Opens the clicked backend's first loaded module - no attempt to
-// remember a per-backend "last open module" in this slice, always lands
-// on the first one; a backend with zero modules loaded is a silent
-// no-op (edge case, not expected in practice - every backend carries at
-// least GlobalDatastore).
+// Opens whichever module was last open on the clicked backend
+// (entry.lastModule, set by selectView() above) if it's still loaded,
+// else its first module - a backend with zero modules loaded is a
+// silent no-op (edge case, not expected in practice - every backend
+// carries at least GlobalDatastore).
 function switchToBackend(id) {
   const entry = backends.get(id);
   if (!entry) return;
   const names = entry.client.get(entry.client.topics.modules()) || [];
-  if (names.length) selectView(id, names[0]);
+  if (!names.length) return;
+  selectView(id, entry.lastModule && names.includes(entry.lastModule) ? entry.lastModule : names[0]);
 }
 
 // ---- parameters modal --------------------------------------------------
@@ -838,6 +839,15 @@ function selectView(backendId, key) {
   activeBackendId = backendId;
   activeView = key;
   saveLastView(key);
+  // Per-backend memory (Gilles, 2026-11-05: switching to another backend
+  // and back landed on its first module again, not whatever was open
+  // before switching away) - only real module names, not "__home"/
+  // "__controller", so going to Home doesn't erase what was open on this
+  // backend; switchToBackend() below reads this back.
+  if (backendId && key && key !== "__home" && key !== "__controller") {
+    const entry = backends.get(backendId);
+    if (entry) entry.lastModule = key;
+  }
   // Pulls the newly-focused backend's already-known session state
   // immediately, rather than waiting for its next session push (which
   // may not come for a while - a focus change is a local event, not a
@@ -1038,7 +1048,7 @@ function addBackend(host, ssl) {
   // before keeps whatever color was explicitly picked for it last time.
   client.color = loadBackendColor(id) || BACKEND_COLOR_PALETTE[backends.size % BACKEND_COLOR_PALETTE.length];
 
-  const entry = { id, client, host, ssl, loginShown: false, unsubscribers: [] };
+  const entry = { id, client, host, ssl, loginShown: false, lastModule: null, unsubscribers: [] };
   backends.set(id, entry);
   saveHistory({ host, ssl });
   rememberActiveBackend(host, ssl);
