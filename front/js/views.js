@@ -69,7 +69,8 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
   const names = client ? client.get(client.topics.modules()) : [];
   const disposers = [];
   const backendList = [...backends];
-  const anyConnected = backendList.some((e) => e.client.connection.status === "connected");
+  const connectedBackends = backendList.filter((e) => e.client.connection.status === "connected");
+  const anyConnected = connectedBackends.length > 0;
   // "Home" dashboard - Gilles, 2026-10-05: "une home en premier dans la
   // liste des modules [...] inspire toi de osterix qui a une telle page".
   // Not a real backend module (no entry in `names`, no "signals" to
@@ -93,21 +94,23 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
       onclick: () => onSelect(client ? client.backendId : null, "__home"),
     }, [icon("home"), el("span", { class: "mod-btn-label", text: t("views.home") })]));
   }
-  // Switch-backend button (issue #256, "Direction retenue": a button
-  // after Home to change which backend is at focus, hidden with a
-  // single backend) - right after Home, same .mod-btn look. Its own
-  // flyout (app.js's #backend-switch-panel) is built/positioned by
-  // app.js, this just toggles it open against its own button element.
-  // Carries the FOCUSED backend's own color (Gilles, 2026-11-02: "donne
-  // lui aussi une touche de couleur selon le backend" - then, after a
-  // first corner-dot attempt read as one of the existing status dots:
-  // "cette forme de pastille va etre confondue ... place plutot une
-  // barre qui prend la largeur interne du bouton sous le libellé") - a
-  // plain flex child under the label, not an absolute-positioned dot,
-  // so it reads as a distinct "this button = this backend" marker
-  // rather than another status indicator. Hidden on Home (client is
-  // null there - no single backend to represent).
-  if (backendList.length > 1) {
+  // Switch-server button (issue #256, "Direction retenue": a button
+  // after Home to change which backend is at focus) - right after Home,
+  // same .mod-btn look. Its own flyout (app.js's #backend-switch-panel)
+  // is built/positioned by app.js, this just toggles it open against its
+  // own button element. Carries the FOCUSED backend's own color (Gilles,
+  // 2026-11-02: a colour touch per backend, same idea as the status dots
+  // elsewhere but a plain flex bar under the label instead of a corner
+  // dot, so it doesn't get mistaken for one of those) - a plain flex
+  // child under the label, not an absolute-positioned dot, so it reads
+  // as a distinct "this button = this backend" marker rather than
+  // another status indicator. Hidden on Home (client is null there - no
+  // single backend to represent). Counted on CONNECTED backends only,
+  // not the whole pool (Gilles, 2026-11-05, after the button staying
+  // visible/listing dead entries while one backend was down read as
+  // glitchy) - a backend stuck retrying isn't a real switch target, and
+  // the whole point of this button is picking between ones that are.
+  if (connectedBackends.length > 1) {
     const children = [icon("swap_horiz"), el("span", { class: "mod-btn-label", text: t("views.switchBackend") })];
     if (client) children.push(el("span", { class: "mod-btn-color-bar", style: `background:${client.color}` }));
     bar.appendChild(el("button", {

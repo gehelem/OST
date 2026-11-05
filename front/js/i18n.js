@@ -207,7 +207,7 @@ const STRINGS = {
 
   // ---- views.js: home dashboard (one read-only card per loaded module) ---
   "views.home": { en: "Home", fr: "Accueil", de: "Start", it: "Home", es: "Inicio" },
-  "views.switchBackend": { en: "Switch backend", fr: "Changer de backend", de: "Backend wechseln", it: "Cambia backend", es: "Cambiar de backend" },
+  "views.switchBackend": { en: "Switch server", fr: "Changer de serveur", de: "Server wechseln", it: "Cambia server", es: "Cambiar de servidor" },
   "views.noModuleLoaded": { en: "No module loaded.", fr: "Aucun module chargé.", de: "Kein Modul geladen.", it: "Nessun modulo caricato.", es: "No hay ningún módulo cargado." },
   "views.homeGeneric": { en: "Click to open", fr: "Cliquer pour ouvrir", de: "Zum Öffnen klicken", it: "Clicca per aprire", es: "Clic para abrir" },
   "views.homeHfr": { en: "HFR", fr: "HFR", de: "HFR", it: "HFR", es: "HFR" },
