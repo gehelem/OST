@@ -25,11 +25,16 @@ set -e
 # wasn't actually fixing anything, just adding a background process
 # for no benefit.
 
+# wget isn't part of a minimal Arch install either (same gap as
+# hostname/inetutils below) - installed up front since this script
+# uses it from the very first download onward.
+sudo pacman -S --needed --noconfirm wget
+
 DEB_EQUIV="ostserver-complete_latest_arch_x86_64.pkg.tar.zst"
 URL="https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/latest/latest/${DEB_EQUIV}"
 
 echo "Downloading ${DEB_EQUIV}..."
-curl --fail --location --output "${DEB_EQUIV}" "${URL}"
+wget --output-document="${DEB_EQUIV}" "${URL}"
 
 echo "Installing ${DEB_EQUIV}..."
 sudo pacman -Syu --needed --noconfirm
@@ -62,7 +67,7 @@ DOC_URL="https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/latest/l
 DOC_DEST="/var/www/pilost/documentation"
 
 echo "Downloading ${DOC_FILE}..."
-curl --fail --location --output "${DOC_FILE}" "${DOC_URL}"
+wget --output-document="${DOC_FILE}" "${DOC_URL}"
 
 echo "Installing documentation to ${DOC_DEST}..."
 sudo mkdir -p "${DOC_DEST}"
@@ -91,17 +96,13 @@ _install_aur astrometry.net
 # prebuilt package instead, same upstream source, built with the
 # flags that actually work (issue #230 follow-up, CI/gsc.yml).
 GSC_PKG="gsc_arch_x86_64.pkg.tar.zst"
-curl --fail --location --output "${GSC_PKG}" \
+wget --output-document="${GSC_PKG}" \
     "https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/gsc/1.2/${GSC_PKG}"
 sudo pacman -U --noconfirm "./${GSC_PKG}"
 # gsc's own .install hook wires GSCDAT via a systemd drop-in, but
 # ostserver is already running by this point in the script (started
 # further up) - restart it so gsc actually works without a manual step.
 sudo systemctl restart ostserver.service
-
-# wget isn't part of a minimal Arch install either (same gap as
-# hostname/inetutils above) - needed from here on for the index files.
-sudo pacman -S --needed --noconfirm wget
 
 # Baseline plate-solving indexes, same default set and reasoning as
 # install-latest-complete.sh.

@@ -116,6 +116,7 @@ const TEMPLATE_ICON_MAP = {
   // entry exists only to give it a distinct shortcut icon, not a bespoke
   // screen.
   indipanel: "tornado",
+  stacker: "stacks",
 };
 export function moduleIcon(mod) {
   const template = ((mod && mod.infos && mod.infos.template) || "").toLowerCase();

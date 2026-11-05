@@ -1,5 +1,6 @@
 #include "controller.h"
 #include <QNetworkInterface>
+#include <QAbstractSocket>
 #include <QDirIterator>
 #include <QFileSystemWatcher>
 #include <QFileInfo>
@@ -1682,7 +1683,11 @@ void Controller::onSystemWatch()
         }
     }
 
-    // --- Network (throughput) ---
+    // --- Network (throughput + IP + wifi details) ---
+    // Wifi details matter here because in the field this machine is often
+    // the one joining a phone/hotspot wifi rather than a fixed LAN - seeing
+    // which network it actually joined, and the signal strength, isn't
+    // visible anywhere else.
     {
         QFile f("/proc/net/dev");
         if (f.open(QIODevice::ReadOnly))
@@ -1715,6 +1720,38 @@ void Controller::onSystemWatch()
                 }
                 mNetPrevRx[iface] = rx;
                 mNetPrevTx[iface] = tx;
+
+                QStringList ips;
+                const QNetworkInterface qni = QNetworkInterface::interfaceFromName(iface);
+                if (qni.isValid())
+                    for (const QNetworkAddressEntry &e : qni.addressEntries())
+                        if (e.ip().protocol() == QAbstractSocket::IPv4Protocol)
+                            ips.append(e.ip().toString());
+                net["ip"] = ips.join(", ");
+
+                const bool isWifi = QFile::exists("/sys/class/net/" + iface + "/wireless");
+                net["isWifi"] = isWifi;
+                if (isWifi)
+                {
+                    // Best-effort: works whether the connection is managed by
+                    // NetworkManager, wpa_supplicant directly, or anything
+                    // else - iw talks to the kernel's nl80211 state, not to
+                    // whichever connection manager set it up. Silently empty
+                    // if iw isn't installed or the interface isn't connected.
+                    QProcess iw;
+                    iw.start("iw", {"dev", iface, "link"});
+                    if (iw.waitForFinished(1000) && iw.exitCode() == 0)
+                    {
+                        const QString out = QString(iw.readAllStandardOutput());
+                        QRegularExpressionMatch m;
+                        m = QRegularExpression("SSID:\\s*(.+)").match(out);
+                        if (m.hasMatch()) net["ssid"] = m.captured(1).trimmed();
+                        m = QRegularExpression("signal:\\s*(-?\\d+)\\s*dBm").match(out);
+                        if (m.hasMatch()) net["signalDbm"] = m.captured(1).toInt();
+                        m = QRegularExpression("tx bitrate:\\s*([\\d.]+)\\s*MBit/s").match(out);
+                        if (m.hasMatch()) net["bitrateMbps"] = m.captured(1).toDouble();
+                    }
+                }
                 interfaces.append(net);
             }
             data["network"] = interfaces;
@@ -1798,6 +1835,62 @@ void Controller::onSystemWatch()
             }
             data["disks"] = disks;
         }
+    }
+
+    // --- USB devices (negotiated speed, to catch a USB3 device stuck on a
+    // USB2 port/cable/hub) ---
+    {
+        auto readSysFile = [](const QString & path) -> QString
+        {
+            QFile f(path);
+            if (!f.open(QIODevice::ReadOnly)) return QString();
+            return QString(f.readAll()).trimmed();
+        };
+
+        QDir usbDir("/sys/bus/usb/devices");
+        const QStringList entries = usbDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        QVariantList usbDevices;
+        for (const QString &entry : entries)
+        {
+            // Interface sub-entries look like "1-1:1.0" - only whole devices
+            // (plain bus-port paths, or "usbN" for a root hub) have a speed.
+            if (entry.contains(':')) continue;
+
+            const QString base = "/sys/bus/usb/devices/" + entry;
+            const QString speedStr = readSysFile(base + "/speed");
+            if (speedStr.isEmpty()) continue;
+
+            const double speedMbps = speedStr.toDouble();
+            QString speedLabel;
+            if (speedMbps >= 10000)     speedLabel = "USB 3.1 Gen2+ (10+ Gbps)";
+            else if (speedMbps >= 5000) speedLabel = "USB 3.0 (5 Gbps)";
+            else if (speedMbps >= 480)  speedLabel = "USB 2.0 (480 Mbps)";
+            else if (speedMbps >= 12)   speedLabel = "USB 1.1 (12 Mbps)";
+            else                        speedLabel = "USB 1.0 (1.5 Mbps)";
+
+            const QString manufacturer = readSysFile(base + "/manufacturer");
+            const QString vendorId     = readSysFile(base + "/idVendor");
+            const QString productId    = readSysFile(base + "/idProduct");
+            QString product = readSysFile(base + "/product");
+            if (product.isEmpty())
+                product = "USB device " + vendorId + ":" + productId;
+
+            QVariantMap dev;
+            dev["port"]         = entry;
+            dev["bus"]          = readSysFile(base + "/busnum");
+            dev["vendorId"]     = vendorId;
+            dev["productId"]    = productId;
+            dev["manufacturer"] = manufacturer;
+            dev["product"]      = product;
+            dev["speedMbps"]    = speedMbps;
+            dev["speed"]        = speedLabel;
+            // idVendor, not manufacturer: the manufacturer string file is
+            // often empty for a root hub, but the kernel's virtual root hub
+            // devices always use its reserved vendor id 1d6b.
+            dev["isRootHub"]    = (vendorId.compare("1d6b", Qt::CaseInsensitive) == 0);
+            usbDevices.append(dev);
+        }
+        data["usb"] = usbDevices;
     }
 
     // --- INDI server ---

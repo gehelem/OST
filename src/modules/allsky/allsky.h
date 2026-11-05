@@ -41,7 +41,6 @@ class MODULE_INIT Allsky : public IndiModule
         void addGPSLocalization(void);
         void enableParms(bool enable);
 
-        QPointer<fileio> _image;
         QImage imageStacked;
         bool firstStack = true;
         Solver _solver;

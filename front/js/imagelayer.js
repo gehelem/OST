@@ -24,7 +24,7 @@
 //                 panelsApi, track, disposers, quickNavEntries, pos)  the whole thing, one call
 
 import { el, icon, buildTabs } from "./dom.js";
-import { getMediaBaseUrl, imageStatsLine } from "./render.js";
+import { imageStatsLine } from "./render.js";
 import { mediaUrl as buildMediaUrl } from "../core/index.js";
 import { t } from "./i18n.js";
 
@@ -39,11 +39,11 @@ export function setBgLayer(node) { bgLayer = node; }
 // "last shot" mini thumbnail, next to its progress ring) rather than
 // duplicating this same urljpeg/urlthumbnail-fallback + cache-busting
 // logic there.
-export function jpegSrc(elDef) {
+export function jpegSrc(client, elDef) {
   const v = elDef && elDef.value;
   const path = v && (v.urljpeg || v.urlthumbnail);
   if (!path) return null;
-  return buildMediaUrl(getMediaBaseUrl(), path) + "?t=" + Date.now();
+  return buildMediaUrl(client.mediaBaseUrl, path) + "?t=" + Date.now();
 }
 
 /**
@@ -67,7 +67,7 @@ export function showBackgroundImage(client, moduleName, propName, elName) {
   img.addEventListener("click", onClick);
 
   const unsub = client.subscribe(client.topics.property(moduleName, propName), (prop) => {
-    const src = jpegSrc(prop && prop.elements && prop.elements[elName]);
+    const src = jpegSrc(client, prop && prop.elements && prop.elements[elName]);
     if (src) { img.src = src; lastSrc = src; refreshImageViewer(src); }
   });
 
@@ -143,6 +143,56 @@ function buildViewer() {
     apply();
   });
   window.addEventListener("mouseup", () => { drag = null; stage.classList.remove("grabbing"); });
+
+  // Touch: one finger pans, two fingers pinch-zoom. Capacitor's Android
+  // WebView has no native pinch gesture by default (unlike a regular mobile
+  // browser tab, where "pinch to zoom" was never our code to begin with -
+  // just the browser's own page zoom), so without this the viewer has no
+  // way at all to zoom/pan on a touch-only device inside the packaged app.
+  const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const touchMid = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+  let touchState = null;
+  stage.addEventListener("touchstart", (ev) => {
+    ev.preventDefault();
+    if (ev.touches.length >= 2) {
+      const m = touchMid(ev.touches[0], ev.touches[1]);
+      touchState = { pinch: true, dist: touchDist(ev.touches[0], ev.touches[1]), midX: m.x, midY: m.y };
+    } else if (ev.touches.length === 1) {
+      touchState = { pinch: false, x: ev.touches[0].clientX, y: ev.touches[0].clientY, tx, ty };
+    }
+  }, { passive: false });
+  stage.addEventListener("touchmove", (ev) => {
+    if (!touchState) return;
+    ev.preventDefault();
+    if (touchState.pinch && ev.touches.length >= 2) {
+      const dist = touchDist(ev.touches[0], ev.touches[1]);
+      const mid = touchMid(ev.touches[0], ev.touches[1]);
+      const r = img.getBoundingClientRect(); // same "keep this point fixed" trick as the wheel handler above
+      const cx = mid.x - r.left, cy = mid.y - r.top;
+      const ns = Math.max(0.1, Math.min(40, scale * (dist / touchState.dist)));
+      const k = ns / scale;
+      tx -= cx * (k - 1);
+      ty -= cy * (k - 1);
+      tx += mid.x - touchState.midX; // two-finger pan on top of the pinch
+      ty += mid.y - touchState.midY;
+      scale = ns;
+      touchState.dist = dist;
+      touchState.midX = mid.x;
+      touchState.midY = mid.y;
+      apply();
+    } else if (!touchState.pinch && ev.touches.length === 1) {
+      tx = touchState.tx + (ev.touches[0].clientX - touchState.x);
+      ty = touchState.ty + (ev.touches[0].clientY - touchState.y);
+      apply();
+    }
+  }, { passive: false });
+  const endTouch = (ev) => {
+    touchState = ev.touches.length === 1
+      ? { pinch: false, x: ev.touches[0].clientX, y: ev.touches[0].clientY, tx, ty }
+      : null;
+  };
+  stage.addEventListener("touchend", endTouch);
+  stage.addEventListener("touchcancel", endTouch);
 
   const onKey = (ev) => { if (ev.key === "Escape") hide(); };
   function hide() {
@@ -406,7 +456,7 @@ export function buildImageAlternatesPanel(client, moduleName, propName, elName) 
     if (!alts.length) { wrap.appendChild(el("div", { class: "muted small", text: t("imagelayer.noAlternates") })); return; }
     const ts = Date.now();
     for (const path of alts) {
-      const src = buildMediaUrl(getMediaBaseUrl(), path) + "?t=" + ts;
+      const src = buildMediaUrl(client.mediaBaseUrl, path) + "?t=" + ts;
       const img = el("img", { class: "img-alternate-thumb", src, alt: "" });
       img.addEventListener("click", () => openImageViewer(src));
       wrap.appendChild(img);
@@ -459,7 +509,7 @@ export function buildImageGridPanel(client, moduleName, items) {
       if (prop && prop.label) label.textContent = prop.label;
       const v = elValue(prop, item.elName);
       const path = v.urljpeg || v.urlthumbnail;
-      src = path ? buildMediaUrl(getMediaBaseUrl(), path) + "?t=" + Date.now() : null;
+      src = path ? buildMediaUrl(client.mediaBaseUrl, path) + "?t=" + Date.now() : null;
       img.src = src || "";
       tile.classList.toggle("img-grid-tile-empty", !src);
       if (src) refreshImageViewer(src);

@@ -876,11 +876,11 @@ void BlindPec::openGuideLog()
     h.mountALTDeg          = _mountALT;
     h.mountAZDeg           = _mountAZ;
 
-    _guideLog.open(getWebroot(), "PHD2_GuideLog", h);
+    _guideLog.open(getWebroot() + "/" + getModuleName(), "PHD2_GuideLog", h);
     if (_guideLog.isOpen())
         logInfo("PHD2 GuideLog: %1", {_guideLog.fileName()});
     else
-        logWarning("Could not open GuideLog in %1 - PHD2-format logging disabled", {getWebroot()});
+        logWarning("Could not open GuideLog in %1 - PHD2-format logging disabled", {getWebroot() + "/" + getModuleName()});
 }
 
 void BlindPec::writeGuideLogRow(double raErr, double crossErr, double needPx)
@@ -1321,7 +1321,7 @@ void BlindPec::publishFrame()
         painter.drawLine(QPointF(cx, cy),
                          QPointF(cx + _measX / 2.0, cy + _measY / 2.0));
     }
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
 
     OST::ImgData dta = _image->ImgStats();

@@ -17,6 +17,14 @@ export class Connection {
     this.heartbeatIntervalMs = 30000; // per client-pattern.en.md's "Heartbeat" (optional, but sent regardless — see README)
     this._statusListeners = new Set();
     this.status = "disconnected"; // "disconnected" | "connecting" | "connected"
+    // Automatic reconnection (issue #256) - _manualClose tells the "close"
+    // handler apart an intentional disconnect() from an unexpected drop;
+    // true at construction since no connection attempt is in progress yet.
+    this._manualClose = true;
+    this._reconnectTimer = null;
+    this._reconnectAttempts = 0;
+    this._reconnectBaseMs = 2000;
+    this._reconnectMaxMs = 30000;
   }
 
   onStatus(fn) {
@@ -36,33 +44,94 @@ export class Connection {
    * applied here too so a manual reconnect never mixes stale + fresh
    * state), and sends `DU` once open. The server replies with a full `d`
    * dump (see datastore.js's reset()/applyMessage()).
+   *
+   * The public, fresh/user-initiated entry point - also used for the
+   * very first connection. An automatic reconnect attempt (issue #256,
+   * _scheduleReconnect() below) calls _openSocket() directly instead,
+   * deliberately skipping the reset below - see that method's own comment.
    */
   connect(url, opts) {
     this.url = url;
     this.language = (opts && opts.language) || this.language;
+    this._manualClose = false;
+    if (this._reconnectTimer) { clearTimeout(this._reconnectTimer); this._reconnectTimer = null; }
+    this._reconnectAttempts = 0;
     this.ds.reset();
+    this._openSocket();
+  }
+
+  /** The actual WebSocket creation, split out of connect() so an automatic
+   * reconnect attempt can re-run just this part - reusing this.url/
+   * this.language already stored, without connect()'s own ds.reset()/
+   * reconnect-state reset (see _scheduleReconnect()'s own comment on why
+   * that matters). */
+  _openSocket() {
     this._setStatus("connecting");
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(this.url);
     this.socket = socket;
     socket.addEventListener("open", () => {
       this._setStatus("connected");
+      this._reconnectAttempts = 0;
       this.send("DU", { language: this.language });
       this._startHeartbeat();
     });
     socket.addEventListener("message", (ev) => this.ds.applyMessage(ev.data));
     socket.addEventListener("close", () => {
-      this._setStatus("disconnected");
       this._stopHeartbeat();
-      this.ds.reset();
+      this._setStatus("disconnected");
+      if (this._manualClose) {
+        // A deliberate disconnect() - clear the datastore same as always,
+        // no retry.
+        this.ds.reset();
+      } else {
+        // An unexpected drop - issue #256: several backends can be
+        // running unattended in parallel, a silent one left disconnected
+        // is much easier to miss than with a single backend actively
+        // watched. Deliberately never gives up (an observatory backend
+        // can come back any time, from a WiFi blip to someone rebooting
+        // the Pi hours later) - removing it from the pool (already calls
+        // disconnect()) is the actual way to stop retrying. The datastore
+        // is left untouched here on purpose (contrast with the manual
+        // case above) - whatever was last known stays visible/"frozen"
+        // in every UI built on this until a real new dump lands and
+        // overwrites it the normal way, rather than going blank for the
+        // duration of the outage.
+        this._scheduleReconnect();
+      }
     });
     socket.addEventListener("error", () => {
       // "close" always follows "error" for a WebSocket; nothing extra to do.
     });
   }
 
+  /** Exponential backoff, capped at _reconnectMaxMs, reset to the base
+   * delay on connect() (a fresh attempt) or a successful "open" (so a
+   * long struggle that eventually reconnects doesn't stay stuck at the
+   * max delay for whatever drops next). */
+  _scheduleReconnect() {
+    const delay = Math.min(this._reconnectBaseMs * 2 ** this._reconnectAttempts, this._reconnectMaxMs);
+    this._reconnectAttempts++;
+    this._reconnectTimer = setTimeout(() => {
+      this._reconnectTimer = null;
+      this._openSocket();
+    }, delay);
+  }
+
   disconnect() {
-    if (this.socket) this.socket.close();
+    this._manualClose = true;
+    if (this._reconnectTimer) { clearTimeout(this._reconnectTimer); this._reconnectTimer = null; }
     this._stopHeartbeat();
+    if (this.socket) {
+      // The "close" event handler above does the rest (status + ds.reset(),
+      // since _manualClose is now true).
+      this.socket.close();
+    } else {
+      // No live socket to close (mid-backoff wait, between attempts) - no
+      // "close" event will ever fire to do it, so do that same cleanup
+      // directly.
+      this._setStatus("disconnected");
+      this.ds.reset();
+    }
   }
 
   _startHeartbeat() {

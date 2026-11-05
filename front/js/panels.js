@@ -12,10 +12,17 @@
 //
 // Usage (mirrors ostnoctua's OstPanels exactly):
 //   Panels.setLayer(layerEl);              // once, at boot
-//   Panels.setScope(moduleName);           // layout persists per scope
+//   Panels.setScope(scopeKey);             // layout persists per scope
 //   Panels.clear();                        // drop the previous view's panels
 //   const body = Panels.make({ id, title, x, y, w });
 //   body.appendChild(...);
+//
+// `scopeKey` is the caller's own string, not interpreted here - every
+// caller in this codebase (render.js/templates/*.js) uses
+// `client.backendId + "::" + moduleName` (issue #256) rather than the
+// bare module name alone, so two backends with a same-named module never
+// collide on the same saved layout. Pure convention on the caller's
+// side, nothing this file enforces or needs to know about.
 //
 // Per-panel position/size/collapsed state persists to localStorage under
 // (scope, id), so each module remembers its own layout across reloads.
@@ -77,25 +84,27 @@ function insertSorted(panel, z) {
   else layer.appendChild(panel);
 }
 
-// #modbar/#top-right float at top:12px, and #modbar's own tallest content
-// (.mod-btn, 64px - grew from 56px on 2026-10-16 to fit the loaded-profile
-// name under the label, see panels.css's own .mod-btn-profile) plus its
-// 8px top+bottom padding makes it 80px tall, so its bottom edge sits at
-// 12+80=92px in viewport (== layer) coordinates. A panel dragged with its
-// title bar above this line ends up visually AND pointer-wise behind that
-// fixed, higher-z-index chrome (clicks in that screen region hit the bar,
-// not the panel) - "impossible de les deplacer" once stuck there. Enforced
-// here, once, in the panel engine itself (drag clamp + make()'s own clamp,
-// so an already-bad saved position self-heals on next render) rather than
-// by tuning a handful of per-template default y values again, which is
-// what led to this being a recurring bug across several rounds (60, then
-// 70, both still not quite enough) - Gilles, 2026-09-27: "probleme qu'on a
-// depuis le debut". Kept a steady ~10px buffer below that edge across the
-// .mod-btn height change above (92 -> 100).
+// #modbar/#top-right float at top:24px (raised from 12px to clear Android's
+// immersive-mode edge gesture zone, packaged app only), and #modbar's own
+// tallest content (.mod-btn, 64px - grew from 56px on 2026-10-16 to fit the
+// loaded-profile name under the label, see panels.css's own
+// .mod-btn-profile) plus its 8px top+bottom padding makes it 80px tall, so
+// its bottom edge sits at 24+80=104px in viewport (== layer) coordinates. A
+// panel dragged with its title bar above this line ends up visually AND
+// pointer-wise behind that fixed, higher-z-index chrome (clicks in that
+// screen region hit the bar, not the panel) - "impossible de les deplacer"
+// once stuck there. Enforced here, once, in the panel engine itself (drag
+// clamp + make()'s own clamp, so an already-bad saved position self-heals
+// on next render) rather than by tuning a handful of per-template default y
+// values again, which is what led to this being a recurring bug across
+// several rounds (60, then 70, both still not quite enough) - Gilles,
+// 2026-09-27: "probleme qu'on a depuis le debut". Kept a steady ~8px buffer
+// below that edge across both the .mod-btn height change (92 -> 100) and
+// the top:12->24 change (100 -> 112).
 import { t } from "./i18n.js";
 import { icon } from "./dom.js";
 
-const SAFE_TOP = 100;
+const SAFE_TOP = 112;
 
 const keyFor = (sc, id) => "ostcore-ui3:layout:" + sc + ":" + id;
 function loadState(sc, id) {

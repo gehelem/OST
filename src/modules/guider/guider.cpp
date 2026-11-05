@@ -40,6 +40,16 @@ static QVector<startracker::Star> toTrackStars(const QList<FITSImage::Star> &in)
 
 #define PI 3.14159265
 
+/// Flat {key: value} dump of a property's current element values, reusing
+/// the same JSON dumper the websocket layer uses for "set all" events - for
+/// the OST session log's param dumps (session_start / param_change).
+static QJsonObject dumpPropertyValues(OST::PropertyMulti *prop)
+{
+    OST::PropertyJsonDumper d(OST::EvType::ea, QVariant(), nullptr, nullptr);
+    prop->accept(&d);
+    return d.getResult()["e"].toObject();
+}
+
 /**
  * @brief Plugin entry point - called by OST to load module
  * @return New Guider instance
@@ -78,6 +88,17 @@ Guider::Guider(QString name, QString label, QString profile, QVariantMap availab
     buildInitStateMachines();
     buildCalStateMachines();
     buildGuideStateMachines();
+
+    // A standalone "calibrate" session (not chained into guiding) reaches its
+    // own final state without ever going through SMAbort - close the session
+    // log here in that case. _sessionLogCalibrateOnly is set by the action
+    // handlers below before the state machines are started, so this is
+    // reliable regardless of signal/slot firing order.
+    connect(&_SMCalibration, &QStateMachine::finished, this, [this]()
+    {
+        if (_sessionLogCalibrateOnly)
+            closeSessionLog();
+    });
 
     // Declare required INDI devices
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);      // Guiding camera
@@ -161,6 +182,24 @@ void Guider::onExternalEvent(OST::ExtEvent event)
     //    return;
     //}
 
+    // Live parameter-change tracking for the OST session log: any SV/SA on a
+    // persisted (hasProfile) property is a setting the user tweaked mid-session
+    // - record its new values with a timestamp. By the time this handler runs,
+    // onExternalEventBase has already applied the new value, so only the
+    // "after" state is available (the full "before" snapshot is in the
+    // session_start record).
+    if ((event.ev == OST::ExtEvType::SV || event.ev == OST::ExtEvType::SA) && _sessionLog.isOpen())
+    {
+        OST::PropertyMulti *prop = getStore().value(event.prpkey);
+        if (prop && prop->hasProfile())
+        {
+            QJsonObject f;
+            f["group"] = event.prpkey;
+            f["values"] = dumpPropertyValues(prop);
+            _sessionLog.write("param_change", f);
+        }
+    }
+
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
         if (event.eltkey == "abortguider")
@@ -176,6 +215,8 @@ void Guider::onExternalEvent(OST::ExtEvent event)
             {
                 getProperty(event.prpkey)->setState(OST::Ok, true);
                 logInfo("Starting calibration only");
+                _sessionLogCalibrateOnly = true;
+                openSessionLog();
                 // Wire state machines: Init → Calibration (no Guide)
                 disconnect(&_SMInit,        &QStateMachine::finished, nullptr, nullptr);
                 disconnect(&_SMCalibration, &QStateMachine::finished, nullptr, nullptr);
@@ -189,6 +230,8 @@ void Guider::onExternalEvent(OST::ExtEvent event)
             {
                 getProperty(event.prpkey)->setState(OST::Ok, true);
                 logInfo("Starting guiding");
+                _sessionLogCalibrateOnly = false;
+                openSessionLog();
 
                 // If no calibration, must do it first
                 if (getFloat("calibrationvalues", "calPulseRA") == 0
@@ -316,10 +359,10 @@ void Guider::newBLOB(INDI::PropertyBlob pblob)
 
     _expectingFrame = false;
 
-    delete _image;
-    _image = new fileio();
-    _image->loadBlob(pblob, 64);
-    stats = _image->getStats();
+    loadImageFromBlob(pblob, 64, [this]()
+    {
+        stats = _image->getStats();
+    });
 
     emit ExposureDone();
 }
@@ -699,6 +742,7 @@ void Guider::SMInitGuide()
     _intDE = 0;
     _intRAsat = false;
     _intDEsat = false;
+    _decHistory = 0;
     _firstGuideFrame = true;   // settle: no correction on the first frame
 
     // Set grid limits to match RMS buffer size for consistent visualization
@@ -855,7 +899,7 @@ void Guider::openGuideLog()
     h.minMoveX            = (calPulseRACompensated > 1e-6) ? pulsemin / calPulseRACompensated : 0.0;
     h.minMoveY            = (_calPulseDEC > 1e-6) ? pulsemin / _calPulseDEC : 0.0;
     h.xGuideAlgorithm     = "PI";
-    h.yGuideAlgorithm     = "PI";
+    h.yGuideAlgorithm     = getBool("decguidealgo", "hysteresis") ? "Hysteresis" : "PI";
     h.maxRaDurationMs     = getInt("guideParams", "pulsemax");
     h.maxDecDurationMs    = getInt("guideParams", "pulsemax");
     h.decGuideMode        = "On";
@@ -863,11 +907,11 @@ void Guider::openGuideLog()
     h.mountRAHours        = _mountRA;
     h.mountDECDeg         = _mountDEC;
 
-    _guideLog.open(getWebroot(), "PHD2_GuideLog", h);
+    _guideLog.open(getWebroot() + "/" + getModuleName(), "PHD2_GuideLog", h);
     if (_guideLog.isOpen())
         logInfo("PHD2 GuideLog: %1", {_guideLog.fileName()});
     else
-        logWarning("Could not open GuideLog in %1 - PHD2-format logging disabled", {getWebroot()});
+        logWarning("Could not open GuideLog in %1 - PHD2-format logging disabled", {getWebroot() + "/" + getModuleName()});
 }
 
 void Guider::writeGuideLogRow(double driftRA, double driftDE, double driftRAeff, double driftDEeff,
@@ -891,11 +935,75 @@ void Guider::writeGuideLogRow(double driftRA, double driftDE, double driftRAeff,
     r.snr              = _image->getStats().SNR;
 
     _guideLog.writeRow(r);
+
+    if (_sessionLog.isOpen())
+    {
+        QJsonObject f;
+        f["dx"] = r.dx;
+        f["dy"] = r.dy;
+        f["raRawDistance"] = r.raRawDistance;
+        f["decRawDistance"] = r.decRawDistance;
+        f["raGuideDistance"] = r.raGuideDistance;
+        f["decGuideDistance"] = r.decGuideDistance;
+        f["raDurationMs"] = r.raDurationMs;
+        f["raDirection"] = r.raDirection;
+        f["decDurationMs"] = r.decDurationMs;
+        f["decDirection"] = r.decDirection;
+        f["snr"] = r.snr;
+        // Extra internal state PHD2's format has no room for - the whole
+        // point of this log, e.g. to judge whether the PI integral is
+        // winding up during a DEC backlash dead zone.
+        f["intRA"] = _intRA;
+        f["intDE"] = _intDE;
+        f["intRAsat"] = _intRAsat;
+        f["intDEsat"] = _intDEsat;
+        f["decBacklashLearning"] = _decBacklashLearning;
+        f["decBacklashCompensationMs"] = static_cast<int>(getInt("backlash", "amount"));
+        _sessionLog.write("guide_frame", f);
+    }
 }
 
 void Guider::closeGuideLog()
 {
     _guideLog.close();
+}
+
+void Guider::openSessionLog()
+{
+    if (!getBool("sessionlog", "enable"))
+        return;
+    _sessionLog.open(getWebroot() + "/" + getModuleName(), "OST_GuideLog");
+    if (!_sessionLog.isOpen())
+    {
+        logWarning("Could not open OST session log in %1", {getWebroot() + "/" + getModuleName()});
+        return;
+    }
+    logInfo("OST session log: %1", {_sessionLog.fileName()});
+    logSessionParams();
+}
+
+void Guider::closeSessionLog()
+{
+    if (!_sessionLog.isOpen())
+        return;
+    _sessionLog.write("session_end", QJsonObject());
+    _sessionLog.close();
+}
+
+void Guider::logSessionParams()
+{
+    if (!_sessionLog.isOpen())
+        return;
+    QJsonObject params;
+    QMap<QString, OST::PropertyMulti *> store = getStore();
+    for (const QString &key : store.keys())
+    {
+        if (store[key]->hasProfile())
+            params[key] = dumpPropertyValues(store[key]);
+    }
+    QJsonObject f;
+    f["params"] = params;
+    _sessionLog.write("session_start", f);
 }
 
 void Guider::runLogAnalysis()
@@ -994,6 +1102,23 @@ void Guider::runLogAnalysis()
         getProperty("spectrum")->push(true);
     }
     getProperty("spectrum")->emitAll();
+
+    // Common-problem advice from the OST session log (richer internal state
+    // than the PHD2-format log carries - see libs/ostguidelogadvisor.h).
+    // Nothing to do if the session log wasn't enabled for this run.
+    if (_sessionLog.fileName().isEmpty())
+    {
+        logInfo("Guide log analysis: enable the OST session log (sessionlog/enable) for backlash/windup/calibration advice");
+    }
+    else
+    {
+        const QStringList advice = OSTGuideLogAdvisor::Advise(_sessionLog.fileName());
+        if (advice.isEmpty())
+            logInfo("Guide log analysis: no common guiding problem flagged by the OST session log");
+        else
+            for (const QString &line : advice)
+                logWarning("Guide log analysis: %1", {line});
+    }
 }
 
 void Guider::SMRequestFrameReset()
@@ -1110,6 +1235,25 @@ void Guider::SMComputeCal()
     bool wasKick = _calAwaitingKick;
     _calAwaitingKick = false;
 
+    if (_sessionLog.isOpen())
+    {
+        QString dirLabel = wasKick
+                            ? QString(_calState == 2 ? "kick-before-North" : "kick-before-South")
+                            : QString(_calState == 0 ? "West" : _calState == 1 ? "East" : _calState == 2 ? "North" : "South");
+        int pulseMs = (_pulseN > 0) ? _pulseN : (_pulseS > 0) ? _pulseS : (_pulseE > 0) ? _pulseE : _pulseW;
+        QJsonObject f;
+        f["state"] = _calState;
+        f["step"] = _calStep;
+        f["direction"] = dirLabel;
+        f["pulseMs"] = pulseMs;
+        f["dx"] = inc.dx;
+        f["dy"] = inc.dy;
+        f["rms"] = inc.rms;
+        f["isKick"] = wasKick;
+        f["retry"] = _calRetry;
+        _sessionLog.write("cal_pulse", f);
+    }
+
     _pulseN = 0;
     _pulseS = 0;
     _pulseE = 0;
@@ -1167,6 +1311,15 @@ void Guider::SMComputeCal()
                 QString(dir), QString::number(ddx, 'f', 2), QString::number(ddy, 'f', 2),
                 QString::number(rawRate, 'f', 1), QString::number(rawMag * ech, 'f', 2)
             });
+            if (_sessionLog.isOpen())
+            {
+                QJsonObject f;
+                f["direction"] = QString(dir);
+                f["meanDx"] = ddx;
+                f["meanDy"] = ddy;
+                f["rawRateMsPerPx"] = rawRate;
+                _sessionLog.write("cal_pass", f);
+            }
             setStateEvent(OST::Busy, "cal", evk, evk);
 
             _calStep = 0;
@@ -1252,6 +1405,16 @@ void Guider::SMComputeCal()
                     logWarning("Calibration quality poor: background drift is %1x the pulse signal (limit %2) - check the mount's polar alignment",
                     {QString::number(driftRatio, 'f', 2), QString::number(maxRatio, 'f', 2)});
 
+                    if (_sessionLog.isOpen())
+                    {
+                        QJsonObject f;
+                        f["driftRatio"] = driftRatio;
+                        f["maxRatio"] = maxRatio;
+                        f["retry"] = _calRetry;
+                        f["willRetry"] = (_calRetry <= maxRetry);
+                        _sessionLog.write("cal_quality_reject", f);
+                    }
+
                     if (_calRetry <= maxRetry)
                     {
                         logWarning("Retrying calibration (%1/%2)", {QString::number(_calRetry), QString::number(maxRetry)});
@@ -1308,6 +1471,23 @@ void Guider::SMComputeCal()
                 getEltBool("calibrationvalues", "revDE")->setValue(getBool("revCorrections", "revDE"), true);
                 logInfo("Calibration completed successfully");
                 getProperty("actions")->setState(OST::Ok, true);
+                if (_sessionLog.isOpen())
+                {
+                    QJsonObject f;
+                    f["calPulseRA"] = _calPulseRA;
+                    f["calPulseDEC"] = _calPulseDEC;
+                    f["calPulseN"] = _calPulseN;
+                    f["calPulseS"] = _calPulseS;
+                    f["calPulseE"] = _calPulseE;
+                    f["calPulseW"] = _calPulseW;
+                    f["ccdOrientationDeg"] = _calCcdOrientation * 180.0 / PI;
+                    f["backgroundDriftX"] = bgx;
+                    f["backgroundDriftY"] = bgy;
+                    f["driftRatio"] = driftRatio;
+                    f["calMountDEC"] = _calMountDEC;
+                    f["retries"] = _calRetry;
+                    _sessionLog.write("cal_result", f);
+                }
                 emit CalibrationDone();
                 setStateEvent(OST::Busy, "caldone", "calcompleted", "calibration completed");
                 // The post-calibration position becomes the guiding reference.
@@ -1449,16 +1629,38 @@ void Guider::SMComputeGuide()
     // saturated last frame; it is reset at guide start / after a dither.
     double intMax = getFloat("guideParams", "intmax");
     if (!_intRAsat) _intRA += _driftRA;
-    if (!_intDEsat) _intDE += _driftDE;
-    if (intMax > 0)
-    {
-        _intRA = qBound(-intMax, _intRA, intMax);
-        _intDE = qBound(-intMax, _intDE, intMax);
-    }
+    if (intMax > 0) _intRA = qBound(-intMax, _intRA, intMax);
     double kiRA = getFloat("guideParams", "raintgain");
-    double kiDE = getFloat("guideParams", "deintgain");
     double driftRAeff = _driftRA + kiRA * _intRA;
-    double driftDEeff = _driftDE + kiDE * _intDE;
+
+    // DEC: selectable between the same PI integral as RA, and Hysteresis - a
+    // low-pass filter on the raw error instead of an accumulator. A PI
+    // integral keeps summing the same residual every frame while mechanical
+    // DEC backlash absorbs pulses on a direction reversal (the star doesn't
+    // move yet), then fires that pent-up correction all at once once the gears
+    // engage, overshooting; Hysteresis has no such accumulator to wind up.
+    double driftDEeff;
+    if (getBool("decguidealgo", "hysteresis"))
+    {
+        double hyst = getFloat("decguidealgo", "factor");
+        _decHistory = hyst * _decHistory + (1.0 - hyst) * _driftDE;
+        driftDEeff = _decHistory;
+        _intDE = 0;   // keep the PI accumulator inert so switching back to it mid-session starts clean
+    }
+    else
+    {
+        // Anti-windup: this frame measures the backlash kick sent last frame
+        // (_decBacklashLearning is still set, consumed further down) - that
+        // residual isn't a clean drift measurement (same reasoning as the
+        // calibration pass, see SMComputeCal), so don't let it feed the
+        // integral. Without this, the integral keeps summing the same large
+        // residual for as long as backlash is being taken up, then dumps it
+        // all at once once the gears engage.
+        if (!_intDEsat && !_decBacklashLearning) _intDE += _driftDE;
+        if (intMax > 0) _intDE = qBound(-intMax, _intDE, intMax);
+        double kiDE = getFloat("guideParams", "deintgain");
+        driftDEeff = _driftDE + kiDE * _intDE;
+    }
 
     // Per-frame diagnostic - kept but silenced, it floods the log.
     // logInfo("Guide: dxy(ref-cur)=(%1,%2)px  drift RA/DE=(%3,%4)px  I=(%5,%6)  matched=%7",
@@ -1749,8 +1951,11 @@ void Guider::SMFindStars()
     _solver.FindStars(_solver.stellarSolverProfiles[0]);
 }
 
-void Guider::OnSucessSEP()
+void Guider::refreshPreview()
 {
+    if (!_image)
+        return;
+
     OST::ImgData dta = _image->ImgStats();
 
     double ech = getSampling();
@@ -1776,11 +1981,16 @@ void Guider::OnSucessSEP()
             painter.drawEllipse(QPointF(star.x / 2.0, star.y / 2.0), r, r);
         }
     }
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
     dta.mUrlJpeg = getModuleName() + ".jpeg";
 
     getEltImg("image", "image")->setValue(dta, true);
+}
+
+void Guider::OnSucessSEP()
+{
+    refreshPreview();
 
     if (_solver.stars.size() < 3 )
     {
@@ -1799,6 +2009,7 @@ void Guider::SMAbort()
 {
     logInfo("Aborting guiding");
     closeGuideLog();
+    closeSessionLog();
     disarmWatchdog();
     _expectingFrame = false;
     getEltBool("actions", "calibrate")->setValue(false, false);

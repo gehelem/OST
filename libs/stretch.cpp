@@ -226,7 +226,7 @@ void stretchChannels(T *input_buffer, QImage *output_image,
 // See section 8.5.7 in above link  https://pixinsight.com/doc/docs/XISF-1.0-spec/XISF-1.0-spec.html
 template <typename T>
 void computeParamsOneChannel(T *buffer, StretchParams1Channel *params,
-                             int inputRange, int height, int width)
+                             int inputRange, int height, int width, float clippingFactor)
 {
     // Find the median sample.
     constexpr int maxSamples = 500000;
@@ -252,10 +252,10 @@ void computeParamsOneChannel(T *buffer, StretchParams1Channel *params,
     const bool upperHalf = normalizedMedian > 0.5;
 
     const float shadows = (upperHalf || MADN == 0) ? 0.0 :
-                          fmin(1.0, fmax(0.0, (normalizedMedian + -2.8 * MADN)));
+                          fmin(1.0, fmax(0.0, (normalizedMedian + clippingFactor * MADN)));
 
     const float highlights = (!upperHalf || MADN == 0) ? 1.0 :
-                             fmin(1.0, fmax(0.0, (normalizedMedian - -2.8 * MADN)));
+                             fmin(1.0, fmax(0.0, (normalizedMedian - clippingFactor * MADN)));
 
     float X, M;
     constexpr float B = 0.25;
@@ -377,7 +377,7 @@ void Stretch::recalculateInputRange(uint8_t *input)
     if (mx <= 1.01f) input_range = 1;
 }
 
-StretchParams Stretch::computeParams(uint8_t *input)
+StretchParams Stretch::computeParams(uint8_t *input, float clippingFactor)
 {
     recalculateInputRange(input);
     StretchParams result;
@@ -392,49 +392,49 @@ StretchParams Stretch::computeParams(uint8_t *input)
             {
                 auto buffer = reinterpret_cast<uint8_t*>(input);
                 computeParamsOneChannel(buffer + offset, params, input_range,
-                                        image_height, image_width);
+                                        image_height, image_width, clippingFactor);
                 break;
             }
             case TSHORT:
             {
                 auto buffer = reinterpret_cast<short*>(input);
                 computeParamsOneChannel(buffer + offset, params, input_range,
-                                        image_height, image_width);
+                                        image_height, image_width, clippingFactor);
                 break;
             }
             case TUSHORT:
             {
                 auto buffer = reinterpret_cast<unsigned short*>(input);
                 computeParamsOneChannel(buffer + offset, params, input_range,
-                                        image_height, image_width);
+                                        image_height, image_width, clippingFactor);
                 break;
             }
             case TLONG:
             {
                 auto buffer = reinterpret_cast<long*>(input);
                 computeParamsOneChannel(buffer + offset, params, input_range,
-                                        image_height, image_width);
+                                        image_height, image_width, clippingFactor);
                 break;
             }
             case TFLOAT:
             {
                 auto buffer = reinterpret_cast<float*>(input);
                 computeParamsOneChannel(buffer + offset, params, input_range,
-                                        image_height, image_width);
+                                        image_height, image_width, clippingFactor);
                 break;
             }
             case TLONGLONG:
             {
                 auto buffer = reinterpret_cast<long long*>(input);
                 computeParamsOneChannel(buffer + offset, params, input_range,
-                                        image_height, image_width);
+                                        image_height, image_width, clippingFactor);
                 break;
             }
             case TDOUBLE:
             {
                 auto buffer = reinterpret_cast<double*>(input);
                 computeParamsOneChannel(buffer + offset, params, input_range,
-                                        image_height, image_width);
+                                        image_height, image_width, clippingFactor);
                 break;
             }
             default:

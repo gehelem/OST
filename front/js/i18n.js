@@ -89,10 +89,12 @@ const STRINGS = {
   "chrome.login": { en: "Login", fr: "Connexion", de: "Anmelden", it: "Accedi", es: "Iniciar sesión" },
   "chrome.logs": { en: "Logs", fr: "Journaux", de: "Protokolle", it: "Log", es: "Registros" },
   "chrome.connect": { en: "Connect", fr: "Connecter", de: "Verbinden", it: "Connetti", es: "Conectar" },
-  "chrome.disconnect": { en: "Disconnect", fr: "Déconnecter", de: "Trennen", it: "Disconnetti", es: "Desconectar" },
   "chrome.resize": { en: "Resize", fr: "Redimensionner", de: "Größe ändern", it: "Ridimensiona", es: "Redimensionar" },
   "chrome.hide": { en: "Hide", fr: "Masquer", de: "Ausblenden", it: "Nascondi", es: "Ocultar" },
   "chrome.parametersPrefix": { en: "Parameters — ", fr: "Paramètres — ", de: "Parameter — ", it: "Parametri — ", es: "Parámetros — " },
+  "chrome.activeBackends": { en: "Active backends", fr: "Backends actifs", de: "Aktive Backends", it: "Backend attivi", es: "Backends activos" },
+  "chrome.noActiveBackends": { en: "No backend connected yet.", fr: "Aucun backend connecté pour l'instant.", de: "Noch kein Backend verbunden.", it: "Nessun backend ancora connesso.", es: "Aún no hay backends conectados." },
+  "chrome.backendColor": { en: "Backend color", fr: "Couleur du backend", de: "Backend-Farbe", it: "Colore del backend", es: "Color del backend" },
   "chrome.recentServers": { en: "Recent servers", fr: "Serveurs récents", de: "Letzte Server", it: "Server recenti", es: "Servidores recientes" },
   "chrome.noHistoryYet": { en: "No history yet.", fr: "Aucun historique pour l'instant.", de: "Noch kein Verlauf.", it: "Ancora nessuna cronologia.", es: "Aún no hay historial." },
   "chrome.removeServer": { en: "Remove", fr: "Supprimer", de: "Entfernen", it: "Rimuovi", es: "Eliminar" },
@@ -200,6 +202,7 @@ const STRINGS = {
 
   // ---- views.js: home dashboard (one read-only card per loaded module) ---
   "views.home": { en: "Home", fr: "Accueil", de: "Start", it: "Home", es: "Inicio" },
+  "views.switchBackend": { en: "Switch backend", fr: "Changer de backend", de: "Backend wechseln", it: "Cambia backend", es: "Cambiar de backend" },
   "views.noModuleLoaded": { en: "No module loaded.", fr: "Aucun module chargé.", de: "Kein Modul geladen.", it: "Nessun modulo caricato.", es: "No hay ningún módulo cargado." },
   "views.homeGeneric": { en: "Click to open", fr: "Cliquer pour ouvrir", de: "Zum Öffnen klicken", it: "Clicca per aprire", es: "Clic para abrir" },
   "views.homeHfr": { en: "HFR", fr: "HFR", de: "HFR", it: "HFR", es: "HFR" },

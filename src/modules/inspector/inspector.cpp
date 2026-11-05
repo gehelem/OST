@@ -212,6 +212,7 @@ bool Inspector::hasFocuser(void)
     return !getString("devices", "focuser").isEmpty();
 }
 
+
 void Inspector::onExternalEvent(OST::ExtEvent event)
 {
     //qDebug() << "Inspector::onExternalEventBase event = " << OST::ExtEvToString(event.ev) << " p=" << event.prpkey << " e=" <<
@@ -291,13 +292,12 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
     if (event.ev == OST::ExtEvType::J2 && event.prpkey == "fileselect" && event.eltkey == "name")
     {
         getProperty("actions")->setState(OST::Ok, true);
-        delete _image;
-        _image = new fileio();
         logDebug(" file = %1", {getString("fileselect", "name")});
-        _image->loadFits(getString("fileselect", "name"));
-        _image->generateQImage();
-        stats = _image->getStats();
-        mState = "single";
+        loadImageFromFits(getString("fileselect", "name"), [this]()
+        {
+            stats = _image->getStats();
+            mState = "single";
+        });
         emit newImage();
     }
 }
@@ -354,13 +354,10 @@ void Inspector::newBLOB(INDI::PropertyBlob pblob)
     )
     {
         getProperty("actions")->setState(OST::Ok, true);
-        delete _image;
-        _image = new fileio();
-        _image->loadBlob(pblob, 64);
-        // testing : load fits, comment previous and uncomment **2** lines below
-        //_image->loadFits("/pathoftheimage/Light_LLL_008.fits");
-        //_image->generateQImage();
-        stats = _image->getStats();
+        loadImageFromBlob(pblob, 64, [this]()
+        {
+            stats = _image->getStats();
+        });
         emit newImage();
     }
 }
@@ -412,14 +409,14 @@ void Inspector::finishSingle(void)
     mState = "idle";
 }
 
-void Inspector::publishRawImage(void)
+void Inspector::refreshPreview()
 {
     if (!_image)
         return;
     QImage rawImage = _image->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
-    int quality = getInt("parms", "jpegquality");
+    int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
 
     OST::ImgData dta = _image->ImgStats();
@@ -472,7 +469,7 @@ void Inspector::OnNewImage()
     getEltLight("states", "analyzing")->setValue(OST::Idle, true);
 
     if (!doCollim)
-        publishRawImage();
+        refreshPreview();
 
     if (mState == "loop")
         Shoot();

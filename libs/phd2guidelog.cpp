@@ -1,6 +1,7 @@
 #include "phd2guidelog.h"
 
 #include <QDateTime>
+#include <QDir>
 
 PHD2GuideLog::~PHD2GuideLog()
 {
@@ -21,6 +22,9 @@ void PHD2GuideLog::open(const QString &webroot, const QString &baseName, const H
 {
     if (_file.isOpen())
         _file.close();
+
+    // webroot may be a per-module subfolder that doesn't exist yet.
+    QDir().mkpath(webroot);
 
     const QString ts = QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");
     const QString fname = webroot + "/" + baseName + "_" +

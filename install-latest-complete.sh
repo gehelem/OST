@@ -49,13 +49,20 @@ else
     URL="https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/latest/latest/${DEB_FILE}"
 
     echo "Downloading ${DEB_FILE}..."
-    curl --fail --location --output "${DEB_FILE}" "${URL}"
+    wget --output-document="${DEB_FILE}" "${URL}"
 
     sudo apt update
 
     echo "Installing ${DEB_FILE}..."
     sudo --preserve-env=OST_INSTALL_USER apt install -y "./${DEB_FILE}"
 fi
+
+# Most cameras (ZWO, QHY, PlayerOne and others) need their driver from
+# indi-3rdparty-drivers, not just libindi1 itself - same package names
+# as documentation/content/install/fresh.en.md's own manual steps.
+echo "Installing INDI 3rd-party drivers (camera/mount support beyond the base libindi1)..."
+sudo apt install -y indi-3rdparty-libs indi-3rdparty-drivers
+
 # ostserver.parms is created by the package's own postinst
 # (cmake/cpack/complete/postinst, cp'd from the shared
 # share/ostserver/ostserver.parms.skel) if missing - no need to
@@ -76,7 +83,7 @@ DOC_URL="https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/latest/l
 DOC_DEST="/var/www/pilost/documentation"
 
 echo "Downloading ${DOC_FILE}..."
-curl --fail --location --output "${DOC_FILE}" "${DOC_URL}"
+wget --output-document="${DOC_FILE}" "${DOC_URL}"
 
 echo "Installing documentation to ${DOC_DEST}..."
 sudo mkdir -p "${DOC_DEST}"

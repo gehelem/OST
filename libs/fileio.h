@@ -40,9 +40,16 @@ class fileio : public QObject
         ~fileio();
         void deleteImageBuffer();
         bool logToSignal = false;
-        bool loadImage(QString fileName);
+        // solveOptionsFromHeader controls getSolverOptionsFromFITS() -
+        // plate-solving hints (RA/DEC/focal length/pixel size) read
+        // from the header, irrelevant to a caller that only wants
+        // stats/histogram/preview (e.g. stacker re-reading its own
+        // synthetic FITS, which has no WCS cards at all and would
+        // just log "cannot find X" every time for nothing). Defaults
+        // to true, preserving every existing caller's behavior.
+        bool loadImage(QString fileName, bool solveOptionsFromHeader = true);
         bool loadImageBufferOnly(QString fileName);
-        bool loadFits(QString fileName);
+        bool loadFits(QString fileName, bool solveOptionsFromHeader = true);
         bool loadBlob(INDI::PropertyBlob pblob)
         {
             return loadBlob(pblob, 32);
@@ -51,7 +58,11 @@ class fileio : public QObject
         {
             return loadBlob(pblob, histoSize, 0);
         }
-        bool loadBlob(INDI::PropertyBlob pblob, int histoSize, int i);
+        // justLoadBuffer skips CalcStats()/generateQImage() the same
+        // way loadImageBufferOnly() does for files - for callers that
+        // only need the raw buffer/shape and would otherwise throw the
+        // stats/histogram/preview away unused.
+        bool loadBlob(INDI::PropertyBlob pblob, int histoSize, int i, bool justLoadBuffer = false);
         bool parseHeader();
         bool saveAsFITS(QString fileName, FITSImage::Statistic &imageStats, uint8_t *m_ImageBuffer, FITSImage::Solution solution,
                         QList<Record> &records, bool hasSolution);
@@ -63,6 +74,17 @@ class fileio : public QObject
         bool debayer_8bit();
         bool debayer_16bit();
         bool getSolverOptionsFromFITS();
+
+        // Set by checkDebayer() itself (needs the still-open fptr, so
+        // loadFits() always calls it regardless of justLoadBuffer) -
+        // lets a caller using loadImageBufferOnly()/loadFits() with
+        // justLoadBuffer find out afterwards, once the file is
+        // already closed, whether debayer() should be called (which
+        // doesn't need fptr, so it's safe to call later).
+        bool isBayered() const
+        {
+            return mIsBayered;
+        }
 
         bool position_given = false;
         double ra;
@@ -110,6 +132,15 @@ class fileio : public QObject
         OST::ImgData ImgStats();
         void generateQImage();
 
+        // Preview-only - never affects what's read back from a saved
+        // FITS, only the QImage/jpeg generateQImage() produces next.
+        // Defaults to Auto, so every caller that never touches this
+        // keeps today's exact behavior.
+        void setStretchMode(StretchMode mode)
+        {
+            mStretchMode = mode;
+        }
+
     private:
         QString file;
         fitsfile *fptr { nullptr };
@@ -121,7 +152,9 @@ class fileio : public QObject
         uint32_t m_ImageBufferSize { 0 };
         bool justLoadBuffer = false;
         StretchParams stretchParams;
+        StretchMode mStretchMode = StretchMode::Auto;
         BayerParams debayerParams;
+        bool mIsBayered = false;
         void logIssue(QString messsage);
 
         QImage rawImage;

@@ -55,10 +55,22 @@ const LOG_LEVELS = ["debug", "info", "warning", "error", "critical"];
 // fragment leaves no such wrapper behind: the buttons become #modbar's
 // direct children. `dispose` must be called before the caller rebuilds the
 // bar (app.js's renderModbarNow()) — see the per-module subscription below.
-export function renderModbar(client, activeKey, onSelect) {
+// `backends` is the full pool (app.js, an iterable of {id, client}) -
+// needed to know how many backends are active at all (gates both the
+// Home button and the switch button below) independently of which one,
+// if any, is currently focused. `client` is the FOCUSED backend's
+// client, or null when no backend is focused yet (fresh Home, nothing
+// opened) - module buttons only ever come from this one client, never
+// mixed across backends (the "module display unchanged" part of issue
+// #256's direction). `onToggleSwitch(buttonEl)` is called with the
+// switch button's own element on click, so app.js can position its
+// flyout under it.
+export function renderModbar(backends, client, activeKey, onSelect, onToggleSwitch) {
   const bar = document.createDocumentFragment();
-  const names = client.get(client.topics.modules());
+  const names = client ? client.get(client.topics.modules()) : [];
   const disposers = [];
+  const backendList = [...backends];
+  const anyConnected = backendList.some((e) => e.client.connection.status === "connected");
   // "Home" dashboard - Gilles, 2026-10-05: "une home en premier dans la
   // liste des modules [...] inspire toi de osterix qui a une telle page".
   // Not a real backend module (no entry in `names`, no "signals" to
@@ -66,14 +78,43 @@ export function renderModbar(client, activeKey, onSelect) {
   // same look as a module button - unlike Controller, which is this
   // client's own chrome and is reached from the power button instead.
   // "__home" follows that same sentinel naming convention for app.js's
-  // activeView. Hidden while disconnected: its cards are per-module (plus
-  // the system-load card), so with no modules loaded it would just show
-  // that one card and look like a broken/pointless destination.
-  if (client.connection.status === "connected") {
+  // activeView. Hidden while nothing is connected: its cards are
+  // per-module (plus the system-load card), so with no modules loaded it
+  // would just show that one card and look like a broken/pointless
+  // destination.
+  if (anyConnected) {
+    // Keeps whichever backend is currently focused (client, already
+    // resolved by app.js) rather than clearing it - Gilles, 2026-11-02:
+    // "quand on est sur la home on ne voit plus la navbar des modules,
+    // il faudrait afficher celle du backend actif". Home is a dashboard
+    // overlay on top of that focus, not a reason to drop it - same
+    // treatment the gear/Controller button already gave it.
     bar.appendChild(el("button", {
       class: "mod-btn" + (activeKey === "__home" ? " active" : ""), title: t("views.home"),
-      onclick: () => onSelect("__home"),
+      onclick: () => onSelect(client ? client.backendId : null, "__home"),
     }, [icon("home"), el("span", { class: "mod-btn-label", text: t("views.home") })]));
+  }
+  // Switch-backend button (issue #256, "Direction retenue": a button
+  // after Home to change which backend is at focus, hidden with a
+  // single backend) - right after Home, same .mod-btn look. Its own
+  // flyout (app.js's #backend-switch-panel) is built/positioned by
+  // app.js, this just toggles it open against its own button element.
+  // Carries the FOCUSED backend's own color (Gilles, 2026-11-02: "donne
+  // lui aussi une touche de couleur selon le backend" - then, after a
+  // first corner-dot attempt read as one of the existing status dots:
+  // "cette forme de pastille va etre confondue ... place plutot une
+  // barre qui prend la largeur interne du bouton sous le libellé") - a
+  // plain flex child under the label, not an absolute-positioned dot,
+  // so it reads as a distinct "this button = this backend" marker
+  // rather than another status indicator. Hidden on Home (client is
+  // null there - no single backend to represent).
+  if (backendList.length > 1) {
+    const children = [icon("swap_horiz"), el("span", { class: "mod-btn-label", text: t("views.switchBackend") })];
+    if (client) children.push(el("span", { class: "mod-btn-color-bar", style: `background:${client.color}` }));
+    bar.appendChild(el("button", {
+      id: "backend-switch-toggle", class: "mod-btn", title: t("views.switchBackend"),
+      onclick: (ev) => onToggleSwitch(ev.currentTarget),
+    }, children));
   }
   for (const name of names) {
     const mod = client.get(client.topics.module(name));
@@ -108,7 +149,7 @@ export function renderModbar(client, activeKey, onSelect) {
     // (profile.name === ""), and base.css's own .hidden takes care of not
     // reserving blank space for it in that case.
     const profileEl = el("span", { class: "mod-btn-profile hidden" });
-    const btn = el("button", { class: "mod-btn" + (activeKey === name ? " active" : ""), title: label, onclick: () => onSelect(name) }, [
+    const btn = el("button", { class: "mod-btn" + (activeKey === name ? " active" : ""), title: label, onclick: () => onSelect(client.backendId, name) }, [
       dot,
       icon(moduleIcon(mod)),
       el("span", { class: "mod-btn-label", text: label }),
@@ -297,11 +338,24 @@ function startCardDrag(card, name, ev, onReorder) {
   document.addEventListener("touchcancel", up);
 }
 
-function buildHomeCard(client, name, onSelect, onReorder) {
+/** Backend color for a home card header, at 50% opacity instead of a
+ * solid fill - softer than issue #256's original full-color pass while
+ * keeping the default (white) title/icon text, no per-color contrast
+ * concern. */
+function tintHeader(header, color) {
+  header.style.background = `color-mix(in srgb, ${color} 50%, transparent)`;
+}
+
+function buildHomeCard(client, backendId, name, onSelect, onReorder) {
   const mod = client.get(client.topics.module(name));
   const template = mod && mod.infos.template;
   const label = (mod && (mod.infos.modulelabel || mod.infos.label)) || name;
   const columnBuilders = HOME_HORIZONTAL_BUILDERS[template];
+  // The card's own exposed identity (drag/drop ordering, dataset, click
+  // target) is this pair, not the bare module name alone — two backends
+  // can each have a module of the same name, same reasoning as
+  // Panels.setScope()'s own backendId prefix (render.js).
+  const cardId = backendId + "::" + name;
 
   const dot = statusDot(0);
   dot.classList.add("hidden");
@@ -323,12 +377,17 @@ function buildHomeCard(client, name, onSelect, onReorder) {
   handle.title = t("views.homeDragHint");
   handle.addEventListener("click", (ev) => ev.stopPropagation());
   const header = el("div", { class: "home-card-header" }, [handle, dot, icon(moduleIcon(mod)), el("span", { class: "home-card-title", text: label })]);
+  // Issue #256, Gilles: "les titres des widgets ont l'arriere-plan
+  // selon la couleur choisie pour le backend correspondant" - an
+  // arbitrary per-backend color (app.js's BACKEND_COLOR_PALETTE), not
+  // a theme value, hence inline rather than a CSS class.
+  tintHeader(header, client.color);
   const card = el("div", {
-    class: "home-card" + (columnBuilders ? ` home-card-big home-card-cols-${columnBuilders.length}` : ""), title: t("views.homeGeneric"), onclick: () => onSelect(name),
+    class: "home-card" + (columnBuilders ? ` home-card-big home-card-cols-${columnBuilders.length}` : ""), title: t("views.homeGeneric"), onclick: () => onSelect(backendId, name),
   }, [header]);
-  card.dataset.moduleName = name;
-  handle.addEventListener("mousedown", (ev) => startCardDrag(card, name, ev, onReorder));
-  handle.addEventListener("touchstart", (ev) => startCardDrag(card, name, ev, onReorder), { passive: false });
+  card.dataset.moduleName = cardId;
+  handle.addEventListener("mousedown", (ev) => startCardDrag(card, cardId, ev, onReorder));
+  handle.addEventListener("touchstart", (ev) => startCardDrag(card, cardId, ev, onReorder), { passive: false });
 
   const disposers = [];
   disposers.push(client.subscribe(client.topics.property(name, "signals"), (prop) => {
@@ -416,7 +475,7 @@ function buildHomeCard(client, name, onSelect, onReorder) {
     }));
 
     disposers.push(client.subscribe(client.topics.property(name, "image"), (prop) => {
-      const src = jpegSrc(prop && prop.elements && prop.elements.image);
+      const src = jpegSrc(client, prop && prop.elements && prop.elements.image);
       thumb.classList.toggle("hidden", !src);
       if (src) { thumb.src = src; lastThumbSrc = src; refreshImageViewer(src); }
     }));
@@ -583,19 +642,19 @@ const HOME_SYSTEM_ID = "__system";
 // for a module name - onReorder/orderedModuleNames (below) don't care
 // what the ids mean, any string works, so no special-casing needed there
 // beyond seeding it into the id list renderHome() builds cards from.
-function buildSystemCard(client, onReorder) {
+function buildSystemCard(client, backendId, onReorder) {
+  const cardId = backendId + "::" + HOME_SYSTEM_ID;
   const handle = icon("drag_indicator", { small: true });
   handle.classList.add("home-card-handle");
   handle.title = t("views.homeDragHint");
   handle.addEventListener("click", (ev) => ev.stopPropagation());
   const body = el("div", { class: "home-system-body" });
-  const card = el("div", { class: "home-card home-card-system" }, [
-    el("div", { class: "home-card-header" }, [handle, icon("dns"), el("span", { class: "home-card-title", text: t("views.serverLoad") })]),
-    body,
-  ]);
-  card.dataset.moduleName = HOME_SYSTEM_ID;
-  handle.addEventListener("mousedown", (ev) => startCardDrag(card, HOME_SYSTEM_ID, ev, onReorder));
-  handle.addEventListener("touchstart", (ev) => startCardDrag(card, HOME_SYSTEM_ID, ev, onReorder), { passive: false });
+  const header = el("div", { class: "home-card-header" }, [handle, icon("dns"), el("span", { class: "home-card-title", text: t("views.serverLoad") })]);
+  tintHeader(header, client.color); // issue #256, see buildHomeCard()'s own comment
+  const card = el("div", { class: "home-card home-card-system home-card-cols-2" }, [header, body]);
+  card.dataset.moduleName = cardId;
+  handle.addEventListener("mousedown", (ev) => startCardDrag(card, cardId, ev, onReorder));
+  handle.addEventListener("touchstart", (ev) => startCardDrag(card, cardId, ev, onReorder), { passive: false });
   const unsub = client.subscribe(client.topics.controllerData(), (cd) => {
     body.innerHTML = "";
     const sw = cd && cd.systemwatcher;
@@ -606,6 +665,40 @@ function buildSystemCard(client, onReorder) {
     if (rings.children.length) body.appendChild(rings);
     if (sw.cpu) body.appendChild(el("div", { class: "home-card-row" }, [el("span", { class: "muted small", text: t("views.cpuLabel") }), el("span", { class: "mono", text: `${sw.cpu.load_1m} / ${sw.cpu.load_5m} / ${sw.cpu.load_15m}` })]));
     for (const temp of sw.temperatures || []) body.appendChild(el("div", { class: "home-card-row" }, [el("span", { class: "muted small", text: temp.type }), el("span", { class: "mono", text: `${temp.temp_c.toFixed(1)} °C` })]));
+    // Which network this machine actually joined and how strong the signal
+    // is matters most for wifi - half the time in the field this is a
+    // phone/hotspot connection, not a fixed LAN.
+    const networks = sw.network || [];
+    if (networks.length) {
+      const netList = el("div", { class: "home-compact-list" });
+      for (const net of networks) {
+        const left = net.isWifi && net.ssid ? `${net.iface} · ${net.ssid}` : net.iface;
+        const right = [net.ip, net.isWifi && net.signalDbm !== undefined ? `${net.signalDbm} dBm` : null]
+          .filter(Boolean).join(" · ");
+        netList.appendChild(el("div", { class: "home-card-row" }, [
+          el("span", { class: "muted small", text: left }),
+          el("span", { class: "mono", text: right }),
+        ]));
+      }
+      body.appendChild(netList);
+    }
+    // Root hubs omitted - just the actual devices, so a USB3 peripheral
+    // stuck on a USB2 port/cable/hub stands out at a glance. Tighter list
+    // than the plain rows above (home-compact-list) so a handful of
+    // peripherals doesn't tower over every other home card; the
+    // double-width card still avoids wrapping the longer product/speed
+    // text onto a second line.
+    const usbDevices = (sw.usb || []).filter((d) => !d.isRootHub);
+    if (usbDevices.length) {
+      const usbList = el("div", { class: "home-compact-list" });
+      for (const dev of usbDevices) {
+        usbList.appendChild(el("div", { class: "home-card-row" }, [
+          el("span", { class: "muted small", text: dev.product }),
+          el("span", { class: "mono", text: dev.speed }),
+        ]));
+      }
+      body.appendChild(usbList);
+    }
   });
   return { node: card, dispose: unsub };
 }
@@ -630,7 +723,16 @@ function orderedModuleNames(names) {
   return [...known, ...rest];
 }
 
-export function renderHome(client, onSelect) {
+// `backends` is an iterable of {id, client} — one entry per active
+// backend (app.js's pool). Every backend's cards land in the same flat
+// grid, mixed together rather than grouped into per-backend sections
+// (Gilles, 2026-11-02, issue #256: "tout mélangé et personnalisable
+// comme actuellement") — the composite id (backendId + "::" + name,
+// see buildHomeCard/buildSystemCard) is what keeps two backends'
+// same-named modules from colliding in the drag/drop order below,
+// `onSelect(backendId, moduleName)` is what tells app.js which
+// backend's client to focus when a card is clicked.
+export function renderHome(backends, onSelect) {
   // Gilles, 2026-10-06: "sur cette page home, il ne sert a rien d'afficher
   // 'home' avec son icone" - no redundant "Home" heading here; the
   // modbar's own "Home" button is already highlighted active, that's
@@ -657,15 +759,27 @@ export function renderHome(client, onSelect) {
   // same ordered id list as real module names - HOME_SYSTEM_ID is just
   // another entry orderedModuleNames() sorts/persists like any other
   // (Gilles, right after it first shipped fixed in place: "je ne peux pas
-  // drag/drop cette vignette !!").
+  // drag/drop cette vignette !!"). Same treatment per backend now: one
+  // system card per backend, each its own composite id.
   let cardDisposers = [];
   function rebuild() {
     cardDisposers.forEach((d) => d());
     cardDisposers = [];
     grid.innerHTML = "";
-    const ids = orderedModuleNames([HOME_SYSTEM_ID, ...client.get(client.topics.modules())]);
-    for (const id of ids) {
-      const { node, dispose } = id === HOME_SYSTEM_ID ? buildSystemCard(client, onReorder) : buildHomeCard(client, id, onSelect, onReorder);
+    const allIds = [];
+    const builders = {};
+    for (const { id: backendId, client } of backends) {
+      const sysId = backendId + "::" + HOME_SYSTEM_ID;
+      allIds.push(sysId);
+      builders[sysId] = () => buildSystemCard(client, backendId, onReorder);
+      for (const name of client.get(client.topics.modules())) {
+        const cardId = backendId + "::" + name;
+        allIds.push(cardId);
+        builders[cardId] = () => buildHomeCard(client, backendId, name, onSelect, onReorder);
+      }
+    }
+    for (const id of orderedModuleNames(allIds)) {
+      const { node, dispose } = builders[id]();
       cardDisposers.push(dispose);
       grid.appendChild(node);
     }
@@ -675,10 +789,13 @@ export function renderHome(client, onSelect) {
   // Only the module SET (add/remove/profile swap, which can change
   // infos.template) needs a full rebuild - each card's own figures stay
   // live through its own metric-property subscription above, same
-  // division of labour as renderModbar()'s per-module "signals" dot.
-  const unsubModules = client.subscribe(client.topics.modules(), rebuild);
+  // division of labour as renderModbar()'s per-module "signals" dot. One
+  // such subscription per backend - the pool itself changing (a backend
+  // added/removed) is app.js's own concern, it re-renders Home entirely
+  // when that happens rather than this view tracking it.
+  const unsubModules = [...backends].map(({ client }) => client.subscribe(client.topics.modules(), rebuild));
 
-  return { node: root, dispose: () => { unsubModules(); cardDisposers.forEach((d) => d()); } };
+  return { node: root, dispose: () => { unsubModules.forEach((u) => u()); cardDisposers.forEach((d) => d()); } };
 }
 
 export function renderLogin(client, onDone) {
@@ -943,7 +1060,7 @@ export function renderController(client, settingsBoxEl) {
   // state persisted per (scope, id) in panels.js). One quicknav entry per
   // panel shows/hides it, exactly like a module's own quicknav - no
   // special-cased docked box any more.
-  setPanelsScope("__controller");
+  setPanelsScope(client.backendId + "::__controller");
   clearPanels();
   let i = 0;
   const quickNavEntries = [];

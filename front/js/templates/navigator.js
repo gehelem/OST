@@ -33,7 +33,7 @@
 // addtoplanner), centeringparams, slaves - plus image/optic/parms, generic
 // to any imager.
 
-import { renderProperty, updateQuickNav, getMediaBaseUrl, moduleLifecycle, renderActionsPanel, getQuickNavButton } from "../render.js";
+import { renderProperty, updateQuickNav, moduleLifecycle, renderActionsPanel, getQuickNavButton } from "../render.js";
 import { el, iconButton } from "../dom.js";
 import * as Panels from "../panels.js";
 import { SkyEngine, ZOOM_MIN, ZOOM_MAX } from "../sky-engine.js";
@@ -1057,7 +1057,7 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
       // trustworthy once solved.
       if (img.issolved) {
         const path = img.urljpeg || img.urlthumbnail;
-        if (path) engine.setSensorImage(mediaUrl(getMediaBaseUrl(), path) + "?t=" + Date.now());
+        if (path) engine.setSensorImage(mediaUrl(client.mediaBaseUrl, path) + "?t=" + Date.now());
       }
       engine.render();
     }
@@ -1088,7 +1088,7 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
 }
 
 export function mount(client, moduleName) {
-  Panels.setScope(moduleName);
+  Panels.setScope(client.backendId + "::" + moduleName);
   Panels.clear();
 
   let disposers = [];

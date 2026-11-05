@@ -25,13 +25,14 @@ void fileio::deleteImageBuffer()
     }
 }
 
-bool fileio::loadImage(QString fileName)
+bool fileio::loadImage(QString fileName, bool solveOptionsFromHeader)
 {
     justLoadBuffer = false;
     QFileInfo newFileInfo(fileName);
+    QString suffix = newFileInfo.suffix().toLower();
     bool success = false;
-    if(newFileInfo.suffix() == "fits" || newFileInfo.suffix() == "fit")
-        success = loadFits(fileName);
+    if(suffix == "fits" || suffix == "fit")
+        success = loadFits(fileName, solveOptionsFromHeader);
     else
         success = loadOtherFormat(fileName);
     if(success)
@@ -43,8 +44,9 @@ bool fileio::loadImageBufferOnly(QString fileName)
 {
     justLoadBuffer = true;
     QFileInfo newFileInfo(fileName);
+    QString suffix = newFileInfo.suffix().toLower();
     bool success = false;
-    if(newFileInfo.suffix() == "fits" || newFileInfo.suffix() == "fit")
+    if(suffix == "fits" || suffix == "fit")
         success = loadFits(fileName);
     else
         success = loadOtherFormat(fileName);
@@ -54,7 +56,7 @@ bool fileio::loadImageBufferOnly(QString fileName)
 
 //This method was copied and pasted and modified from the method privateLoad in fitsdata in KStars
 //It loads a FITS file, reads the FITS Headers, and loads the data from the image
-bool fileio::loadFits(QString fileName)
+bool fileio::loadFits(QString fileName, bool solveOptionsFromHeader)
 {
     file = fileName;
     int status = 0, anynullptr = 0;
@@ -166,12 +168,24 @@ bool fileio::loadFits(QString fileName)
         return false;
     }
 
+    // checkDebayer() needs fptr (reads the BAYERPAT header keyword),
+    // so it has to run before the file closes below - always, not
+    // just when !justLoadBuffer, so a caller that only wants the raw
+    // buffer (stacker's IngestWorker, debayering only after its own
+    // hot-pixel/dark correction) can still find out afterwards
+    // whether this file needs it, via isBayered(). debayer() itself
+    // doesn't touch fptr - safe to call later, once the file is
+    // closed, which is why only checkDebayer() moved out of the
+    // justLoadBuffer gate below, not debayer() itself.
+    bool bayered = checkDebayer();
+
     if( !justLoadBuffer )
     {
-        if(checkDebayer())
+        if (bayered)
             debayer();
 
-        getSolverOptionsFromFITS();
+        if (solveOptionsFromHeader)
+            getSolverOptionsFromFITS();
         CalcStats(127);
         parseHeader();
     }
@@ -283,9 +297,9 @@ bool fileio::loadOtherFormat(QString fileName)
 }
 //This method was copied and pasted and modified from the method privateLoad in fitsdata in KStars
 //It loads a FITS file, reads the FITS Headers, and loads the data from the image
-bool fileio::loadBlob(INDI::PropertyBlob pblob, int histoSize, int i)
+bool fileio::loadBlob(INDI::PropertyBlob pblob, int histoSize, int i, bool justLoadBuffer)
 {
-    justLoadBuffer = false;
+    this->justLoadBuffer = justLoadBuffer;
     int status = 0, anynullptr = 0;
     long naxes[3];
 
@@ -403,7 +417,8 @@ bool fileio::loadBlob(INDI::PropertyBlob pblob, int histoSize, int i)
     }
 
     fits_close_file(fptr, &status);
-    generateQImage();
+    if (!justLoadBuffer)
+        generateQImage();
     return true;
 }
 //This method was copied and pasted from Fitsdata in KStars
@@ -412,6 +427,7 @@ bool fileio::checkDebayer()
 {
     int status = 0;
     char bayerPattern[64];
+    mIsBayered = false;
 
     // Let's search for BAYERPAT keyword, if it's not found we return as there is no bayer pattern in this image
     if (fits_read_keyword(fptr, "BAYERPAT", bayerPattern, nullptr, &status))
@@ -443,7 +459,7 @@ bool fileio::checkDebayer()
     fits_read_key(fptr, TINT, "XBAYROFF", &debayerParams.offsetX, nullptr, &status);
     fits_read_key(fptr, TINT, "YBAYROFF", &debayerParams.offsetY, nullptr, &status);
 
-    //HasDebayer = true;
+    mIsBayered = true;
 
     return true;
 }
@@ -645,7 +661,6 @@ bool fileio::getSolverOptionsFromFITS()
     // files with [ ] or ( ) in their names.
     if (fits_open_diskfile(&fptr, file.toUtf8().constData(), READONLY, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue(QString::fromUtf8(error_status));
         return false;
@@ -654,7 +669,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_movabs_hdu(fptr, 1, IMAGE_HDU, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue(QString::fromUtf8(error_status));
         fits_close_file(fptr, &status);
@@ -664,7 +678,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_read_key(fptr, TINT, "NAXIS1", &fits_ccd_width, comment, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue("FITS header: cannot find NAXIS1.");
         fits_close_file(fptr, &status);
@@ -674,7 +687,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_read_key(fptr, TINT, "NAXIS2", &fits_ccd_height, comment, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue("FITS header: cannot find NAXIS2.");
         fits_close_file(fptr, &status);
@@ -689,7 +701,6 @@ bool fileio::getSolverOptionsFromFITS()
     {
         if (fits_read_key(fptr, TDOUBLE, "RA", &ra, comment, &status))
         {
-            fits_report_error(stderr, status);
             fits_get_errstatus(status, error_status);
             coord_ok = false;
             logIssue(QString("FITS header: cannot find OBJCTRA (%1).").arg(QString(error_status)));
@@ -710,7 +721,6 @@ bool fileio::getSolverOptionsFromFITS()
     {
         if (fits_read_key(fptr, TDOUBLE, "DEC", &dec, comment, &status))
         {
-            fits_report_error(stderr, status);
             fits_get_errstatus(status, error_status);
             coord_ok = false;
             logIssue(QString("FITS header: cannot find OBJCTDEC (%1).").arg(QString(error_status)));
@@ -748,7 +758,6 @@ bool fileio::getSolverOptionsFromFITS()
         int integer_focal_length = -1;
         if (fits_read_key(fptr, TINT, "FOCALLEN", &integer_focal_length, comment, &status))
         {
-            fits_report_error(stderr, status);
             fits_get_errstatus(status, error_status);
             logIssue(QString("FITS header: cannot find FOCALLEN: (%1).").arg(QString(error_status)));
             fits_close_file(fptr, &status);
@@ -761,7 +770,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_read_key(fptr, TDOUBLE, "PIXSIZE1", &fits_ccd_hor_pixel, comment, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue(QString("FITS header: cannot find PIXSIZE1 (%1).").arg(QString(error_status)));
         fits_close_file(fptr, &status);
@@ -771,7 +779,6 @@ bool fileio::getSolverOptionsFromFITS()
     status = 0;
     if (fits_read_key(fptr, TDOUBLE, "PIXSIZE2", &fits_ccd_ver_pixel, comment, &status))
     {
-        fits_report_error(stderr, status);
         fits_get_errstatus(status, error_status);
         logIssue(QString("FITS header: cannot find PIXSIZE2 (%1).").arg(QString(error_status)));
         fits_close_file(fptr, &status);
@@ -1149,10 +1156,19 @@ void fileio::generateQImage()
                     static_cast<int>(stats.height),
                     stats.channels, static_cast<uint16_t>(stats.dataType));
 
-    // Compute new auto-stretch params.
-    StretchParams stretchParams = stretch.computeParams(m_ImageBuffer);
+    if (mStretchMode == StretchMode::None)
+    {
+        // StretchParams1Channel's own default constructor already
+        // means "no stretch" - skip computeParams() entirely.
+        stretch.setParams(StretchParams());
+    }
+    else
+    {
+        const float clippingFactor = mStretchMode == StretchMode::Mild ? -1.5f :
+                                     mStretchMode == StretchMode::Strong ? -4.0f : -2.8f;
+        stretch.setParams(stretch.computeParams(m_ImageBuffer, clippingFactor));
+    }
 
-    stretch.setParams(stretchParams);
     stretch.run(m_ImageBuffer, &rawImage, sampling);
 }
 

@@ -68,6 +68,10 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
 
         QVariantMap eltval;
         eltval["value"] = e.begin().value().toVariant();
+        if (event.prpkey == "imgparms" && event.eltkey == "stretch")
+        {
+            onStretchModeChanged();
+        }
         if (event.prpkey == "serveractions" && event.eltkey == "conserv" && eltval["value"].toBool())
         {
             getProperty(event.prpkey)->setState(OST::Busy, true);
@@ -1179,6 +1183,108 @@ bool IndiModule::defineMeAsPlanner()
     return true;
 
 }
+void IndiModule::onStretchModeChanged()
+{
+    QMutexLocker locker(&mImageMutex);
+    if (!_image)
+        return;
+    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
+    _image->generateQImage();
+    refreshPreview();
+}
+
+bool IndiModule::loadImageFromBlob(INDI::PropertyBlob pblob, int histoSize, const std::function<void()> &afterLoad)
+{
+    QMutexLocker locker(&mImageMutex);
+    delete _image;
+    _image = new fileio();
+    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
+    bool ok = _image->loadBlob(pblob, histoSize);
+    if (afterLoad)
+        afterLoad();
+    return ok;
+}
+
+bool IndiModule::loadImageFromFits(const QString &path, const std::function<void()> &afterLoad)
+{
+    QMutexLocker locker(&mImageMutex);
+    delete _image;
+    _image = new fileio();
+    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
+    bool ok = _image->loadFits(path);
+    if (ok)
+        _image->generateQImage();
+    if (afterLoad)
+        afterLoad();
+    return ok;
+}
+
+bool IndiModule::giveMeAnImage()
+{
+    // "image" is the live frame itself - read-only, no profile (it's
+    // ephemeral data, nothing to restore). "imgparms" is how it's
+    // rendered for preview (stretch/jpeg quality) - real settings, so
+    // read-write with profile. Both kept separate from "parms", which
+    // is the capture/shot side (exposure/gain/offset/bitdepth). Stacker
+    // uses this directly without going through defineMeAsImager(), since
+    // it displays a live preview but has its own capture pipeline.
+    if (!getStore().contains("image"))
+    {
+        OST::PropertyMulti* dynprop = new OST::PropertyMulti("image", "Image", OST::ReadOnly, "Control",
+                "", "000Control222", false, false);
+        createProperty(dynprop);
+    }
+
+    OST::PropertyMulti * pmImage = getProperty("image");
+
+    if (!pmImage->getElts()->contains("image"))
+    {
+        OST::ElementImg* img = new OST::ElementImg("image", "", "00", "");
+        pmImage->addElt(img);
+    }
+
+    if (!getStore().contains("imgparms"))
+    {
+        OST::PropertyMulti* dynprop = new OST::PropertyMulti("imgparms", "Image parameters", OST::ReadWrite,
+                "Control", "", "000Control223", true, false);
+        createProperty(dynprop);
+    }
+
+    OST::PropertyMulti * pmParms = getProperty("imgparms");
+
+    if (!pmParms->getElts()->contains("stretch"))
+    {
+        // Preview-only - the canonical FITS/stack buffer this module
+        // reads/writes is never touched, only the generated preview
+        // QImage/jpeg (see fileio::generateQImage()). Auto matches the
+        // fixed auto-stretch every module used before this property
+        // existed.
+        OST::ElementInt* i = new  OST::ElementInt("stretch", "Stretch mode", "10", "");
+        i->lovAdd(0, "None");
+        i->lovAdd(1, "Mild");
+        i->lovAdd(2, "Auto");
+        i->lovAdd(3, "Strong");
+        i->setLovConstrained(true);
+        i->setValue(2, false);
+        i->setDirectEdit(true);
+        i->setAutoUpdate(true);
+        pmParms->addElt(i);
+    }
+
+    if (!pmParms->getElts()->contains("jpegquality"))
+    {
+        OST::ElementInt* i  = new  OST::ElementInt("jpegquality", "Jpeg quality", "20", "");
+        i->setValue(100, false);
+        i->setDirectEdit(true);
+        i->setAutoUpdate(true);
+        i->setMinMax(10, 100, false);
+        i->setStep(10, false);
+        i->setSlider(OST::SliderAndValue, false);
+        pmParms->addElt(i);
+    }
+
+    return true;
+}
 bool IndiModule::defineMeAsImager()
 {
     giveMeAParms();
@@ -1189,24 +1295,7 @@ bool IndiModule::defineMeAsImager()
     // capability at all.
     giveMeAState();
     giveMeAnOptic();
-
-    if (!getStore().contains("image"))
-    {
-        OST::PropertyMulti* dynprop = new OST::PropertyMulti("image", "Image", OST::Permission::ReadOnly, "Control",
-                "", "000Control222", false, false);
-        createProperty(dynprop);
-    }
-
-    if (getStore().contains("image"))
-    {
-        if (!(getStore()["image"]->getElts()->contains("image")))
-        {
-            OST::PropertyMulti * pm = getProperty("image");
-            OST::ElementImg* img = new OST::ElementImg("image", "", "00", "");
-            pm->addElt(img);
-        }
-
-    }
+    giveMeAnImage();
 
     OST::PropertyMulti * pm = getProperty("parms");
     pm->setRule(OST::SwitchsRule::Any);
@@ -1262,18 +1351,6 @@ bool IndiModule::defineMeAsImager()
         i->setValue(16, false);
         i->setDirectEdit(true);
         i->setAutoUpdate(true);
-        pm->addElt(i);
-    }
-
-    if (!getStore()["parms"]->getElts()->contains("jpegquality"))
-    {
-        OST::ElementInt* i  = new  OST::ElementInt("jpegquality", "Jpeg quality", "exp050", "");
-        i->setValue(100, false);
-        i->setDirectEdit(true);
-        i->setAutoUpdate(true);
-        i->setMinMax(10, 100, false);
-        i->setStep(10, false);
-        i->setSlider(OST::SliderAndValue, false);
         pm->addElt(i);
     }
 
