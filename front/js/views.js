@@ -1142,7 +1142,12 @@ export function buildModulesConfPanel(client, scope, { includeConfigurations = t
     libSelect.innerHTML = "";
     for (const key of Object.keys(libs || {})) {
       const stripped = key.startsWith("libost") ? key.slice(6) : key;
-      libSelect.appendChild(el("option", { value: stripped, text: key }));
+      // Each library's own "description" metadata (every module's own
+      // constructor sets one, e.g. "Allsky camera module") reads far
+      // better than the raw libost* file name - falls back to the key
+      // itself for the rare case an older server sent none.
+      const label = (libs[key] && libs[key].description) || key;
+      libSelect.appendChild(el("option", { value: stripped, text: label }));
     }
     if ([...libSelect.options].some((o) => o.value === prevValue)) libSelect.value = prevValue;
     renderProfiles();
