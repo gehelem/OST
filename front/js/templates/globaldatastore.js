@@ -107,9 +107,9 @@ export function mount(client, moduleName, onTemplateToggle) {
   // so it rides along at the bottom of its own Infos tab instead, same
   // discreet small-checkbox shape.
   const templateCb = el("input", { type: "checkbox" });
-  templateCb.checked = getDisableTemplates(moduleName);
+  templateCb.checked = getDisableTemplates(client.backendId, moduleName);
   templateCb.addEventListener("change", () => {
-    setDisableTemplates(moduleName, templateCb.checked);
+    setDisableTemplates(client.backendId, moduleName, templateCb.checked);
     if (onTemplateToggle) onTemplateToggle();
   });
   const infosNode = el("div", {}, [

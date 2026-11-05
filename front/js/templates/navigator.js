@@ -391,8 +391,14 @@ function buildSelectionPanel(client, moduleName, getEngine, getSimTime, setSimTi
   return { node: wrap, onSelect, onTimeChange };
 }
 
-// Persisted like the theme/UI-zoom widgets elsewhere in this app (one
-// global key, not per module instance — matches how those work too).
+// Per (backend, module) instance, not one global key like the theme/UI-zoom
+// widgets elsewhere in this app - those are genuine app-wide prefs, this is
+// an instrument/view's own presentation state, and two backends can each
+// load their own "Navigator" instance (Gilles, 2026-11-05, after catching
+// one backend's display settings bleeding into another's: "il faut tout
+// individualiser, etancheite totale"). perInstanceKey() below builds the
+// composite key (same "<backendId>::<moduleName>" shape Panels.setScope()/
+// panels.js's own per-panel layout keys already use).
 // saveDisplaySettings() takes the engine itself (reads its current fields)
 // so *every* path that changes a setting — the panel's own checkboxes/
 // slider, but also the canvas's own wheel-zoom (Gilles, 2026-09-30: "le
@@ -400,13 +406,14 @@ function buildSelectionPanel(client, moduleName, getEngine, getSimTime, setSimTi
 // own _onWheel(), which never called back into this file's save logic at
 // all) — can call the exact same function instead of two copies drifting
 // apart.
+function perInstanceKey(prefix, client, moduleName) { return `${prefix}:${client.backendId}::${moduleName}`; }
 const DISPLAY_SETTINGS_KEY = "ostcore-ui3.navigator.display";
-function loadDisplaySettings() {
-  try { return JSON.parse(localStorage.getItem(DISPLAY_SETTINGS_KEY)) || {}; } catch (e) { return {}; }
+function loadDisplaySettings(client, moduleName) {
+  try { return JSON.parse(localStorage.getItem(perInstanceKey(DISPLAY_SETTINGS_KEY, client, moduleName))) || {}; } catch (e) { return {}; }
 }
-function saveDisplaySettings(engine) {
+function saveDisplaySettings(client, moduleName, engine) {
   try {
-    localStorage.setItem(DISPLAY_SETTINGS_KEY, JSON.stringify({
+    localStorage.setItem(perInstanceKey(DISPLAY_SETTINGS_KEY, client, moduleName), JSON.stringify({
       showConstellations: engine.showConstellations,
       showCardinals: engine.showCardinals,
       showMessier: engine.showMessier,
@@ -441,11 +448,11 @@ function saveDisplaySettings(engine) {
  * applied to `engine` by buildSkyDome() before this is even called (so the
  * very first render is correct, not a flash-then-jump) — this only needs
  * to reflect that starting state in the controls themselves. */
-function buildSettingsPanel(engine, hipsBg) {
+function buildSettingsPanel(client, moduleName, engine, hipsBg) {
   const wrap = el("div");
 
   function persistAndRender() {
-    saveDisplaySettings(engine);
+    saveDisplaySettings(client, moduleName, engine);
     engine.render();
   }
 
@@ -512,10 +519,10 @@ function buildSettingsPanel(engine, hipsBg) {
   // Kept in sync when zoom changes some other way (wheel, or a future
   // pinch-zoom) — same "one listener reflects every path" idea as
   // app.js's own panelvisibility listener for the quicknav buttons.
-  engine.onZoomChange = () => { zoomSlider.value = String(engine.zoom); saveDisplaySettings(engine); };
+  engine.onZoomChange = () => { zoomSlider.value = String(engine.zoom); saveDisplaySettings(client, moduleName, engine); };
   // Gilles, 2026-10-01: "quand je fais F5 la position du planetarium n'est
   // pas preservee" - see sky-engine.js's own onRotationChange doc comment.
-  engine.onRotationChange = () => saveDisplaySettings(engine);
+  engine.onRotationChange = () => saveDisplaySettings(client, moduleName, engine);
 
   wrap.appendChild(checkboxRow(t("navigator.constellations"), "showConstellations"));
   wrap.appendChild(checkboxRow(t("navigator.cardinalPoints"), "showCardinals"));
@@ -574,12 +581,13 @@ function buildSettingsPanel(engine, hipsBg) {
 // Persisted the same way search-catalog prefs are (SEARCH_CATALOGS_KEY
 // above) - a client-side preference with no server round-trip, own
 // localStorage key rather than folding into DISPLAY_SETTINGS_KEY since
-// it's not an engine field at all. Gilles, 2026-10-21: rows/cols 1-9
+// it's not an engine field at all. Per (backend, module) instance too, same
+// reasoning as DISPLAY_SETTINGS_KEY above. Gilles, 2026-10-21: rows/cols 1-9
 // (default 1), overlap 10-30% (default 20%).
 const MOSAIC_SETTINGS_KEY = "ostcore-ui3.navigator.mosaic";
-function loadMosaicSettings() {
+function loadMosaicSettings(client, moduleName) {
   let d = {};
-  try { d = JSON.parse(localStorage.getItem(MOSAIC_SETTINGS_KEY)) || {}; } catch (e) { /* ignore */ }
+  try { d = JSON.parse(localStorage.getItem(perInstanceKey(MOSAIC_SETTINGS_KEY, client, moduleName))) || {}; } catch (e) { /* ignore */ }
   const clamp = (v, lo, hi, dflt) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
   return {
     rows: clamp(d.rows, 1, 9, 1),
@@ -587,8 +595,8 @@ function loadMosaicSettings() {
     overlap: clamp(d.overlap, 10, 30, 20),
   };
 }
-function saveMosaicSettings(state) {
-  try { localStorage.setItem(MOSAIC_SETTINGS_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+function saveMosaicSettings(client, moduleName, state) {
+  try { localStorage.setItem(perInstanceKey(MOSAIC_SETTINGS_KEY, client, moduleName), JSON.stringify(state)); } catch (e) { /* ignore */ }
 }
 
 /** The Mosaic definition panel's body - a plain floating panel (draggable,
@@ -597,8 +605,8 @@ function saveMosaicSettings(state) {
  * be watched updating live while these fields are adjusted - a modal's own
  * backdrop would hide the dome entirely regardless of where the dialog box
  * itself sat, defeating that. */
-function buildMosaicDefinitionPanel(engine) {
-  const state = loadMosaicSettings();
+function buildMosaicDefinitionPanel(client, moduleName, engine) {
+  const state = loadMosaicSettings(client, moduleName);
   const wrap = el("div");
 
   function numberField(value, min, max) {
@@ -615,7 +623,7 @@ function buildMosaicDefinitionPanel(engine) {
     rowsInput.value = String(state.rows);
     colsInput.value = String(state.cols);
     overlapInput.value = String(state.overlap);
-    saveMosaicSettings(state);
+    saveMosaicSettings(client, moduleName, state);
     // Live update - the mosaic grid itself reads these same three fields
     // on the engine, not localStorage directly, same pattern as every
     // other display setting.
@@ -672,17 +680,20 @@ function buildMosaicDefinitionPanel(engine) {
 // Results still stream in "au fil de l'eau" as asked: local results
 // render immediately (synchronous), the backend's reply (a real network
 // round-trip) gets appended to the same list whenever it arrives.
+// Per (backend, module) instance too (Gilles, 2026-11-05: "etancheite
+// totale") - which backend catalog to search against is meaningless
+// decoupled from which backend you're actually searching.
 const SEARCH_CATALOGS_KEY = "ostcore-ui3.navigator.searchCatalogs";
-function loadSearchCatalogs() {
+function loadSearchCatalogs(client, moduleName) {
   let d = {};
-  try { d = JSON.parse(localStorage.getItem(SEARCH_CATALOGS_KEY)) || {}; } catch (e) { /* ignore */ }
+  try { d = JSON.parse(localStorage.getItem(perInstanceKey(SEARCH_CATALOGS_KEY, client, moduleName))) || {}; } catch (e) { /* ignore */ }
   return {
     local: Object.assign({ stars: true, messier: true, planets: true }, d.local),
     backend: d.backend !== false,
   };
 }
-function saveSearchCatalogs(state) {
-  try { localStorage.setItem(SEARCH_CATALOGS_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+function saveSearchCatalogs(client, moduleName, state) {
+  try { localStorage.setItem(perInstanceKey(SEARCH_CATALOGS_KEY, client, moduleName), JSON.stringify(state)); } catch (e) { /* ignore */ }
 }
 
 /**
@@ -757,7 +768,7 @@ function buildSearchPanel(client, moduleName, engine, onSelect) {
   wrap.appendChild(resultsEl);
   input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") runSearch(); });
 
-  const state = loadSearchCatalogs();
+  const state = loadSearchCatalogs(client, moduleName);
 
   // Cancels itself and resubscribes fresh on every call - see this
   // section's own doc comment on why single-flight, not per-request
@@ -858,12 +869,12 @@ function buildSearchPanel(client, moduleName, engine, onSelect) {
     for (const key of ["stars", "messier", "planets"]) {
       const cb = el("input", { type: "checkbox" });
       cb.checked = !!state.local[key];
-      cb.addEventListener("change", () => { state.local[key] = cb.checked; saveSearchCatalogs(state); });
+      cb.addEventListener("change", () => { state.local[key] = cb.checked; saveSearchCatalogs(client, moduleName, state); });
       localBox.appendChild(el("label", { class: "form-row", style: "cursor:pointer" }, [cb, el("span", { text: t("navigator.searchCatalog." + key) })]));
     }
     const backendCb = el("input", { type: "checkbox" });
     backendCb.checked = state.backend;
-    backendCb.addEventListener("change", () => { state.backend = backendCb.checked; saveSearchCatalogs(state); });
+    backendCb.addEventListener("change", () => { state.backend = backendCb.checked; saveSearchCatalogs(client, moduleName, state); });
     const backendBox = el("label", { class: "form-row", style: "cursor:pointer" }, [backendCb, el("span", { text: t("navigator.searchCatalog.backend") })]);
 
     const dialog = el("div", { class: "dialog" }, [
@@ -928,7 +939,7 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
   // nothing, leaving the dome visibly blank instead of just reverting.
   hipsBg.onFailure = () => {
     engine.showHips = false;
-    saveDisplaySettings(engine);
+    saveDisplaySettings(client, moduleName, engine);
     engine.render();
     if (engine.onHipsFailure) engine.onHipsFailure();
   };
@@ -937,9 +948,9 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
   // frame already reflects saved settings instead of a brief flash at the
   // defaults. buildSettingsPanel() takes it from here for the ongoing
   // wheel-zoom -> persist wiring (engine.onZoomChange).
-  const savedSettings = loadDisplaySettings();
+  const savedSettings = loadDisplaySettings(client, moduleName);
   Object.assign(engine, savedSettings);
-  const savedMosaic = loadMosaicSettings();
+  const savedMosaic = loadMosaicSettings(client, moduleName);
   engine.mosaicRows = savedMosaic.rows;
   engine.mosaicCols = savedMosaic.cols;
   engine.mosaicOverlapPercent = savedMosaic.overlap;
@@ -1208,7 +1219,7 @@ export function mount(client, moduleName) {
 
     if (sky.engine) {
       const settingsPanel = Panels.make({ id: "settings", title: t("navigator.displaySettings"), x: 660, y: 92, w: 260 });
-      settingsPanel.appendChild(track(buildSettingsPanel(sky.engine, sky.hips)));
+      settingsPanel.appendChild(track(buildSettingsPanel(client, moduleName, sky.engine, sky.hips)));
       // Chained on top of buildSettingsPanel()'s own onZoomChange/
       // onRotationChange (persisting zoom/rotation) rather than replacing
       // them - both fields only ever hold one callback each, see
@@ -1229,7 +1240,7 @@ export function mount(client, moduleName) {
       // either from its Settings-panel button or this quicknav icon, same
       // togglePanel() either way.
       const mosaicPanel = Panels.make({ id: "mosaicDefinition", title: t("navigator.mosaicDefinition"), x: 660, y: 330, w: 260, collapsed: true });
-      mosaicPanel.appendChild(track(buildMosaicDefinitionPanel(sky.engine)));
+      mosaicPanel.appendChild(track(buildMosaicDefinitionPanel(client, moduleName, sky.engine)));
       quickNavEntries.push({ id: "mosaicDefinition", label: t("navigator.mosaicDefinition"), icon: "grid_view", iconOnly: true });
 
       // "Center on mount" (Gilles, 2026-10-06: "ajoute un bouton
