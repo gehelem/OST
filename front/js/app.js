@@ -173,21 +173,23 @@ function openSettingsDialog() {
 }
 connToggleEl.addEventListener("click", openSettingsDialog);
 
-// Pops the settings dialog open the moment NO backend is connected
-// anymore (Gilles, 2026-11-05) - revised after a first, pool-emptiness-only
-// pass missed the actual common case: a backend whose process just died
-// stays in the pool, retrying forever, with nothing actually connected -
-// `backends.size` alone never reflects that. Edge-triggered (armed/
-// disarmed by `dialogAutoOpenArmed`, re-armed only once something
-// reconnects) rather than checked level-wise on every call, so a dialog
-// the user dismissed by hand doesn't keep popping back open on every
-// backoff retry tick while still down.
-let dialogAutoOpenArmed = true;
+// Pops the settings dialog open on the exact event of losing the last
+// open connection - NOT on "nothing connected" as a plain state (Gilles,
+// 2026-11-05, after a first pass fired on every single page load: it must
+// only fire on a real >0-to-0 transition, something genuinely connected
+// a moment ago and just stopped being true, never on "hasn't connected
+// yet" at boot or mid-retry). `everConnected` only ever flips true once a
+// backend actually reaches "connected" - until then this is a no-op by
+// construction, reload or not, however many backoff attempts are still
+// in flight. Re-armed each time something reconnects, so a dialog the
+// user dismissed by hand doesn't keep popping back open on every
+// following retry tick while still down.
+let everConnected = false;
 function maybeAutoOpenSettingsDialog() {
   const nowConnected = [...backends.values()].some((e) => e.client.connection.status === "connected");
-  if (nowConnected) { dialogAutoOpenArmed = true; return; }
-  if (!dialogAutoOpenArmed) return;
-  dialogAutoOpenArmed = false;
+  if (nowConnected) { everConnected = true; return; }
+  if (!everConnected) return;
+  everConnected = false;
   if (settingsDialogOpen) return; // already open by hand, nothing more to do
   // activeView stays null until the very first session dump ever sets it
   // (see the session() subscription below) - force it to Home first so
@@ -1246,10 +1248,7 @@ if (activePool.length) {
 } else {
   addBackend(serverHostInput.value, sslOn());
 }
-// Covers the pool-still-empty-after-boot case too (the pre-filled field
-// above was itself blank - a genuinely first-ever visit, no placeholder
-// counts as a real value): addBackend() never even got called then, so
-// there's no status event of its own to trigger maybeAutoOpenSettingsDialog()
-// from - checked once here instead, right after boot's own addBackend()
-// attempts settle.
-maybeAutoOpenSettingsDialog();
+// No separate boot-time check needed here (there used to be one) -
+// maybeAutoOpenSettingsDialog() only ever acts once something has
+// genuinely connected and then stopped being true, which by definition
+// can't have happened yet at this exact point, pool empty or not.
