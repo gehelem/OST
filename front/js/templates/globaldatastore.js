@@ -10,7 +10,7 @@
 // 4) load/unload modules, 5) named configurations (save/load), 6) raw
 // infos dump.
 
-import { renderProperty, renderInfosTab, updateQuickNav } from "../render.js";
+import { renderProperty, renderInfosTab, updateQuickNav, getDisableTemplates, setDisableTemplates } from "../render.js";
 import { buildIndiPanel, buildModulesConfPanel, buildConfigurationsPanel } from "../views.js";
 import { openSetupWizard } from "../wizard.js";
 import { el, icon } from "../dom.js";
@@ -59,7 +59,7 @@ function buildOwnProfileNote(client) {
 // current in the background - cheap here, this is a handful of
 // low-traffic sections, not indipanel's dozens-of-properties-per-device
 // case.
-export function mount(client, moduleName) {
+export function mount(client, moduleName, onTemplateToggle) {
   const root = el("div", { class: "globaldatastore-view panel" });
   const scope = client.scope();
 
@@ -100,7 +100,25 @@ export function mount(client, moduleName) {
   // Parameters box's own "Info" tab uses, refreshed from build(mod) below
   // (the only section here that needs the live mod object rather than
   // its own property subscription).
-  const infosNode = el("div");
+  const infosDump = el("div");
+
+  // Same dev-mode escape hatch as render.js's own renderProfileBar() -
+  // this module has no Parameters box to carry it (NO_QUICKNAV above),
+  // so it rides along at the bottom of its own Infos tab instead, same
+  // discreet small-checkbox shape.
+  const templateCb = el("input", { type: "checkbox" });
+  templateCb.checked = getDisableTemplates(moduleName);
+  templateCb.addEventListener("change", () => {
+    setDisableTemplates(moduleName, templateCb.checked);
+    if (onTemplateToggle) onTemplateToggle();
+  });
+  const infosNode = el("div", {}, [
+    infosDump,
+    el("div", { class: "settings-sep" }),
+    el("label", { class: "profile-bar-dev-toggle muted small", title: t("common.disableTemplatesHint"), style: "cursor:pointer" }, [
+      templateCb, el("span", { text: t("common.disableTemplates") }),
+    ]),
+  ]);
 
   const sections = [
     { id: "overview", label: t("views.globalDatastoreOverviewTab"), node: overviewNode },
@@ -147,8 +165,8 @@ export function mount(client, moduleName) {
   updateQuickNav([]);
 
   function build(mod) {
-    infosNode.innerHTML = "";
-    if (mod) infosNode.appendChild(renderInfosTab(mod));
+    infosDump.innerHTML = "";
+    if (mod) infosDump.appendChild(renderInfosTab(mod));
   }
 
   const unsub = client.subscribe(client.topics.module(moduleName), build);
