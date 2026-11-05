@@ -7,6 +7,8 @@ GlobalDatastore::GlobalDatastore(const QString &name, const QString &label,
     Q_INIT_RESOURCE(globaldatastore);
     loadOstPropertiesFromFile(":globaldatastore.json");
     giveMeADevice("gps", "GPS", INDI::BaseDevice::GPS_INTERFACE);
+    setMetadata("template", "globaldatastore");
+
 }
 
 void GlobalDatastore::onAfterInit()
