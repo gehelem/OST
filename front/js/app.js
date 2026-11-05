@@ -151,10 +151,16 @@ serverSslToggleEl.addEventListener("click", () => setSsl(!sslOn()));
 // servers) isn't tied to any one backend, so there's no focus to pass in,
 // unlike the old selectView(activeBackendId, "__controller") call this
 // replaces.
+// Guards against a second overlay stacking on top of the first - a real
+// risk now that maybeAutoOpenSettingsDialog() below can also call this
+// while the user already has it open by hand.
+let settingsDialogOpen = false;
 function openSettingsDialog() {
+  if (settingsDialogOpen) return;
+  settingsDialogOpen = true;
   const overlay = el("div", { class: "dialog-overlay" });
   const dialog = el("div", { class: "dialog" });
-  const close = () => { settingsBoxEl.classList.add("hidden"); overlay.remove(); };
+  const close = () => { settingsDialogOpen = false; settingsBoxEl.classList.add("hidden"); overlay.remove(); };
   dialog.appendChild(el("div", { class: "dialog-header" }, [
     el("h3", { text: t("views.connectionSettings") }),
     iconButton("close", t("common.close"), close),
@@ -166,6 +172,31 @@ function openSettingsDialog() {
   dialogRootEl.appendChild(overlay);
 }
 connToggleEl.addEventListener("click", openSettingsDialog);
+
+// Pops the settings dialog open the moment NO backend is connected
+// anymore (Gilles, 2026-11-05) - revised after a first, pool-emptiness-only
+// pass missed the actual common case: a backend whose process just died
+// stays in the pool, retrying forever, with nothing actually connected -
+// `backends.size` alone never reflects that. Edge-triggered (armed/
+// disarmed by `dialogAutoOpenArmed`, re-armed only once something
+// reconnects) rather than checked level-wise on every call, so a dialog
+// the user dismissed by hand doesn't keep popping back open on every
+// backoff retry tick while still down.
+let dialogAutoOpenArmed = true;
+function maybeAutoOpenSettingsDialog() {
+  const nowConnected = [...backends.values()].some((e) => e.client.connection.status === "connected");
+  if (nowConnected) { dialogAutoOpenArmed = true; return; }
+  if (!dialogAutoOpenArmed) return;
+  dialogAutoOpenArmed = false;
+  if (settingsDialogOpen) return; // already open by hand, nothing more to do
+  // activeView stays null until the very first session dump ever sets it
+  // (see the session() subscription below) - force it to Home first so
+  // the NEXT renderContentNow() (e.g. the user hitting Connect from right
+  // here) doesn't fall into the "nothing to show" fallback and yank
+  // settingsBoxEl back out of this dialog (caught live).
+  if (activeView === null) selectView(null, "__home");
+  openSettingsDialog();
+}
 loginToggleEl.addEventListener("click", () => { const fc = focusedClient(); if (fc) renderLogin(fc); });
 // Gilles, 2026-10-03: "quand on clique depuis un module ca selectionne
 // les messages du module" - isModuleView()/activeView defined further
@@ -1061,6 +1092,7 @@ function addBackend(host, ssl) {
     client.onStatus((s) => {
       renderActiveBackends();
       renderModbarNow(); // Home/switch button visibility can flip on ANY backend's status, not just the focused one
+      maybeAutoOpenSettingsDialog();
       if (id !== activeBackendId) return;
       applyFocusedConnStatus();
       // Nothing else to do here on a drop - connection.js now clears this
@@ -1214,3 +1246,10 @@ if (activePool.length) {
 } else {
   addBackend(serverHostInput.value, sslOn());
 }
+// Covers the pool-still-empty-after-boot case too (the pre-filled field
+// above was itself blank - a genuinely first-ever visit, no placeholder
+// counts as a real value): addBackend() never even got called then, so
+// there's no status event of its own to trigger maybeAutoOpenSettingsDialog()
+// from - checked once here instead, right after boot's own addBackend()
+// attempts settle.
+maybeAutoOpenSettingsDialog();
