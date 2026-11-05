@@ -128,7 +128,7 @@ void Logger::log(LogLevel level, const QString &message, const QString &context,
     formattedMessage += message;
 
     mHistory.append({level, dt, context, message, sourceMessage, args});
-    if (mHistory.size() > 1000) mHistory.removeFirst();
+    if (mHistory.size() > mMaxHistorySize) mHistory.removeFirst();
 
     switch (level)
     {
@@ -225,6 +225,12 @@ void Logger::setTranslateManager(OST::TranslateManager* translator, const QStrin
 {
     mTranslater = translator;
     mServerLanguage = language;
+}
+
+void Logger::setMaxHistorySize(int size)
+{
+    mMaxHistorySize = size;
+    while (mHistory.size() > mMaxHistorySize) mHistory.removeFirst();
 }
 
 void Logger::onLog(OST::LogLevel level, const QString &message,
