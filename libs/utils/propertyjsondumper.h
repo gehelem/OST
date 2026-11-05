@@ -183,6 +183,7 @@ class PropertyJsonDumper : public PropertyVisitor
         QJsonObject dumpGridCreate(PropertyMulti* pProperty);
         QJsonObject dumpGridUpdate(PropertyMulti* pProperty);
         QJsonObject dumpGridDelete(PropertyMulti* pProperty);
+        QJsonObject dumpDeleteElement(PropertyMulti* pProperty);
 
         /* pass event details */
         EvType mEvent;

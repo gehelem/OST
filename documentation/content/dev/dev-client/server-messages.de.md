@@ -34,6 +34,7 @@ Alle vom Server gesendeten Ereignisschlüssel sind **klein geschrieben** (z. B. 
 | [`ps`](#ps) | Update von Status und Enabled-Zustand einer Property |
 | [`dm`](#dm) | Modul gelöscht |
 | [`dp`](#dp) | Property gelöscht |
+| [`de`](#de) | Element gelöscht |
 | [`gc`](#gc) | Grid-Zeile erstellt |
 | [`gu`](#gu) | Grid-Zeile aktualisiert |
 | [`gd`](#gd) | Grid-Zeile gelöscht |
@@ -363,6 +364,28 @@ Wird gesendet, wenn eine Property aus einem Modul entfernt wird. Der Schlüssel 
     "Focus": {
       "p": {
         "oldProperty": ""
+      }
+    }
+  }
+}
+```
+
+---
+
+## `de` — Element gelöscht {#de}
+
+Wird gesendet, wenn ein Element aus einer Property entfernt wird (nicht die ganze Property - siehe `dp` oben). Der Schlüssel beginnt mit `"de"`.
+
+```json
+{
+  "de-delete/remove element": {
+    "Allsky": {
+      "p": {
+        "actions": {
+          "e": {
+            "startsequence": ""
+          }
+        }
       }
     }
   }

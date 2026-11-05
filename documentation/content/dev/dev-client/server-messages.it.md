@@ -34,6 +34,7 @@ Tutte le chiavi degli eventi inviate dal server sono in **minuscolo** (es. `d`, 
 | [`ps`](#ps) | Aggiornamento dello stato e dell'abilitazione di una proprietà |
 | [`dm`](#dm) | Modulo eliminato |
 | [`dp`](#dp) | Proprietà eliminata |
+| [`de`](#de) | Elemento eliminato |
 | [`gc`](#gc) | Riga di griglia creata |
 | [`gu`](#gu) | Riga di griglia aggiornata |
 | [`gd`](#gd) | Riga di griglia eliminata |
@@ -363,6 +364,28 @@ Inviato quando una proprietà viene rimossa da un modulo. La chiave inizia con `
     "Focus": {
       "p": {
         "oldProperty": ""
+      }
+    }
+  }
+}
+```
+
+---
+
+## `de` — Elemento eliminato {#de}
+
+Inviato quando un elemento viene rimosso da una proprietà (non l'intera proprietà - vedi `dp` sopra). La chiave inizia con `"de"`.
+
+```json
+{
+  "de-delete/remove element": {
+    "Allsky": {
+      "p": {
+        "actions": {
+          "e": {
+            "startsequence": ""
+          }
+        }
       }
     }
   }
