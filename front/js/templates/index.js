@@ -22,6 +22,7 @@ import * as planner from "./planner.js";
 import * as allsky from "./allsky.js";
 import * as indipanel from "./indipanel.js";
 import * as stacker from "./stacker.js";
+import * as globaldatastore from "./globaldatastore.js";
 
 export const templates = {
   guider,
@@ -36,4 +37,5 @@ export const templates = {
   allsky,
   indipanel,
   stacker,
+  globaldatastore,
 };

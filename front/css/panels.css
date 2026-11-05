@@ -72,6 +72,9 @@
   box-shadow: var(--shadow-glow);
 }
 .mod-btn .material-icons { font-size: 22px; transition: transform 0.2s; }
+/* Icon-only vignette (GlobalDatastore) - no label/profile text to balance
+   against, so the icon itself scales up (x1.5) to fill the button. */
+.mod-btn-icon-only .material-icons { font-size: 33px; }
 .mod-btn-label {
   font-size: 9px; letter-spacing: 0.5px; max-width: 56px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
