@@ -775,7 +775,11 @@ function renderContentNow() {
     // reads clearly as "this module's own first-ever open" rather than
     // relying on that incidental timing.
     const isFreshScope = !docked && !Panels.hasSavedLayout(fc.backendId + "::" + activeView);
-    const result = bespoke ? bespoke.mount(fc, activeView) : renderModuleView(fc, activeView);
+    // renderContentNow passed through as a third arg - same role as
+    // buildParamsPanel's own onTemplateToggle below, for a bespoke
+    // template that embeds the disable-templates checkbox itself
+    // (globaldatastore.js, which has no Parameters box to put it in).
+    const result = bespoke ? bespoke.mount(fc, activeView, renderContentNow) : renderModuleView(fc, activeView);
     if (docked) dockedViewEl.appendChild(result.node);
     // A cleared cache or a module opened for the very first time starts
     // already organized instead of at each panel's own hardcoded default
