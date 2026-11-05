@@ -724,6 +724,13 @@ function renderContentNow() {
   // Home/Controller already use - needed here, ahead of the dockedViewEl
   // toggle just below, which decides between the two containers.
   const docked = !!(bespoke && bespoke.DOCKED);
+  // A bespoke template can also opt out of #quicknav entirely (its own
+  // `NO_QUICKNAV` export - globaldatastore.js is the one case so far) when
+  // it has no nav entries of its own AND no use for the Parameters/gear
+  // button either (its own single always-"default" profile has its own
+  // plain Save action built into the screen instead) - otherwise that
+  // button would be the only thing left in an otherwise-empty bar.
+  const noQuicknav = !!(bespoke && bespoke.NO_QUICKNAV);
 
   // #panel-layer stays visible regardless of isModule now (Gilles,
   // 2026-10-06: "sur la home, on doit pouvoir ouvrir les logs (sans
@@ -740,8 +747,10 @@ function renderContentNow() {
   dockedViewEl.classList.toggle("hidden", isModule && !docked);
   // #quicknav's own visibility follows the module/controller view
   // directly, not whether it has nav entries to show — the actions zone
-  // (params) is still relevant for a module with zero level1 groups.
-  quicknavEl.classList.toggle("hidden", !isModule && !isController);
+  // (params) is still relevant for a module with zero level1 groups,
+  // except when the template itself says it has no use for either
+  // (noQuicknav above).
+  quicknavEl.classList.toggle("hidden", (!isModule && !isController) || noQuicknav);
   // Hide/show-all and reorganize only mean anything against the floating
   // #panel-layer - a docked template has no panels for either to act on.
   hideAllToggleEl.classList.toggle("hidden", docked);
