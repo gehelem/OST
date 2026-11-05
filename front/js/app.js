@@ -733,17 +733,20 @@ function renderContentNow() {
   // A bespoke template (templates/index.js) wins over the generic,
   // level1-grouped renderer when infos.template names one we have — see
   // templates/index.js's header for the fallback-safety note.
-  // getDisableTemplates(activeView) (the Parameters box's own per-module
-  // dev-mode checkbox, render.js) forces the generic one for THIS module
-  // regardless, Gilles: "je suis certain de pouvoir toucher toutes les
-  // proprietes lorsque le template n'est pas encore bien determine".
+  // getDisableTemplates(backendId, activeView) (the Parameters box's own
+  // per-(backend, module) dev-mode checkbox, render.js) forces the generic
+  // one for THIS module on THIS backend regardless, Gilles: "je suis
+  // certain de pouvoir toucher toutes les proprietes lorsque le template
+  // n'est pas encore bien determine" - scoped by backend too since
+  // 2026-11-05 ("etancheite totale"), two backends can each load a module
+  // of the same name.
   // The FOCUSED backend's client, or null outside a module view (Home
   // resolves its own client separately below) - a module view only ever
   // shows one backend's own modules (issue #256's "affichage d'un module
   // inchangé" direction), never a mix.
   const fc = isModule ? focusedClient() : null;
   const mod = isModule && fc && fc.get(fc.topics.module(activeView));
-  const bespoke = isModule && !getDisableTemplates(activeView) && mod && templates[mod.infos.template];
+  const bespoke = isModule && fc && !getDisableTemplates(fc.backendId, activeView) && mod && templates[mod.infos.template];
   // A bespoke template can opt out of the floating #panel-layer entirely
   // (its own `DOCKED` export - indipanel.js is the one case so far, see
   // its own header) in favor of #docked-view instead, same container

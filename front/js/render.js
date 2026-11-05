@@ -33,20 +33,25 @@ const DISPLAY_ONLY_TYPES = new Set(["img", "video", "light", "prg", "message"]);
 // (renderContentNow) always uses the generic, level1-grouped fallback
 // (renderModuleView) instead of that module's bespoke templates/*.js
 // (infos.template), so every property stays reachable while that
-// particular template is still being built out. Per-module, not global
-// (Gilles, having first gotten the global version: "j'aurais bien aime
-// que la portee soit au niveau du module") - persisted as the set of
-// module names it's currently on for, under one flat
-// "ostcore-ui3.<name>" key like every other cross-cutting UI setting
-// already is (app.js's own theme/zoom), rather than one key per module.
+// particular template is still being built out. Per (backend, module), not
+// global (Gilles, having first gotten the global version: "j'aurais bien
+// aime que la portee soit au niveau du module", then 2026-11-05, after the
+// multi-backend pool made the SAME module name collide across backends:
+// "il faut tout individualiser, etancheite totale") - persisted as the set
+// of "<backendId>::<moduleName>" composite keys it's currently on for (same
+// separator Panels.setScope()/panels.js's own per-panel layout keys already
+// use), under one flat "ostcore-ui3.<name>" key overall rather than one
+// localStorage key per module.
 const DISABLE_TEMPLATES_KEY = "ostcore-ui3.disableTemplates";
 const disabledTemplateModules = new Set((() => {
   try { return JSON.parse(localStorage.getItem(DISABLE_TEMPLATES_KEY)) || []; } catch (e) { return []; }
 })());
-export function getDisableTemplates(moduleName) { return disabledTemplateModules.has(moduleName); }
-export function setDisableTemplates(moduleName, v) {
-  if (v) disabledTemplateModules.add(moduleName);
-  else disabledTemplateModules.delete(moduleName);
+function disableTemplatesKey(backendId, moduleName) { return backendId + "::" + moduleName; }
+export function getDisableTemplates(backendId, moduleName) { return disabledTemplateModules.has(disableTemplatesKey(backendId, moduleName)); }
+export function setDisableTemplates(backendId, moduleName, v) {
+  const key = disableTemplatesKey(backendId, moduleName);
+  if (v) disabledTemplateModules.add(key);
+  else disabledTemplateModules.delete(key);
   try { localStorage.setItem(DISABLE_TEMPLATES_KEY, JSON.stringify([...disabledTemplateModules])); } catch (e) { /* ignore */ }
 }
 
@@ -1388,9 +1393,9 @@ export function renderProfileBar(client, moduleName, mod, onTemplateToggle) {
   // + label, same clickable-label shape as navigator.js's own settings
   // panel checkboxes, not a dedicated switch widget of its own.
   const templateCb = el("input", { type: "checkbox" });
-  templateCb.checked = getDisableTemplates(moduleName);
+  templateCb.checked = getDisableTemplates(client.backendId, moduleName);
   templateCb.addEventListener("change", () => {
-    setDisableTemplates(moduleName, templateCb.checked);
+    setDisableTemplates(client.backendId, moduleName, templateCb.checked);
     if (onTemplateToggle) onTemplateToggle();
   });
   bar.appendChild(el("label", { class: "profile-bar-dev-toggle muted small", title: t("common.disableTemplatesHint"), style: "cursor:pointer" }, [
