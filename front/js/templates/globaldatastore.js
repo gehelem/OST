@@ -124,13 +124,21 @@ export function mount(client, moduleName) {
 
   for (const s of sections) { s.node.classList.remove("panel"); s.node.classList.add("hidden"); root.appendChild(s.node); }
 
-  let activeId = sections[0].id;
+  // Persisted across remounts (leaving/reopening this module, reload)
+  // the same way lastview/theme/zoom already are - otherwise every visit
+  // silently drops back to Overview, which reads as a bug once there are
+  // six tabs instead of one scrolling panel.
+  const TAB_KEY = "ostcore-ui3.globaldatastore.tab";
+  let stored = null;
+  try { stored = localStorage.getItem(TAB_KEY); } catch (e) { /* ignore */ }
+  let activeId = sections.some((s) => s.id === stored) ? stored : sections[0].id;
   function setActive(id) {
     activeId = id;
     for (const s of sections) {
       s.node.classList.toggle("hidden", s.id !== activeId);
       s.tabBtn.classList.toggle("active", s.id === activeId);
     }
+    try { localStorage.setItem(TAB_KEY, id); } catch (e) { /* ignore */ }
   }
   setActive(activeId);
   // No quicknav entries for this screen (see header comment) - cleared
