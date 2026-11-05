@@ -339,8 +339,9 @@ function startCardDrag(card, name, ev, onReorder) {
 /** Backend color for a home card header, at 50% opacity instead of a
  * solid fill - softer than issue #256's original full-color pass while
  * keeping the default (white) title/icon text, no per-color contrast
- * concern. */
-function tintHeader(header, color) {
+ * concern. Exported for app.js's own settings-dialog backend cards too
+ * (same tinted-header look, same reason to use it). */
+export function tintHeader(header, color) {
   header.style.background = `color-mix(in srgb, ${color} 50%, transparent)`;
 }
 

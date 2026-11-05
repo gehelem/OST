@@ -8,7 +8,7 @@
 
 import { createClient, deriveUrlsFromHost, cleanHost, normalizeMediaUrl } from "../core/index.js";
 import { renderModuleView, buildParamsPanel, setDialogRoot, setQuickNavRoot, getDisableTemplates } from "./render.js";
-import { renderModbar, renderHome, renderLogin, renderLogPanel } from "./views.js";
+import { renderModbar, renderHome, renderLogin, renderLogPanel, tintHeader } from "./views.js";
 import { openCreditsDialog } from "./credits.js";
 import { el, icon, iconButton } from "./dom.js";
 import * as Panels from "./panels.js";
@@ -65,7 +65,6 @@ const settingsBoxEl = document.getElementById("controller-settings-box");
 const recentServersTitleEl = document.getElementById("recent-servers-title");
 const recentServersListEl = document.getElementById("recent-servers-list");
 const langButtonsEl = document.getElementById("lang-buttons");
-const grantPill = document.getElementById("grant-pill");
 const serverHostInput = document.getElementById("server-host");
 const serverSslToggleEl = document.getElementById("server-ssl-toggle");
 const serverSslLabelEl = document.getElementById("server-ssl-label");
@@ -293,22 +292,23 @@ function forgetActiveBackend(host, ssl) {
 // Lives inside #controller-settings-box (index.html), the settings
 // dialog's own content (openSettingsDialog() below) - reachable
 // regardless of connection status, same as the host/SSL fields right
-// below it. Rebuilt
-// (not just toggled) on every call - the list of entries, not just their
-// labels, can change (saveHistory()/removeHistory()).
+// below it. Rebuilt (not just toggled) on every call - the list of
+// entries, not just their labels, can change (saveHistory()/
+// removeHistory()). Quick-fill chips (Gilles, 2026-11-05) instead of a
+// standalone vertical list - these exist to feed the host/SSL form right
+// below them, so they're grouped with it now instead of reading as their
+// own destination.
 function renderRecentServers() {
   recentServersListEl.innerHTML = "";
   const history = loadHistory();
   for (const h of history) {
-    const li = el("li");
     const content = h.ssl ? [icon("lock", { small: true }), el("span", { text: h.host })] : h.host;
-    const btn = el("button", { class: "btn spacer" }, content);
+    const btn = el("button", { class: "btn btn-sm" }, content);
     btn.addEventListener("click", () => { serverHostInput.value = h.host; setSsl(!!h.ssl); document.getElementById("connect-btn").click(); });
-    li.appendChild(btn);
-    li.appendChild(iconButton("close", t("chrome.removeServer"), () => { removeHistory(h.host); renderRecentServers(); }, { danger: true }));
-    recentServersListEl.appendChild(li);
+    const group = el("span", { class: "settings-chip-group" }, [btn, iconButton("close", t("chrome.removeServer"), () => { removeHistory(h.host); renderRecentServers(); }, { danger: true })]);
+    recentServersListEl.appendChild(group);
   }
-  if (!history.length) recentServersListEl.appendChild(el("li", { class: "muted small", text: t("chrome.noHistoryYet") }));
+  if (!history.length) recentServersListEl.appendChild(el("span", { class: "muted small", text: t("chrome.noHistoryYet") }));
 }
 
 // The active view survives a reload (Gilles, 2026-09-27: "apres un f5 je ne
@@ -889,19 +889,21 @@ function applyFocusedConnStatus() {
 }
 
 // Re-applies the FOCUSED backend's already-known grant/login state to the
-// shared chrome (grantPill/loginToggleEl) - called on every focus change
+// shared chrome (loginToggleEl) - called on every focus change
 // (selectView()) since switching focus is a local event the backend's own
 // session topic won't re-push on its own, and whenever that backend's
-// session actually changes while it stays focused (see addBackend()).
+// session actually changes while it stays focused (see addBackend()). The
+// grant text itself now lives per-card in the settings dialog's own
+// Active backends grid (buildBackendCard() below) instead of here - each
+// backend has its own, showing just the focused one made no sense once
+// there could be several.
 function applyFocusedGrantUI() {
   const fc = focusedClient();
   const session = fc && fc.get(fc.topics.session());
   if (!session || session.grantClient === null) {
-    grantPill.textContent = "";
     loginToggleEl.classList.add("hidden");
     return;
   }
-  grantPill.textContent = `grant: client=${session.grantClient} server=${session.grantServer}`;
   // Gilles, 2026-10-03: "ajoute un bouton ... si grantserver != 0" - "0"
   // means the server grants full access to everyone (OST/src/
   // wshandler.cpp's own WShandler ctor: mServerGrant "0"/"1"/"2"), no
@@ -976,26 +978,40 @@ function buildPaletteRow(id) {
   return row;
 }
 
-// Mirrors renderRecentServers() (the plain history list above) but for
-// the pool itself - one row per ACTIVE backend (color swatch + status +
-// host + a remove button), not just a known host to reconnect to.
+// Mirrors renderRecentServers() (the chip row above) but for the pool
+// itself - one card per ACTIVE backend, same .home-card look as the Home
+// dashboard's own cards (tintHeader() reused directly), not just a known
+// host to reconnect to. Each backend's own grant/session state (Gilles,
+// 2026-11-05: "le grant devrait etre associe au host") shows right on
+// its own card now, instead of a single global line that could only
+// ever reflect whichever backend happened to be focused.
+function buildBackendCard(entry) {
+  const status = entry.client.connection.status;
+  const swatchBtn = el("button", { class: "color-swatch-btn", style: `background:${entry.client.color}`, title: t("chrome.backendColor"), type: "button" });
+  swatchBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openPaletteFor = openPaletteFor === entry.id ? null : entry.id; renderActiveBackends(); });
+  const hostContent = entry.ssl ? [icon("lock", { small: true }), el("span", { text: entry.host })] : [el("span", { text: entry.host })];
+  const header = el("div", { class: "home-card-header" }, [
+    swatchBtn,
+    el("span", { class: "home-card-title spacer" }, hostContent),
+    iconButton("close", t("chrome.removeServer"), () => removeBackend(entry.id), { danger: true }),
+  ]);
+  tintHeader(header, entry.client.color);
+  const body = el("div", { class: "home-card-body" });
+  // Reuses the top-right status pill's own colour rule (panels.css's
+  // .conn-toggle.status-*) rather than inventing a parallel one here.
+  body.appendChild(el("span", { class: "settings-backend-status conn-toggle status-" + status, text: t("status." + status) }));
+  const session = entry.client.get(entry.client.topics.session());
+  if (session && session.grantClient !== null) {
+    body.appendChild(el("div", { class: "grant-pill", text: `grant: client=${session.grantClient} server=${session.grantServer}` }));
+  }
+  const card = el("div", { class: "home-card" }, [header, body]);
+  if (openPaletteFor === entry.id) card.appendChild(buildPaletteRow(entry.id));
+  return card;
+}
 function renderActiveBackends() {
   activeBackendsListEl.innerHTML = "";
-  for (const entry of backends.values()) {
-    const li = el("li");
-    const swatchBtn = el("button", { class: "color-swatch-btn", style: `background:${entry.client.color}`, title: t("chrome.backendColor"), type: "button" });
-    swatchBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openPaletteFor = openPaletteFor === entry.id ? null : entry.id; renderActiveBackends(); });
-    const content = entry.ssl ? [icon("lock", { small: true }), el("span", { text: entry.host })] : entry.host;
-    // Reuses the top-right status pill's own colour rule (panels.css's
-    // .conn-toggle.status-*) rather than inventing a parallel one here.
-    const row = el("span", { class: "btn spacer conn-toggle status-" + entry.client.connection.status }, content);
-    li.appendChild(swatchBtn);
-    li.appendChild(row);
-    li.appendChild(iconButton("close", t("chrome.removeServer"), () => removeBackend(entry.id), { danger: true }));
-    if (openPaletteFor === entry.id) li.appendChild(buildPaletteRow(entry.id));
-    activeBackendsListEl.appendChild(li);
-  }
-  if (!backends.size) activeBackendsListEl.appendChild(el("li", { class: "muted small", text: t("chrome.noActiveBackends") }));
+  for (const entry of backends.values()) activeBackendsListEl.appendChild(buildBackendCard(entry));
+  if (!backends.size) activeBackendsListEl.appendChild(el("div", { class: "muted small", text: t("chrome.noActiveBackends") }));
 }
 
 // Adds `host`/`ssl` to the pool (a no-op if that exact pair is already in
@@ -1034,12 +1050,6 @@ function addBackend(host, ssl) {
       renderModbarNow(); // Home/switch button visibility can flip on ANY backend's status, not just the focused one
       if (id !== activeBackendId) return;
       applyFocusedConnStatus();
-      // Just blanks the text here rather than going through
-      // applyFocusedGrantUI() - ds.reset() (connection.js) hasn't
-      // necessarily run yet at this exact point, so re-reading this
-      // backend's session topic right now could still echo back
-      // whatever grant it had right before dropping.
-      if (s !== "connected") grantPill.textContent = "";
       // Nothing else to do here on a drop - connection.js now clears this
       // backend's whole datastore on every close (2026-11-05), so the
       // modules() subscription right below sees an empty list and its own
@@ -1083,6 +1093,11 @@ function addBackend(host, ssl) {
       seenLogsCount = count;
     }),
     client.subscribe(client.topics.session(), (session) => {
+      // Keeps this backend's own card (grant line included) live for
+      // every session change, not just the focused backend's - same
+      // "any backend, not just the focused one" reasoning as onStatus()
+      // above calling it unconditionally too.
+      renderActiveBackends();
       // Pristine/just-reset datastore (before connect, or straight after
       // ds.reset() on a drop) - matches connection.js's own default,
       // nothing meaningful to react to yet. Without this early return,

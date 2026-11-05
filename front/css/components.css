@@ -100,6 +100,23 @@ input[type="range"]::-moz-range-thumb {
 
 .grant-pill { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
 
+/* --------------------------------------------------------- settings dialog
+ * Active backends - same .home-card look as the Home dashboard (reuses
+ * .home-grid/.home-card/.home-card-header/-title/-body/-row directly),
+ * just narrower cards since the dialog itself is narrower than the full
+ * canvas. No hover affordance here (cards aren't clickable, unlike Home's
+ * own module cards) - color swatch, status and the remove icon are each
+ * their own click target instead. */
+.settings-backend-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.settings-backend-grid .home-card { cursor: default; }
+.settings-backend-grid .home-card:hover { border-color: var(--border); box-shadow: var(--shadow-panel); }
+.settings-backend-status { font-size: 12px; }
+/* Recent servers as quick-fill chips for the form right below them
+ * (Gilles, 2026-11-05) instead of a standalone vertical list - wraps
+ * into as many rows as needed. */
+.settings-chip-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.settings-chip-group { display: inline-flex; align-items: center; gap: 2px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); padding-left: var(--space-2); }
+
 /* Sidebar nav rules removed 2026-09-25: UI3 now uses the horizontal module
    bar in panels.css (.mod-btn etc.) instead of a vertical sidebar — see
    panels.css's header comment. */
