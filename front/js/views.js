@@ -149,12 +149,11 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
     // (profile.name === ""), and base.css's own .hidden takes care of not
     // reserving blank space for it in that case.
     const profileEl = el("span", { class: "mod-btn-profile hidden" });
-    const btn = el("button", { class: "mod-btn" + (activeKey === name ? " active" : ""), title: label, onclick: () => onSelect(client.backendId, name) }, [
-      dot,
-      icon(moduleIcon(mod)),
-      el("span", { class: "mod-btn-label", text: label }),
-      profileEl,
-    ]);
+    // GlobalDatastore isn't a module instance someone names or loads a
+    // profile into like the rest of this bar - icon only, no text.
+    const iconOnly = mod && mod.infos && mod.infos.template === "globaldatastore";
+    const children = iconOnly ? [dot, icon(moduleIcon(mod))] : [dot, icon(moduleIcon(mod)), el("span", { class: "mod-btn-label", text: label }), profileEl];
+    const btn = el("button", { class: "mod-btn" + (activeKey === name ? " active" : "") + (iconOnly ? " mod-btn-icon-only" : ""), title: label, onclick: () => onSelect(client.backendId, name) }, children);
     // Unsaved profile changes (Gilles, 2026-10-15) - same indicator and
     // same underlying flag (module.profile.changed) as the params gear
     // button's own "has-changes" dot (app.js's updateParamsToggle()), just
