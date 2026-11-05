@@ -1121,8 +1121,16 @@ function addBackend(host, ssl) {
       // lands - same guard the single-client version of this code had.
       // Also resets loginShown, so a backend that drops and reconnects
       // while still denied pops the login dialog again instead of
-      // staying silent forever after the first time.
-      if (session.grantClient === null) { entry.loginShown = false; return; }
+      // staying silent forever after the first time. Still needs to
+      // reset the focused backend's own login icon here too (Gilles,
+      // 2026-11-05: everything tied to a dropped backend should
+      // disappear) - every OTHER branch below updates it, this early
+      // return was the one path left showing a stale grant/colour.
+      if (session.grantClient === null) {
+        entry.loginShown = false;
+        if (id === activeBackendId) applyFocusedGrantUI();
+        return;
+      }
       if (session.grantClient === "-1" && !entry.loginShown) {
         if (id === activeBackendId) applyFocusedGrantUI();
         entry.loginShown = true;
