@@ -1040,14 +1040,10 @@ function addBackend(host, ssl) {
       // backend's session topic right now could still echo back
       // whatever grant it had right before dropping.
       if (s !== "connected") grantPill.textContent = "";
-      // No more bounce-to-Home on a drop (there used to be one here,
-      // 2026-10-18, back when there was only one backend) - issue #256,
-      // Gilles: once reconnection is automatic (connection.js), a
-      // transient blip should be invisible, not just one less click to
-      // recover from. The open module simply stays on screen, frozen
-      // (connection.js deliberately leaves its datastore untouched
-      // through an unexpected drop), and catches up on its own once the
-      // backend comes back - no action needed here at all.
+      // Nothing else to do here on a drop - connection.js now clears this
+      // backend's whole datastore on every close (2026-11-05), so the
+      // modules() subscription right below sees an empty list and its own
+      // bounce-to-Home guard handles the rest.
     }),
     client.subscribe(client.topics.modules(), (names) => {
       if (id !== activeBackendId) return;

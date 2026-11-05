@@ -766,9 +766,19 @@ export function renderHome(backends, onSelect) {
     const allIds = [];
     const builders = {};
     for (const { id: backendId, client } of backends) {
-      const sysId = backendId + "::" + HOME_SYSTEM_ID;
-      allIds.push(sysId);
-      builders[sysId] = () => buildSystemCard(client, backendId, onReorder);
+      // Only while actually connected (Gilles, 2026-11-05: "le backend
+      // est mort, il est mort, point barre" - a dead backend's hardware
+      // reading is just as gone as everything else of its, not a
+      // special case). ds.reset() on a drop already empties
+      // topics.modules() below, which is what makes this rebuild() run
+      // in the first place; the system card just needs the same
+      // connected-only gate those module cards get for free from an
+      // empty module list.
+      if (client.connection.status === "connected") {
+        const sysId = backendId + "::" + HOME_SYSTEM_ID;
+        allIds.push(sysId);
+        builders[sysId] = () => buildSystemCard(client, backendId, onReorder);
+      }
       for (const name of client.get(client.topics.modules())) {
         const cardId = backendId + "::" + name;
         allIds.push(cardId);
