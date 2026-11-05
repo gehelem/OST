@@ -1096,13 +1096,17 @@ function addBackend(host, ssl) {
       } else if (activeView === null) {
         // First dump of the very first backend added, nothing selected
         // yet: restore whatever was on screen before the last reload,
-        // same lastview mechanism as before the pool existed, now also
-        // focusing this backend when the restored view is one of its
-        // modules.
+        // same lastview mechanism as before the pool existed - always
+        // focusing this backend (never null) regardless of which view
+        // comes back, module or not. Without this, a first-ever connect
+        // or a cleared cache (no lastview to restore) left activeBackendId
+        // null on Home, so the modbar had no focused backend's own module
+        // list to show until the user picked one by hand from Home
+        // (Gilles: "je suis oblige d'aller sur la home et cliquer sur une
+        // des vignettes").
         const last = loadLastView();
-        const isModuleLast = last && last !== "__home" && last !== "__controller";
         const stillThere = last === "__home" || last === "__controller" || client.get(client.topics.modules()).includes(last);
-        selectView(isModuleLast && stillThere ? id : null, stillThere ? last : "__home");
+        selectView(id, stillThere ? last : "__home");
       } else if (id === activeBackendId) {
         applyFocusedGrantUI();
       }
