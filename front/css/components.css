@@ -100,6 +100,23 @@ input[type="range"]::-moz-range-thumb {
 
 .grant-pill { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
 
+/* --------------------------------------------------------- settings dialog
+ * Active backends - same .home-card look as the Home dashboard (reuses
+ * .home-grid/.home-card/.home-card-header/-title/-body/-row directly),
+ * just narrower cards since the dialog itself is narrower than the full
+ * canvas. No hover affordance here (cards aren't clickable, unlike Home's
+ * own module cards) - color swatch, status and the remove icon are each
+ * their own click target instead. */
+.settings-backend-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.settings-backend-grid .home-card { cursor: default; }
+.settings-backend-grid .home-card:hover { border-color: var(--border); box-shadow: var(--shadow-panel); }
+.settings-backend-status { font-size: 12px; }
+/* Recent servers as quick-fill chips for the form right below them
+ * (Gilles, 2026-11-05) instead of a standalone vertical list - wraps
+ * into as many rows as needed. */
+.settings-chip-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.settings-chip-group { display: inline-flex; align-items: center; gap: 2px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); padding-left: var(--space-2); }
+
 /* Sidebar nav rules removed 2026-09-25: UI3 now uses the horizontal module
    bar in panels.css (.mod-btn etc.) instead of a vertical sidebar — see
    panels.css's header comment. */
@@ -550,8 +567,8 @@ input[type="range"]::-moz-range-thumb {
    are narrow, so this truncates instead of wrapping over several lines. */
 .actions-last-log { margin-top: var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* A panel's own <h3> title plus one action button, side by side (e.g. the
-   Controller screen's "Loaded modules" header + its "Kill all" button) -
+/* A panel's own <h3> title plus one action button, side by side (e.g.
+   GlobalDatastore's "Loaded modules" header + its "Kill all" button) -
    same flex/space-between shape as .params-dialog .dialog-header above,
    generalized since this one isn't scoped to a dialog. */
 .panel-header-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -559,14 +576,13 @@ input[type="range"]::-moz-range-thumb {
 
 /* ---------------------------------------------------------------- panel lists
  * Shared by docked `.panel` boxes and floating `.panel-float-body` ones -
- * Controller's own list sections (Configurations, Loaded modules) moved
- * from the former into the latter, same list look either way. */
+ * same list look either way regardless of which one a given screen uses. */
 .panel h3, .panel-float-body h3 { margin-top: 0; }
 .panel ul, .panel-float-body ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 /* flex-wrap: wrap, same as .form-row above - a generic safety net on a
    narrow column for any list row with more than one button. */
 .panel li, .panel-float-body li { display: flex; align-items: center; gap: var(--space-2); padding: 4px 0; flex-wrap: wrap; }
-/* Controller's active INDI drivers (Connect/Disconnect/Reload/Stop):
+/* The INDI panel's active drivers list (Connect/Disconnect/Reload/Stop):
    label truncates instead of pushing the buttons off the row. */
 .indi-driver-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .icon-btn-row { display: flex; gap: var(--space-2); }

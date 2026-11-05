@@ -117,6 +117,7 @@ const TEMPLATE_ICON_MAP = {
   // screen.
   indipanel: "tornado",
   stacker: "stacks",
+  globaldatastore: "manufacturing",
 };
 export function moduleIcon(mod) {
   const template = ((mod && mod.infos && mod.infos.template) || "").toLowerCase();

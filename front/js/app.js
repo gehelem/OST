@@ -8,7 +8,7 @@
 
 import { createClient, deriveUrlsFromHost, cleanHost, normalizeMediaUrl } from "../core/index.js";
 import { renderModuleView, buildParamsPanel, setDialogRoot, setQuickNavRoot, getDisableTemplates } from "./render.js";
-import { renderModbar, renderHome, renderController, renderLogin, renderLogPanel } from "./views.js";
+import { renderModbar, renderHome, renderLogin, renderLogPanel, tintHeader } from "./views.js";
 import { openCreditsDialog } from "./credits.js";
 import { el, icon, iconButton } from "./dom.js";
 import * as Panels from "./panels.js";
@@ -65,7 +65,6 @@ const settingsBoxEl = document.getElementById("controller-settings-box");
 const recentServersTitleEl = document.getElementById("recent-servers-title");
 const recentServersListEl = document.getElementById("recent-servers-list");
 const langButtonsEl = document.getElementById("lang-buttons");
-const grantPill = document.getElementById("grant-pill");
 const serverHostInput = document.getElementById("server-host");
 const serverSslToggleEl = document.getElementById("server-ssl-toggle");
 const serverSslLabelEl = document.getElementById("server-ssl-label");
@@ -94,6 +93,14 @@ function syncLangButtons() {
   const current = getLanguage();
   for (const btn of langButtonsEl.querySelectorAll(".lang-flag-btn")) btn.classList.toggle("active", btn.dataset.lang === current);
 }
+
+// Same localStorage pattern as theme/zoom below - i18n.js's own
+// currentLang is otherwise pure in-memory, so it silently fell back to
+// English on every reload (Gilles, noticed after Ctrl+Shift+R). Restored
+// here, ahead of any connect() call further down, so the very first
+// connection already requests the right language instead of "en".
+const langStored = localStorage.getItem("ostcore-ui3.lang");
+if (langStored) setLanguage(langStored);
 
 // Static chrome (this file's own top-right icon chips + the connect bar) is
 // never rebuilt from a server dump the way a module's panels are, so a
@@ -135,14 +142,63 @@ function setSsl(on) {
 }
 serverSslToggleEl.addEventListener("click", () => setSsl(!sslOn()));
 
-// Jumps straight to Controller (selectView(), below), connected or not -
-// #controller-settings-box (index.html) is one of Controller's own
-// floating panels (views.js's renderController()), not toggled open/closed
-// here.
-// Stays on whichever backend is currently focused - activeBackendId is
-// left untouched going to Controller (unlike Home, which always drops
-// focus), so this re-opens on the backend you were just looking at.
-connToggleEl.addEventListener("click", () => selectView(activeBackendId, "__controller"));
+// Plain modal now, not a dedicated view (Gilles: the old Controller
+// screen's own quicknav/floating-panel machinery served no purpose once
+// all it held was this one box) - #controller-settings-box (index.html,
+// connect/SSL/discover/language/clear-cache/credits, all wired below)
+// reparented into a dialog exactly like openParamsDialog() does for a
+// module's own Parameters box. Its own content (active backends, recent
+// servers) isn't tied to any one backend, so there's no focus to pass in,
+// unlike the old selectView(activeBackendId, "__controller") call this
+// replaces.
+// Guards against a second overlay stacking on top of the first - a real
+// risk now that maybeAutoOpenSettingsDialog() below can also call this
+// while the user already has it open by hand.
+let settingsDialogOpen = false;
+function openSettingsDialog() {
+  if (settingsDialogOpen) return;
+  settingsDialogOpen = true;
+  const overlay = el("div", { class: "dialog-overlay" });
+  const dialog = el("div", { class: "dialog" });
+  const close = () => { settingsDialogOpen = false; settingsBoxEl.classList.add("hidden"); overlay.remove(); };
+  dialog.appendChild(el("div", { class: "dialog-header" }, [
+    el("h3", { text: t("views.connectionSettings") }),
+    iconButton("close", t("common.close"), close),
+  ]));
+  settingsBoxEl.classList.remove("hidden");
+  dialog.appendChild(settingsBoxEl);
+  overlay.appendChild(dialog);
+  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
+  dialogRootEl.appendChild(overlay);
+}
+connToggleEl.addEventListener("click", openSettingsDialog);
+
+// Pops the settings dialog open on the exact event of losing the last
+// open connection - NOT on "nothing connected" as a plain state (Gilles,
+// 2026-11-05, after a first pass fired on every single page load: it must
+// only fire on a real >0-to-0 transition, something genuinely connected
+// a moment ago and just stopped being true, never on "hasn't connected
+// yet" at boot or mid-retry). `everConnected` only ever flips true once a
+// backend actually reaches "connected" - until then this is a no-op by
+// construction, reload or not, however many backoff attempts are still
+// in flight. Re-armed each time something reconnects, so a dialog the
+// user dismissed by hand doesn't keep popping back open on every
+// following retry tick while still down.
+let everConnected = false;
+function maybeAutoOpenSettingsDialog() {
+  const nowConnected = [...backends.values()].some((e) => e.client.connection.status === "connected");
+  if (nowConnected) { everConnected = true; return; }
+  if (!everConnected) return;
+  everConnected = false;
+  if (settingsDialogOpen) return; // already open by hand, nothing more to do
+  // activeView stays null until the very first session dump ever sets it
+  // (see the session() subscription below) - force it to Home first so
+  // the NEXT renderContentNow() (e.g. the user hitting Connect from right
+  // here) doesn't fall into the "nothing to show" fallback and yank
+  // settingsBoxEl back out of this dialog (caught live).
+  if (activeView === null) selectView(null, "__home");
+  openSettingsDialog();
+}
 loginToggleEl.addEventListener("click", () => { const fc = focusedClient(); if (fc) renderLogin(fc); });
 // Gilles, 2026-10-03: "quand on clique depuis un module ca selectionne
 // les messages du module" - isModuleView()/activeView defined further
@@ -202,7 +258,7 @@ window.addEventListener("orientationchange", queueTopRightCollapseUpdate);
 
 setDialogRoot(document.getElementById("dialog-root"));
 
-let activeView = null; // module name, or "__home"/"__controller", or null
+let activeView = null; // module name, or "__home", or null
 let contentDispose = null; // disposes whatever subscriptions the current content view opened
 // A bespoke template's own optional PANEL_LAYOUT export (templates/
 // guider.js, etc. - Gilles, 2026-10-24: per-template reorganize rules,
@@ -266,27 +322,26 @@ function forgetActiveBackend(host, ssl) {
   saveActivePool(loadActivePool().filter((e) => backendIdFor(e.host, e.ssl) !== backendIdFor(host, ssl)));
 }
 
-// Lives inside #controller-settings-box (index.html) rather than on a
-// separate "not connected" screen - Gilles, 2026-10-18: disconnecting
-// while already on Controller used to bounce back to that other screen
-// instead of staying put, losing the current context for no reason, so
-// this needed to be reachable from Controller itself, connected or not,
-// same as the host/SSL fields right below it. Rebuilt
-// (not just toggled) on every call - the list of entries, not just their
-// labels, can change (saveHistory()/removeHistory()).
+// Lives inside #controller-settings-box (index.html), the settings
+// dialog's own content (openSettingsDialog() below) - reachable
+// regardless of connection status, same as the host/SSL fields right
+// below it. Rebuilt (not just toggled) on every call - the list of
+// entries, not just their labels, can change (saveHistory()/
+// removeHistory()). Quick-fill chips (Gilles, 2026-11-05) instead of a
+// standalone vertical list - these exist to feed the host/SSL form right
+// below them, so they're grouped with it now instead of reading as their
+// own destination.
 function renderRecentServers() {
   recentServersListEl.innerHTML = "";
   const history = loadHistory();
   for (const h of history) {
-    const li = el("li");
     const content = h.ssl ? [icon("lock", { small: true }), el("span", { text: h.host })] : h.host;
-    const btn = el("button", { class: "btn spacer" }, content);
+    const btn = el("button", { class: "btn btn-sm" }, content);
     btn.addEventListener("click", () => { serverHostInput.value = h.host; setSsl(!!h.ssl); document.getElementById("connect-btn").click(); });
-    li.appendChild(btn);
-    li.appendChild(iconButton("close", t("chrome.removeServer"), () => { removeHistory(h.host); renderRecentServers(); }, { danger: true }));
-    recentServersListEl.appendChild(li);
+    const group = el("span", { class: "settings-chip-group" }, [btn, iconButton("close", t("chrome.removeServer"), () => { removeHistory(h.host); renderRecentServers(); }, { danger: true })]);
+    recentServersListEl.appendChild(group);
   }
-  if (!history.length) recentServersListEl.appendChild(el("li", { class: "muted small", text: t("chrome.noHistoryYet") }));
+  if (!history.length) recentServersListEl.appendChild(el("span", { class: "muted small", text: t("chrome.noHistoryYet") }));
 }
 
 // The active view survives a reload (Gilles, 2026-09-27: "apres un f5 je ne
@@ -294,7 +349,7 @@ function renderRecentServers() {
 // remanent") — persisted on every real selectView() call, restored once the
 // post-reconnect dump lands (see the session subscription below), but only
 // if it still resolves to something real: a module name that's no longer
-// loaded falls back to Controller, same as never having a saved view at all.
+// loaded falls back to Home, same as never having a saved view at all.
 function loadLastView() {
   try { return localStorage.getItem("ostcore-ui3.lastview") || null; } catch (e) { return null; }
 }
@@ -463,7 +518,12 @@ document.addEventListener("click", (ev) => {
 
 function renderBackendSwitchList() {
   backendSwitchListEl.innerHTML = "";
+  // Connected only (Gilles, 2026-11-05) - same reasoning as the toggle
+  // button's own visibility (views.js's renderModbar()): a backend stuck
+  // retrying isn't a real switch target, listing it just invites a dead
+  // click (switchToBackend() already no-ops on one with zero modules).
   for (const entry of backends.values()) {
+    if (entry.client.connection.status !== "connected") continue;
     const btn = el("button", { class: "btn" + (entry.id === activeBackendId ? " active" : "") }, [
       colorSwatch(entry.client.color),
       el("span", { text: entry.host }),
@@ -473,16 +533,17 @@ function renderBackendSwitchList() {
   }
 }
 
-// Opens the clicked backend's first loaded module - no attempt to
-// remember a per-backend "last open module" in this slice, always lands
-// on the first one; a backend with zero modules loaded is a silent
-// no-op (edge case, not expected in practice - every backend carries at
-// least GlobalDatastore).
+// Opens whichever module was last open on the clicked backend
+// (entry.lastModule, set by selectView() above) if it's still loaded,
+// else its first module - a backend with zero modules loaded is a
+// silent no-op (edge case, not expected in practice - every backend
+// carries at least GlobalDatastore).
 function switchToBackend(id) {
   const entry = backends.get(id);
   if (!entry) return;
   const names = entry.client.get(entry.client.topics.modules()) || [];
-  if (names.length) selectView(id, names[0]);
+  if (!names.length) return;
+  selectView(id, entry.lastModule && names.includes(entry.lastModule) ? entry.lastModule : names[0]);
 }
 
 // ---- parameters modal --------------------------------------------------
@@ -497,6 +558,11 @@ function switchToBackend(id) {
 // already uses — reused here rather than inventing a second modal pattern.
 
 function isModuleView() {
+  // "__controller" can never be saved as lastview again (its only
+  // selectView() call site is gone, replaced by openSettingsDialog()) -
+  // kept here only so a value saved before this change doesn't get
+  // treated as a real module name for the one render before the modules()
+  // bounce-to-home below self-heals it.
   return activeView && activeView !== "__home" && activeView !== "__controller";
 }
 
@@ -642,15 +708,17 @@ for (const btn of langButtonsEl.querySelectorAll(".lang-flag-btn")) {
   btn.addEventListener("click", () => {
     const lang = btn.dataset.lang;
     setLanguage(lang);
+    localStorage.setItem("ostcore-ui3.lang", lang);
     applyStaticLabels();
     // Everything server-sourced (property/element labels) follows this same
     // language once the server's own reply comes back, re-triggering each
     // module's own client.subscribe() callback and rebuilding its panels —
     // that rebuild is also what picks up this file's own local i18n.t()
     // calls for free. Views NOT driven by a module subscription (system
-    // views, login, Controller) don't get that free ride, so force them
-    // explicitly here too. Every connected backend in the pool, not just
-    // the focused one - the language is a per-connection server setting
+    // views, login, the settings dialog) don't get that free ride, so
+    // force them explicitly here too. Every connected backend in the
+    // pool, not just the focused one - the language is a per-connection
+    // server setting
     // (DU's own payload), not something to leave out of sync in the
     // background.
     for (const entry of backends.values()) if (entry.client.connection.status === "connected") entry.client.setLanguage(lang);
@@ -666,9 +734,8 @@ for (const btn of langButtonsEl.querySelectorAll(".lang-flag-btn")) {
 applyStaticLabels();
 
 // Credits - also the front/backend build info now (gitdata.json/
-// controllerdata.git), credits.js's own openCreditsDialog(). Same
-// focused-or-first resolution as Controller (openCreditsDialog() shows
-// one specific backend's build info, never several at once).
+// controllerdata.git), credits.js's own openCreditsDialog() - shows one
+// specific backend's build info, never several at once.
 creditsBtnEl.addEventListener("click", () => {
   const e = focusedEntry() || firstPoolEntry();
   if (e) openCreditsDialog(e.client);
@@ -690,40 +757,47 @@ function renderModbarNow() {
 
 // Two mutually-exclusive content modes: a module renders as a set of
 // floating panels directly on #panel-layer (see render.js/panels.js — no
-// single node comes back for those); Controller/the connect screen are
-// conventional "docked" full-width views appended to #docked-view. Only
-// one of the two containers is shown at a time.
+// single node comes back for those); Home (and the bare connection box
+// before any backend's first session dump) are conventional "docked"
+// full-width views appended to #docked-view. Only one of the two
+// containers is shown at a time.
 function renderContentNow() {
   if (contentDispose) { contentDispose(); contentDispose = null; }
   Panels.clear();
   dockedViewEl.innerHTML = "";
 
   const isModule = isModuleView();
-  // Controller renders its own sections as floating panels too (same
-  // panel-layer/quicknav mechanism as a module), alongside its docked
-  // settings box - so it needs the quicknav bar on, unlike Home.
-  const isController = activeView === "__controller";
 
   // A bespoke template (templates/index.js) wins over the generic,
   // level1-grouped renderer when infos.template names one we have — see
   // templates/index.js's header for the fallback-safety note.
-  // getDisableTemplates(activeView) (the Parameters box's own per-module
-  // dev-mode checkbox, render.js) forces the generic one for THIS module
-  // regardless, Gilles: "je suis certain de pouvoir toucher toutes les
-  // proprietes lorsque le template n'est pas encore bien determine".
-  // The FOCUSED backend's client, or null outside a module view (Home/
-  // Controller resolve their own client separately below) - a module
-  // view only ever shows one backend's own modules (issue #256's
-  // "affichage d'un module inchangé" direction), never a mix.
+  // getDisableTemplates(backendId, activeView) (the Parameters box's own
+  // per-(backend, module) dev-mode checkbox, render.js) forces the generic
+  // one for THIS module on THIS backend regardless, Gilles: "je suis
+  // certain de pouvoir toucher toutes les proprietes lorsque le template
+  // n'est pas encore bien determine" - scoped by backend too since
+  // 2026-11-05 ("etancheite totale"), two backends can each load a module
+  // of the same name.
+  // The FOCUSED backend's client, or null outside a module view (Home
+  // resolves its own client separately below) - a module view only ever
+  // shows one backend's own modules (issue #256's "affichage d'un module
+  // inchangé" direction), never a mix.
   const fc = isModule ? focusedClient() : null;
   const mod = isModule && fc && fc.get(fc.topics.module(activeView));
-  const bespoke = isModule && !getDisableTemplates(activeView) && mod && templates[mod.infos.template];
+  const bespoke = isModule && fc && !getDisableTemplates(fc.backendId, activeView) && mod && templates[mod.infos.template];
   // A bespoke template can opt out of the floating #panel-layer entirely
   // (its own `DOCKED` export - indipanel.js is the one case so far, see
   // its own header) in favor of #docked-view instead, same container
-  // Home/Controller already use - needed here, ahead of the dockedViewEl
-  // toggle just below, which decides between the two containers.
+  // Home already uses - needed here, ahead of the dockedViewEl toggle
+  // just below, which decides between the two containers.
   const docked = !!(bespoke && bespoke.DOCKED);
+  // A bespoke template can also opt out of #quicknav entirely (its own
+  // `NO_QUICKNAV` export - globaldatastore.js is the one case so far) when
+  // it has no nav entries of its own AND no use for the Parameters/gear
+  // button either (its own single always-"default" profile has its own
+  // plain Save action built into the screen instead) - otherwise that
+  // button would be the only thing left in an otherwise-empty bar.
+  const noQuicknav = !!(bespoke && bespoke.NO_QUICKNAV);
 
   // #panel-layer stays visible regardless of isModule now (Gilles,
   // 2026-10-06: "sur la home, on doit pouvoir ouvrir les logs (sans
@@ -731,17 +805,20 @@ function renderContentNow() {
   // log panel (views.js's renderLogPanel(), panels.js's own
   // `persistent:true`) lives inside #panel-layer and survives
   // Panels.clear() by design, but hiding its whole ANCESTOR container
-  // whenever a docked view (Home/Controller) was active made it invisible
-  // and unclickable there regardless. Safe to leave it always on:
+  // whenever a docked view (Home) was active made it invisible and
+  // unclickable there regardless. Safe to leave it always on:
   // #panel-layer itself is pointer-events:none (panels.css),
   // so it doesn't block anything over empty space, and Panels.clear()
   // (above) already wipes every non-persistent (per-module) panel on
   // every call to this function, docked view or not.
   dockedViewEl.classList.toggle("hidden", isModule && !docked);
-  // #quicknav's own visibility follows the module/controller view
-  // directly, not whether it has nav entries to show — the actions zone
-  // (params) is still relevant for a module with zero level1 groups.
-  quicknavEl.classList.toggle("hidden", !isModule && !isController);
+  // #quicknav's own visibility follows the module view directly, not
+  // whether it has nav entries to show — the actions zone (params) is
+  // still relevant for a module with zero level1 groups, except when
+  // the template itself says it has no use for either (noQuicknav
+  // above). Settings is a plain modal now, not a view of its own, so
+  // there's no other case left that needs the bar.
+  quicknavEl.classList.toggle("hidden", !isModule || noQuicknav);
   // Hide/show-all and reorganize only mean anything against the floating
   // #panel-layer - a docked template has no panels for either to act on.
   hideAllToggleEl.classList.toggle("hidden", docked);
@@ -757,7 +834,11 @@ function renderContentNow() {
     // reads clearly as "this module's own first-ever open" rather than
     // relying on that incidental timing.
     const isFreshScope = !docked && !Panels.hasSavedLayout(fc.backendId + "::" + activeView);
-    const result = bespoke ? bespoke.mount(fc, activeView) : renderModuleView(fc, activeView);
+    // renderContentNow passed through as a third arg - same role as
+    // buildParamsPanel's own onTemplateToggle below, for a bespoke
+    // template that embeds the disable-templates checkbox itself
+    // (globaldatastore.js, which has no Parameters box to put it in).
+    const result = bespoke ? bespoke.mount(fc, activeView, renderContentNow) : renderModuleView(fc, activeView);
     if (docked) dockedViewEl.appendChild(result.node);
     // A cleared cache or a module opened for the very first time starts
     // already organized instead of at each panel's own hardcoded default
@@ -778,19 +859,14 @@ function renderContentNow() {
   if (activeView === "__home") {
     result = renderHome([...backends.values()], selectView);
   } else {
-    // Controller (and the fallback below): the focused backend's client,
-    // or the pool's first entry when nothing is focused yet - Controller
-    // always operates on one specific backend, never several at once.
-    const e = focusedEntry() || firstPoolEntry();
-    if (e) {
-      result = renderController(e.client, settingsBoxEl);
-    } else {
-      // Truly empty pool (no backend ever added, or the last one just
-      // removed) - nothing to build a full Controller view around yet,
-      // just surface the bare connection/settings box itself.
-      settingsBoxEl.classList.remove("hidden");
-      result = { node: settingsBoxEl, dispose: null };
-    }
+    // Neither Home nor a module - realistically only the very first
+    // render of all, before any backend's session dump has set a real
+    // view yet (activeView still null), or a stale "__controller"
+    // lastview from before settings became a modal (isModuleView()
+    // guards that one out above) - same bare connection/settings box
+    // either way, nothing else to show yet.
+    settingsBoxEl.classList.remove("hidden");
+    result = { node: settingsBoxEl, dispose: null };
   }
   dockedViewEl.appendChild(result.node);
   contentDispose = result.dispose || null;
@@ -799,13 +875,20 @@ function renderContentNow() {
 
 // `backendId` is null for "__home" (never tied to one backend) and for
 // any other non-module destination where the caller has nothing more
-// specific to say - "__controller"'s own call site passes the current
-// activeBackendId back in deliberately, to stay on whichever backend
-// was last focused instead of losing that context.
+// specific to say.
 function selectView(backendId, key) {
   activeBackendId = backendId;
   activeView = key;
   saveLastView(key);
+  // Per-backend memory (Gilles, 2026-11-05: switching to another backend
+  // and back landed on its first module again, not whatever was open
+  // before switching away) - only real module names, not "__home"/
+  // "__controller", so going to Home doesn't erase what was open on this
+  // backend; switchToBackend() below reads this back.
+  if (backendId && key && key !== "__home" && key !== "__controller") {
+    const entry = backends.get(backendId);
+    if (entry) entry.lastModule = key;
+  }
   // Pulls the newly-focused backend's already-known session state
   // immediately, rather than waiting for its next session push (which
   // may not come for a while - a focus change is a local event, not a
@@ -857,19 +940,21 @@ function applyFocusedConnStatus() {
 }
 
 // Re-applies the FOCUSED backend's already-known grant/login state to the
-// shared chrome (grantPill/loginToggleEl) - called on every focus change
+// shared chrome (loginToggleEl) - called on every focus change
 // (selectView()) since switching focus is a local event the backend's own
 // session topic won't re-push on its own, and whenever that backend's
-// session actually changes while it stays focused (see addBackend()).
+// session actually changes while it stays focused (see addBackend()). The
+// grant text itself now lives per-card in the settings dialog's own
+// Active backends grid (buildBackendCard() below) instead of here - each
+// backend has its own, showing just the focused one made no sense once
+// there could be several.
 function applyFocusedGrantUI() {
   const fc = focusedClient();
   const session = fc && fc.get(fc.topics.session());
   if (!session || session.grantClient === null) {
-    grantPill.textContent = "";
     loginToggleEl.classList.add("hidden");
     return;
   }
-  grantPill.textContent = `grant: client=${session.grantClient} server=${session.grantServer}`;
   // Gilles, 2026-10-03: "ajoute un bouton ... si grantserver != 0" - "0"
   // means the server grants full access to everyone (OST/src/
   // wshandler.cpp's own WShandler ctor: mServerGrant "0"/"1"/"2"), no
@@ -944,26 +1029,40 @@ function buildPaletteRow(id) {
   return row;
 }
 
-// Mirrors renderRecentServers() (the plain history list above) but for
-// the pool itself - one row per ACTIVE backend (color swatch + status +
-// host + a remove button), not just a known host to reconnect to.
+// Mirrors renderRecentServers() (the chip row above) but for the pool
+// itself - one card per ACTIVE backend, same .home-card look as the Home
+// dashboard's own cards (tintHeader() reused directly), not just a known
+// host to reconnect to. Each backend's own grant/session state (Gilles,
+// 2026-11-05: "le grant devrait etre associe au host") shows right on
+// its own card now, instead of a single global line that could only
+// ever reflect whichever backend happened to be focused.
+function buildBackendCard(entry) {
+  const status = entry.client.connection.status;
+  const swatchBtn = el("button", { class: "color-swatch-btn", style: `background:${entry.client.color}`, title: t("chrome.backendColor"), type: "button" });
+  swatchBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openPaletteFor = openPaletteFor === entry.id ? null : entry.id; renderActiveBackends(); });
+  const hostContent = entry.ssl ? [icon("lock", { small: true }), el("span", { text: entry.host })] : [el("span", { text: entry.host })];
+  const header = el("div", { class: "home-card-header" }, [
+    swatchBtn,
+    el("span", { class: "home-card-title spacer" }, hostContent),
+    iconButton("close", t("chrome.removeServer"), () => removeBackend(entry.id), { danger: true }),
+  ]);
+  tintHeader(header, entry.client.color);
+  const body = el("div", { class: "home-card-body" });
+  // Reuses the top-right status pill's own colour rule (panels.css's
+  // .conn-toggle.status-*) rather than inventing a parallel one here.
+  body.appendChild(el("span", { class: "settings-backend-status conn-toggle status-" + status, text: t("status." + status) }));
+  const session = entry.client.get(entry.client.topics.session());
+  if (session && session.grantClient !== null) {
+    body.appendChild(el("div", { class: "grant-pill", text: `grant: client=${session.grantClient} server=${session.grantServer}` }));
+  }
+  const card = el("div", { class: "home-card" }, [header, body]);
+  if (openPaletteFor === entry.id) card.appendChild(buildPaletteRow(entry.id));
+  return card;
+}
 function renderActiveBackends() {
   activeBackendsListEl.innerHTML = "";
-  for (const entry of backends.values()) {
-    const li = el("li");
-    const swatchBtn = el("button", { class: "color-swatch-btn", style: `background:${entry.client.color}`, title: t("chrome.backendColor"), type: "button" });
-    swatchBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openPaletteFor = openPaletteFor === entry.id ? null : entry.id; renderActiveBackends(); });
-    const content = entry.ssl ? [icon("lock", { small: true }), el("span", { text: entry.host })] : entry.host;
-    // Reuses the top-right status pill's own colour rule (panels.css's
-    // .conn-toggle.status-*) rather than inventing a parallel one here.
-    const row = el("span", { class: "btn spacer conn-toggle status-" + entry.client.connection.status }, content);
-    li.appendChild(swatchBtn);
-    li.appendChild(row);
-    li.appendChild(iconButton("close", t("chrome.removeServer"), () => removeBackend(entry.id), { danger: true }));
-    if (openPaletteFor === entry.id) li.appendChild(buildPaletteRow(entry.id));
-    activeBackendsListEl.appendChild(li);
-  }
-  if (!backends.size) activeBackendsListEl.appendChild(el("li", { class: "muted small", text: t("chrome.noActiveBackends") }));
+  for (const entry of backends.values()) activeBackendsListEl.appendChild(buildBackendCard(entry));
+  if (!backends.size) activeBackendsListEl.appendChild(el("div", { class: "muted small", text: t("chrome.noActiveBackends") }));
 }
 
 // Adds `host`/`ssl` to the pool (a no-op if that exact pair is already in
@@ -990,7 +1089,7 @@ function addBackend(host, ssl) {
   // before keeps whatever color was explicitly picked for it last time.
   client.color = loadBackendColor(id) || BACKEND_COLOR_PALETTE[backends.size % BACKEND_COLOR_PALETTE.length];
 
-  const entry = { id, client, host, ssl, loginShown: false, unsubscribers: [] };
+  const entry = { id, client, host, ssl, loginShown: false, lastModule: null, unsubscribers: [] };
   backends.set(id, entry);
   saveHistory({ host, ssl });
   rememberActiveBackend(host, ssl);
@@ -1000,22 +1099,13 @@ function addBackend(host, ssl) {
     client.onStatus((s) => {
       renderActiveBackends();
       renderModbarNow(); // Home/switch button visibility can flip on ANY backend's status, not just the focused one
+      maybeAutoOpenSettingsDialog();
       if (id !== activeBackendId) return;
       applyFocusedConnStatus();
-      // Just blanks the text here rather than going through
-      // applyFocusedGrantUI() - ds.reset() (connection.js) hasn't
-      // necessarily run yet at this exact point, so re-reading this
-      // backend's session topic right now could still echo back
-      // whatever grant it had right before dropping.
-      if (s !== "connected") grantPill.textContent = "";
-      // No more bounce-to-Home on a drop (there used to be one here,
-      // 2026-10-18, back when there was only one backend) - issue #256,
-      // Gilles: once reconnection is automatic (connection.js), a
-      // transient blip should be invisible, not just one less click to
-      // recover from. The open module simply stays on screen, frozen
-      // (connection.js deliberately leaves its datastore untouched
-      // through an unexpected drop), and catches up on its own once the
-      // backend comes back - no action needed here at all.
+      // Nothing else to do here on a drop - connection.js now clears this
+      // backend's whole datastore on every close (2026-11-05), so the
+      // modules() subscription right below sees an empty list and its own
+      // bounce-to-Home guard handles the rest.
     }),
     client.subscribe(client.topics.modules(), (names) => {
       if (id !== activeBackendId) return;
@@ -1055,6 +1145,11 @@ function addBackend(host, ssl) {
       seenLogsCount = count;
     }),
     client.subscribe(client.topics.session(), (session) => {
+      // Keeps this backend's own card (grant line included) live for
+      // every session change, not just the focused backend's - same
+      // "any backend, not just the focused one" reasoning as onStatus()
+      // above calling it unconditionally too.
+      renderActiveBackends();
       // Pristine/just-reset datastore (before connect, or straight after
       // ds.reset() on a drop) - matches connection.js's own default,
       // nothing meaningful to react to yet. Without this early return,
@@ -1065,8 +1160,16 @@ function addBackend(host, ssl) {
       // lands - same guard the single-client version of this code had.
       // Also resets loginShown, so a backend that drops and reconnects
       // while still denied pops the login dialog again instead of
-      // staying silent forever after the first time.
-      if (session.grantClient === null) { entry.loginShown = false; return; }
+      // staying silent forever after the first time. Still needs to
+      // reset the focused backend's own login icon here too (Gilles,
+      // 2026-11-05: everything tied to a dropped backend should
+      // disappear) - every OTHER branch below updates it, this early
+      // return was the one path left showing a stale grant/colour.
+      if (session.grantClient === null) {
+        entry.loginShown = false;
+        if (id === activeBackendId) applyFocusedGrantUI();
+        return;
+      }
       if (session.grantClient === "-1" && !entry.loginShown) {
         if (id === activeBackendId) applyFocusedGrantUI();
         entry.loginShown = true;
@@ -1074,13 +1177,20 @@ function addBackend(host, ssl) {
       } else if (activeView === null) {
         // First dump of the very first backend added, nothing selected
         // yet: restore whatever was on screen before the last reload,
-        // same lastview mechanism as before the pool existed, now also
-        // focusing this backend when the restored view is one of its
-        // modules.
+        // same lastview mechanism as before the pool existed - always
+        // focusing this backend (never null) regardless of which view
+        // comes back, module or not. Without this, a first-ever connect
+        // or a cleared cache (no lastview to restore) left activeBackendId
+        // null on Home, so the modbar had no focused backend's own module
+        // list to show until the user picked one by hand from Home
+        // (Gilles: "je suis oblige d'aller sur la home et cliquer sur une
+        // des vignettes").
         const last = loadLastView();
-        const isModuleLast = last && last !== "__home" && last !== "__controller";
-        const stillThere = last === "__home" || last === "__controller" || client.get(client.topics.modules()).includes(last);
-        selectView(isModuleLast && stillThere ? id : null, stillThere ? last : "__home");
+        // A stale "__controller" (saved before settings became a modal)
+        // falls through to the "__home" default below, same as any other
+        // no-longer-valid value.
+        const stillThere = last === "__home" || client.get(client.topics.modules()).includes(last);
+        selectView(id, stillThere ? last : "__home");
       } else if (id === activeBackendId) {
         applyFocusedGrantUI();
       }
@@ -1088,9 +1198,9 @@ function addBackend(host, ssl) {
   );
 
   client.connect(urls.wsUrl, { language: getLanguage() });
-  // Home/Controller both resolve their client(s) fresh on every render
-  // (renderContentNow()) rather than caching anything about the pool, so
-  // a newly added backend just needs that render to happen once more.
+  // Home resolves its client list fresh on every render (renderContentNow())
+  // rather than caching anything about the pool, so a newly added backend
+  // just needs that render to happen once more.
   refreshContentForPoolChange();
 }
 
@@ -1110,29 +1220,16 @@ function removeBackend(id) {
   refreshContentForPoolChange();
 }
 
-// Shared by addBackend()/removeBackend() - only Home/Controller need to
-// react to the pool itself changing (both resolve their client(s) fresh
-// on every render, see renderContentNow()). Deferred out on "__controller"
-// specifically: the button that triggered this (Connect, or a backend
-// row's own remove icon) lives INSIDE the very "Connection & settings"
-// panel a synchronous renderContentNow() would tear down here - tearing
-// it down while the SAME click is still being handled left an orphaned,
-// empty panel behind (Panels.clear() had already forgotten it, but the
-// ancestor panel's own "click raises this panel" listener - a real,
-// trusted click, its bubble phase apparently scheduled by the browser
-// as its own step rather than inline with the rest of this same click -
-// fired on the now-detached node afterwards and reinserted it right
-// back in). A same-tick queueMicrotask() defer was NOT enough to dodge
-// this - confirmed live (Playwright + a real multi-backend session,
-// 2026-11-02): a script-dispatched el.click() never showed the bug, only
-// a real/CDP-simulated trusted click did, consistently, with that
-// ancestor listener measurably firing a few ms after this function's own
-// microtask had already run. setTimeout(fn, 0) (a macrotask, waits for
-// the browser's own input handling to fully settle, not just this tick's
-// JS) is what actually avoids the race. Home has no such risk (its cards
-// are plain DOM, not Panels-managed), so it stays synchronous.
+// Shared by addBackend()/removeBackend() - only Home needs to react to
+// the pool itself changing (it resolves its client list fresh on every
+// render, see renderContentNow()). The Connect button and each backend
+// row's own remove icon used to live INSIDE a Panels-managed floating
+// panel (the old Controller screen) - a synchronous render from here
+// while that same click was still bubbling raced its "click raises this
+// panel" listener and left an orphaned panel behind. Settings is a plain
+// modal now (its own dialog-root, untouched by this function), so that
+// race no longer applies and this can stay synchronous unconditionally.
 function refreshContentForPoolChange() {
-  if (activeView === "__controller") { setTimeout(renderContentNow, 0); return; }
   if (activeView === "__home" || activeView === null) renderContentNow();
 }
 
@@ -1156,3 +1253,7 @@ if (activePool.length) {
 } else {
   addBackend(serverHostInput.value, sslOn());
 }
+// No separate boot-time check needed here (there used to be one) -
+// maybeAutoOpenSettingsDialog() only ever acts once something has
+// genuinely connected and then stopped being true, which by definition
+// can't have happened yet at this exact point, pool empty or not.

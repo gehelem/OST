@@ -15,8 +15,8 @@
 //
 // DOCKED, read by app.js's renderContentNow(): opts this module out of the
 // floating #panel-layer entirely (no Panels.make() calls at all here) in
-// favor of #docked-view, the same container Home/Controller already use -
-// see app.js's own doc comment on the two containers.
+// favor of #docked-view, the same container Home already uses - see
+// app.js's own doc comment on the two containers.
 
 import { buildLayout, fillLevel1Panel, updateQuickNav, getQuickNavButton } from "../render.js";
 import { el } from "../dom.js";

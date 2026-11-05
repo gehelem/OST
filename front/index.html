@@ -140,42 +140,51 @@
              Gilles, 2026-10-18: used to fold out a dropdown (#conn-panel,
              now gone) listing Controller/Files/Logs as an extra menu to
              pick from, one extra step to reach what was wanted most of
-             the time. Jumps straight to the Controller screen instead
-             (app.js's own selectView()), connected or not -
-             #controller-settings-box below is what used to be that
-             dropdown's own content, now one of Controller's own boxes
-             instead of a menu of its own. -->
+             the time. 2026-11-05: opens a plain modal dialog instead
+             (app.js's own openSettingsDialog()), connected or not -
+             #controller-settings-box below is that dialog's own content. -->
         <button id="conn-toggle" class="glass icon-chip conn-toggle" type="button">
           <span class="material-icons">power_settings_new</span>
         </button>
       </div>
       <!-- Was #conn-panel, a dropdown folded out from the button above -
-           now a plain Controller box (views.js's renderController()
-           reparents this whole node into its own panel-grid, first
-           position), same .panel styling as every other box there, no
+           now the settings dialog's own content (app.js's own
+           openSettingsDialog() reparents this whole node into its dialog),
+           same .panel styling as every other box there, no
            dropdown-specific CSS left to carry. Detached from the document
-           (this spot in the markup) whenever Controller isn't the active
-           view. -->
+           (this spot in the markup) whenever the dialog isn't open. -->
       <div id="controller-settings-box" class="hidden">
         <!-- Gilles, 2026-10-18: used to live only on the separate
              "not connected" welcome screen (now gone - that screen only
              ever showed before the very first connect, and disconnecting
-             while already on Controller bounced back to it, losing the
-             current context, instead of staying put). Filled/refreshed by
-             app.js's renderRecentServers() - a plain list, not rebuilt by
-             renderController() like the boxes below it, since this one's
+             while already on it bounced back to it, losing the current
+             context, instead of staying put). Filled/refreshed by
+             app.js's renderRecentServers() - a plain list, not rebuilt
+             alongside the rest of the dialog, since this one's
              own buttons (app.js's loadHistory()/removeHistory()) have
              nothing to do with any live server data. -->
+        <!-- Three clear zones now (Gilles, 2026-11-05: the previous flat
+             stack of sections "un peu trop en vrac") instead of one long
+             vertical flow: backends you're already on, a form to add one
+             more (recent hosts as quick-fill suggestions right next to
+             it), then client-only preferences/utilities last. -->
+
+        <!-- ---- Zone 1: backends already in the pool ---- -->
         <!-- Issue #256: several backends can be connected at once now
-             (app.js's pool, addBackend()/removeBackend()) - this list is
-             the active ones (status + a remove button each), separate
-             from the plain "known hosts" history right below it. -->
+             (app.js's pool, addBackend()/removeBackend()) - one card per
+             entry (status, colour, grant - buildBackendCard() below),
+             grid-wrapped now that a modal has the width for it instead of
+             the old narrow floating-panel list. -->
         <div class="muted small" id="active-backends-title"></div>
-        <ul id="active-backends-list"></ul>
+        <div class="home-grid settings-backend-grid" id="active-backends-list"></div>
         <div class="settings-sep"></div>
+
+        <!-- ---- Zone 2: add a backend ---- -->
+        <!-- Recent hosts are quick-fill suggestions for the form right
+             below, not a destination of their own - chips instead of a
+             standalone list, grouped with what they actually feed. -->
         <div class="muted small" id="recent-servers-title"></div>
-        <ul id="recent-servers-list"></ul>
-        <div class="settings-sep"></div>
+        <div class="settings-chip-row" id="recent-servers-list"></div>
         <!-- Gilles, 2026-10-06: "les deux zones qui servent a fixer
              l'url dans les settings sont lourdes et redondantes ...
              une seule zone de saisie, juste l'url sans http/https ou
@@ -202,6 +211,21 @@
           <button id="discover-btn" class="btn btn-sm" type="button"><span class="material-icons" style="font-size:15px;vertical-align:middle">wifi_find</span> <span id="discover-btn-label">Discover</span></button>
         </div>
         <div id="discover-results" class="discover-results"></div>
+        <!-- Adds to the pool above rather than replacing a single
+             connection (issue #256) - disconnecting one is now a
+             per-card action in #active-backends-list instead of this one
+             global button. -->
+        <div class="form-row">
+          <button id="connect-btn" class="btn btn-primary"><span class="material-icons">power</span><span id="connect-btn-label">Connect</span></button>
+        </div>
+        <div class="settings-sep"></div>
+
+        <!-- ---- Zone 3: client-only preferences/utilities ---- -->
+        <!-- Language is a client setting (mostly ends up in localStorage,
+             see CLAUDE.md's own framing of this module's scope), not a
+             connection concern - grouped here instead of sitting between
+             the host field and Connect where it used to read like part
+             of that form. -->
         <!-- Flag buttons instead of a <select> - one click, no dropdown
              to open first. -->
         <div class="form-row" id="lang-buttons">
@@ -211,15 +235,6 @@
           <button class="lang-flag-btn" data-lang="it" type="button" title="Italiano">🇮🇹</button>
           <button class="lang-flag-btn" data-lang="es" type="button" title="Español">🇪🇸</button>
         </div>
-        <!-- Adds to the pool above rather than replacing a single
-             connection (issue #256) - disconnecting one is now a
-             per-row action in #active-backends-list instead of this one
-             global button. -->
-        <div class="form-row">
-          <button id="connect-btn" class="btn btn-primary"><span class="material-icons">power</span><span id="connect-btn-label">Connect</span></button>
-        </div>
-        <div id="grant-pill" class="grant-pill"></div>
-        <div class="settings-sep"></div>
         <!-- Gilles, 2026-10-02, after a stale localStorage value left his
              regular Chrome profile's planetarium blank (stars gone, panels
              still there) while a fresh profile/private window rendered

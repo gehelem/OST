@@ -48,7 +48,11 @@ export class Connection {
    * The public, fresh/user-initiated entry point - also used for the
    * very first connection. An automatic reconnect attempt (issue #256,
    * _scheduleReconnect() below) calls _openSocket() directly instead,
-   * deliberately skipping the reset below - see that method's own comment.
+   * skipping the backoff-state reset below (_reconnectAttempts, the
+   * _manualClose flip) - a retry must not look like a brand new
+   * connection to that bookkeeping. The datastore itself needs no
+   * special handling either way: the "close" that preceded this retry
+   * already cleared it.
    */
   connect(url, opts) {
     this.url = url;
@@ -62,9 +66,8 @@ export class Connection {
 
   /** The actual WebSocket creation, split out of connect() so an automatic
    * reconnect attempt can re-run just this part - reusing this.url/
-   * this.language already stored, without connect()'s own ds.reset()/
-   * reconnect-state reset (see _scheduleReconnect()'s own comment on why
-   * that matters). */
+   * this.language already stored, without connect()'s own backoff-state
+   * reset (see _scheduleReconnect()'s own comment on why that matters). */
   _openSocket() {
     this._setStatus("connecting");
     const socket = new WebSocket(this.url);
@@ -79,23 +82,23 @@ export class Connection {
     socket.addEventListener("close", () => {
       this._stopHeartbeat();
       this._setStatus("disconnected");
-      if (this._manualClose) {
-        // A deliberate disconnect() - clear the datastore same as always,
-        // no retry.
-        this.ds.reset();
-      } else {
+      // Every drop clears the datastore now, manual or not (Gilles,
+      // 2026-11-05: reversing issue #256's "stay frozen through a
+      // reconnect" choice - everything that depended on this backend
+      // should disappear from the UI the moment it's down, not linger
+      // stale until a fresh dump lands). client-pattern.en.md's own rule
+      // ("on any disconnection, the client must entirely clear its
+      // datastore") actually already called for this; the frozen-view
+      // exception was the deliberate deviation, now dropped.
+      this.ds.reset();
+      if (!this._manualClose) {
         // An unexpected drop - issue #256: several backends can be
         // running unattended in parallel, a silent one left disconnected
         // is much easier to miss than with a single backend actively
         // watched. Deliberately never gives up (an observatory backend
         // can come back any time, from a WiFi blip to someone rebooting
         // the Pi hours later) - removing it from the pool (already calls
-        // disconnect()) is the actual way to stop retrying. The datastore
-        // is left untouched here on purpose (contrast with the manual
-        // case above) - whatever was last known stays visible/"frozen"
-        // in every UI built on this until a real new dump lands and
-        // overwrites it the normal way, rather than going blank for the
-        // duration of the outage.
+        // disconnect()) is the actual way to stop retrying.
         this._scheduleReconnect();
       }
     });
@@ -122,8 +125,8 @@ export class Connection {
     if (this._reconnectTimer) { clearTimeout(this._reconnectTimer); this._reconnectTimer = null; }
     this._stopHeartbeat();
     if (this.socket) {
-      // The "close" event handler above does the rest (status + ds.reset(),
-      // since _manualClose is now true).
+      // The "close" event handler above does the rest (status + ds.reset()
+      // - unconditional there now, no need to flag _manualClose for it).
       this.socket.close();
     } else {
       // No live socket to close (mid-backoff wait, between attempts) - no
