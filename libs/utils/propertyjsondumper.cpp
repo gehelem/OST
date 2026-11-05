@@ -113,6 +113,9 @@ void PropertyJsonDumper::visit(PropertyMulti *pProperty)
         case OST::EvType::gd:
             mResult = dumpGridDelete(pProperty);
             break;
+        case OST::EvType::de:
+            mResult = dumpDeleteElement(pProperty);
+            break;
         case OST::EvType::gr:
             //mResult = dumpGridCreate(pProperty);
             break;
@@ -302,6 +305,17 @@ QJsonObject PropertyJsonDumper::dumpGridDelete(PropertyMulti* pProperty)
 {
     QJsonObject json;
     json["i"] = mData.toInt();
+    return json;
+}
+QJsonObject PropertyJsonDumper::dumpDeleteElement(PropertyMulti* pProperty)
+{
+    // Same empty-value-marks-deletion idiom as ModuleJsonDumper's own
+    // EvType::dp case - mData carries the deleted element's key
+    // (PropertyMulti::deleteElt()), the element itself is already gone
+    // from the live store by the time this runs.
+    QJsonObject json, elements;
+    elements[mData.toString()] = "";
+    json["e"] = elements;
     return json;
 }
 

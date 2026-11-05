@@ -34,6 +34,7 @@ Toutes les clés d'événements envoyées par le serveur sont en **minuscules** 
 | [`ps`](#ps) | Mise à jour du statut et de l'état activé d'une propriété |
 | [`dm`](#dm) | Module supprimé |
 | [`dp`](#dp) | Propriété supprimée |
+| [`de`](#de) | Élément supprimé |
 | [`gc`](#gc) | Ligne de grille créée |
 | [`gu`](#gu) | Ligne de grille mise à jour |
 | [`gd`](#gd) | Ligne de grille supprimée |
@@ -363,6 +364,28 @@ Envoyé lorsqu'une propriété est retirée d'un module. La clé commence par `"
     "Focus": {
       "p": {
         "oldProperty": ""
+      }
+    }
+  }
+}
+```
+
+---
+
+## `de` — Élément supprimé {#de}
+
+Envoyé lorsqu'un élément est retiré d'une propriété (pas la propriété entière - voir `dp` ci-dessus). La clé commence par `"de"`.
+
+```json
+{
+  "de-delete/remove element": {
+    "Allsky": {
+      "p": {
+        "actions": {
+          "e": {
+            "startsequence": ""
+          }
+        }
       }
     }
   }
