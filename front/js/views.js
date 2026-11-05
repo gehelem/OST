@@ -1053,14 +1053,18 @@ function guardSelectRebuild(selectEl, rebuild) {
 // GlobalDatastore's own docked template (templates/globaldatastore.js)
 // can reuse it wholesale too, same reasoning/shape as buildIndiPanel()
 // just above being shared with wizard.js's step 1.
-export function buildModulesConfPanel(client, scope) {
+// `includeWizardButton` (default true, Controller keeps it here) - false
+// lets GlobalDatastore's own overview tab show it as its own standalone
+// suggestion instead, rather than buried in this panel's own form row.
+export function buildModulesConfPanel(client, scope, { includeWizardButton = true } = {}) {
   const confBody = el("section", { class: "panel" });
   confBody.appendChild(el("div", { class: "muted small", text: t("views.configurations") }));
   const confList = el("ul");
   confBody.appendChild(confList);
   const nameInput = el("input", { type: "text", class: "field-input", placeholder: t("views.configNamePlaceholder") });
-  const wizardBtn = el("button", { class: "btn btn-sm", onclick: () => openSetupWizard(client) }, [icon("auto_fix_high", { small: true }), t("wizard.title")]);
-  confBody.appendChild(el("div", { class: "form-row" }, [nameInput, el("button", { class: "btn btn-primary btn-sm", onclick: () => { if (nameInput.value) client.saveConfiguration(nameInput.value); } }, t("views.saveCurrentAs")), wizardBtn]));
+  const saveRow = [nameInput, el("button", { class: "btn btn-primary btn-sm", onclick: () => { if (nameInput.value) client.saveConfiguration(nameInput.value); } }, t("views.saveCurrentAs"))];
+  if (includeWizardButton) saveRow.push(el("button", { class: "btn btn-sm", onclick: () => openSetupWizard(client) }, [icon("auto_fix_high", { small: true }), t("wizard.title")]));
+  confBody.appendChild(el("div", { class: "form-row" }, saveRow));
   function renderConfigurations() {
     const confs = client.get(client.topics.controllerData("availableconfs")) || {};
     const currentconf = client.get(client.topics.controllerData("currentconf"));

@@ -135,7 +135,7 @@
         "hasprofile": true,
         "hasGrid": true,
         "showGrid": true,
-        "showElts": true,
+        "showElts": false,
         "rule":0,
         "label": "Locations",
         "posticon1":"refresh",

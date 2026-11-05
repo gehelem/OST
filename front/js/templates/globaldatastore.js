@@ -11,7 +11,8 @@
 
 import { updateQuickNav, getQuickNavButton, renderProperty } from "../render.js";
 import { buildIndiPanel, buildModulesConfPanel } from "../views.js";
-import { el } from "../dom.js";
+import { openSetupWizard } from "../wizard.js";
+import { el, icon } from "../dom.js";
 import { t } from "../i18n.js";
 
 export const DOCKED = true;
@@ -44,20 +45,48 @@ export function mount(client, moduleName) {
   // not worth a tab switch each.
   const configGridsNode = el("div", {}, [propertyPanel("equipments"), propertyPanel("optics"), propertyPanel("locations")]);
 
+  // Overview: what this module is for and why the rest of this screen is
+  // grouped the way it is - the wizard shortcut lives here now, framed as
+  // a suggestion for a first-time setup rather than buried in the modules
+  // panel's own form row (buildModulesConfPanel's own includeWizardButton:
+  // false below).
+  const overviewNode = el("div", {}, [
+    el("p", { text: t("views.globalDatastoreOverviewText") }),
+    el("div", { class: "settings-sep" }),
+    el("p", { class: "muted small", text: t("views.globalDatastoreWizardHint") }),
+    el("button", { class: "btn btn-primary btn-sm", onclick: () => openSetupWizard(client) }, [icon("auto_fix_high", { small: true }), t("wizard.title")]),
+  ]);
+
   const sections = [
+    { id: "overview", label: t("views.globalDatastoreOverviewTab"), node: overviewNode },
     { id: "indi", label: "INDI", node: buildIndiPanel(client, scope) },
-    { id: "modules", label: t("views.modulesPanelTitle"), node: buildModulesConfPanel(client, scope) },
+    { id: "modules", label: t("views.modulesPanelTitle"), node: buildModulesConfPanel(client, scope, { includeWizardButton: false }) },
     { id: "config-grids", label: `${t("wizard.step.equipment")}, ${t("wizard.step.optics")} & ${t("wizard.step.location")}`, node: configGridsNode },
   ];
+
+  // A classic, numbered tab bar (.tab-bar/.tab-btn, same look as
+  // render.js's own level1/level2 property tabs) - the quicknav alone
+  // doesn't read as "step 1/2/3 of this module", Gilles wants that more
+  // visible than the quicknav's own plain button row conveys. Kept
+  // alongside the quicknav for now rather than replacing it - both drive
+  // the same setActive() below, so they can never disagree.
+  const tabBar = el("div", { class: "tab-bar" });
+  root.appendChild(tabBar);
+  sections.forEach((s, i) => {
+    s.tabBtn = el("button", { class: "tab-btn", text: `${i + 1}. ${s.label}`, onclick: () => setActive(s.id) });
+    tabBar.appendChild(s.tabBtn);
+  });
+
   for (const s of sections) { s.node.classList.remove("panel"); s.node.classList.add("hidden"); root.appendChild(s.node); }
 
   let activeId = sections[0].id;
   function setActive(id) {
     activeId = id;
-    for (const s of sections) s.node.classList.toggle("hidden", s.id !== activeId);
     for (const s of sections) {
-      const btn = getQuickNavButton(s.id);
-      if (btn) btn.classList.toggle("active", s.id === activeId);
+      s.node.classList.toggle("hidden", s.id !== activeId);
+      s.tabBtn.classList.toggle("active", s.id === activeId);
+      const quickNavBtn = getQuickNavButton(s.id);
+      if (quickNavBtn) quickNavBtn.classList.toggle("active", s.id === activeId);
     }
   }
   setActive(activeId);
