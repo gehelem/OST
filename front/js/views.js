@@ -1048,54 +1048,13 @@ function guardSelectRebuild(selectEl, rebuild) {
   };
 }
 
-export function renderController(client, settingsBoxEl) {
-  const root = el("div", { class: "controller-view" });
-  const scope = client.scope();
-
-  // Every section, including Connection & settings, renders as a floating
-  // panel on the shared #panel-layer instead of a fixed docked grid, same
-  // mechanism a module's own level1 panels use (render.js's
-  // renderModuleView(): draggable, resizable, position/size/collapsed
-  // state persisted per (scope, id) in panels.js). One quicknav entry per
-  // panel shows/hides it, exactly like a module's own quicknav - no
-  // special-cased docked box any more.
-  setPanelsScope(client.backendId + "::__controller");
-  clearPanels();
-  let i = 0;
-  const quickNavEntries = [];
-  function makeSectionPanel(id, title) {
-    const pos = controllerPanelPos(i++);
-    const body = makePanel({ id, title, x: pos.x, y: pos.y, w: pos.w });
-    quickNavEntries.push({ id, label: title });
-    return body;
-  }
-
-  // ---- Connection & settings ----
-  // First in the mosaic (top-left) - unlike every other section below,
-  // never hidden by the disconnect handler, since it's the one thing
-  // still useful while offline.
-  const settingsTitle = t("views.connectionSettings");
-  const settingsBody = makeSectionPanel("settings", settingsTitle);
-  if (settingsBoxEl) {
-    settingsBoxEl.classList.remove("hidden");
-    settingsBody.appendChild(settingsBoxEl);
-  }
-
-  // Issue #231: the previous version rebuilt the *entire* view (including
-  // the "Load a module" and "Save configuration as" <input>s) from a
-  // single render() driven by the blanket controllerData() topic — so a
-  // periodic systemwatcher tick (nothing to do with what the user was
-  // typing) wiped whatever text was in those fields. Each section below
-  // now subscribes only to the controllerdata key(s) it actually renders
-  // (client-pattern.en.md "Rendering: scope updates to the property that
-  // changed") and redraws only its own sub-container, never the inputs
-  // that live in the same panel.
-
-  // ---- Configurations + Load a module + Loaded modules (one panel) ----
-  // Grouped into a single floating panel, sub-sections only - each keeps
-  // its own subscription/redraw scope below, unchanged otherwise.
-  const confBody = makeSectionPanel("modules-panel", t("views.modulesPanelTitle"));
-  const confPanelEl = confBody.parentElement;
+// Configurations (save current as/load) + Load a module + Loaded modules,
+// grouped into one section - extracted out of renderController() so
+// GlobalDatastore's own docked template (templates/globaldatastore.js)
+// can reuse it wholesale too, same reasoning/shape as buildIndiPanel()
+// just above being shared with wizard.js's step 1.
+export function buildModulesConfPanel(client, scope) {
+  const confBody = el("section", { class: "panel" });
   confBody.appendChild(el("div", { class: "muted small", text: t("views.configurations") }));
   const confList = el("ul");
   confBody.appendChild(confList);
@@ -1205,6 +1164,59 @@ export function renderController(client, settingsBoxEl) {
       modList.appendChild(li);
     }
   });
+
+  return confBody;
+}
+
+export function renderController(client, settingsBoxEl) {
+  const root = el("div", { class: "controller-view" });
+  const scope = client.scope();
+
+  // Every section, including Connection & settings, renders as a floating
+  // panel on the shared #panel-layer instead of a fixed docked grid, same
+  // mechanism a module's own level1 panels use (render.js's
+  // renderModuleView(): draggable, resizable, position/size/collapsed
+  // state persisted per (scope, id) in panels.js). One quicknav entry per
+  // panel shows/hides it, exactly like a module's own quicknav - no
+  // special-cased docked box any more.
+  setPanelsScope(client.backendId + "::__controller");
+  clearPanels();
+  let i = 0;
+  const quickNavEntries = [];
+  function makeSectionPanel(id, title) {
+    const pos = controllerPanelPos(i++);
+    const body = makePanel({ id, title, x: pos.x, y: pos.y, w: pos.w });
+    quickNavEntries.push({ id, label: title });
+    return body;
+  }
+
+  // ---- Connection & settings ----
+  // First in the mosaic (top-left) - unlike every other section below,
+  // never hidden by the disconnect handler, since it's the one thing
+  // still useful while offline.
+  const settingsTitle = t("views.connectionSettings");
+  const settingsBody = makeSectionPanel("settings", settingsTitle);
+  if (settingsBoxEl) {
+    settingsBoxEl.classList.remove("hidden");
+    settingsBody.appendChild(settingsBoxEl);
+  }
+
+  // Issue #231: the previous version rebuilt the *entire* view (including
+  // the "Load a module" and "Save configuration as" <input>s) from a
+  // single render() driven by the blanket controllerData() topic — so a
+  // periodic systemwatcher tick (nothing to do with what the user was
+  // typing) wiped whatever text was in those fields. Each section below
+  // now subscribes only to the controllerdata key(s) it actually renders
+  // (client-pattern.en.md "Rendering: scope updates to the property that
+  // changed") and redraws only its own sub-container, never the inputs
+  // that live in the same panel.
+
+  // ---- Configurations + Load a module + Loaded modules (one panel) ----
+  const confBody = makeSectionPanel("modules-panel", t("views.modulesPanelTitle"));
+  const confPanelEl = confBody.parentElement;
+  const confNode = buildModulesConfPanel(client, scope);
+  confNode.classList.remove("panel");
+  confBody.appendChild(confNode);
 
   // ---- INDI server & drivers ----
   const indiBody = makeSectionPanel("indi", "INDI");
