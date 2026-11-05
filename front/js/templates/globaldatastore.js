@@ -16,6 +16,13 @@ import { el, icon } from "../dom.js";
 import { t } from "../i18n.js";
 
 export const DOCKED = true;
+// No quicknav at all for this screen (app.js's own renderContentNow()) -
+// no nav entries left to show (the numbered tab bar below replaces that
+// role) and no use for the Parameters/gear button either, which would
+// otherwise be the only thing left in an empty bar - this module's own
+// single always-"default" profile has its own plain Save action inside
+// the Configurations tab instead (buildOwnProfileNote() below).
+export const NO_QUICKNAV = true;
 
 // GlobalDatastore's own data (equipment/optics/locations) lives under a
 // single profile the backend always names "default" (Controller's own
