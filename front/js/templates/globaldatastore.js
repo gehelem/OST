@@ -5,12 +5,12 @@
 // fixed settings-style block than as floating panels someone has to
 // arrange, same DOCKED escape hatch as indipanel.js.
 //
-// Priority order: 1) INDI server & drivers, 2) modules & confs (incl. the
-// setup wizard shortcut), 3) equipment/optics/locations (one tab, three
-// short grids).
+// Tabs: 1) overview (incl. the setup wizard shortcut), 2) INDI server &
+// drivers, 3) equipment/optics/locations (one tab, three short grids),
+// 4) load/unload modules, 5) named configurations (save/load).
 
 import { updateQuickNav, getQuickNavButton, renderProperty } from "../render.js";
-import { buildIndiPanel, buildModulesConfPanel } from "../views.js";
+import { buildIndiPanel, buildModulesConfPanel, buildConfigurationsPanel } from "../views.js";
 import { openSetupWizard } from "../wizard.js";
 import { el, icon } from "../dom.js";
 import { t } from "../i18n.js";
@@ -60,8 +60,9 @@ export function mount(client, moduleName) {
   const sections = [
     { id: "overview", label: t("views.globalDatastoreOverviewTab"), node: overviewNode },
     { id: "indi", label: "INDI", node: buildIndiPanel(client, scope) },
-    { id: "modules", label: t("views.modulesPanelTitle"), node: buildModulesConfPanel(client, scope, { includeWizardButton: false }) },
     { id: "config-grids", label: `${t("wizard.step.equipment")}, ${t("wizard.step.optics")} & ${t("wizard.step.location")}`, node: configGridsNode },
+    { id: "modules", label: t("views.modulesPanelTitle"), node: buildModulesConfPanel(client, scope, { includeConfigurations: false }) },
+    { id: "configurations", label: t("views.configurations"), node: buildConfigurationsPanel(client, scope, { includeWizardButton: false }) },
   ];
 
   // A classic, numbered tab bar (.tab-bar/.tab-btn, same look as
