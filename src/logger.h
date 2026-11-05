@@ -145,6 +145,14 @@ class Logger : public QObject
          */
         void setTranslateManager(OST::TranslateManager* translator, const QString& language);
 
+        /**
+         * @brief Set how many entries the in-memory history keeps before
+         *        dropping the oldest one - a long-running server shouldn't
+         *        hand a freshly connecting client years of log lines
+         * @param size Maximum number of entries to keep
+         */
+        void setMaxHistorySize(int size);
+
     public slots:
         /**
          * @brief Slot that listens to the universal logSignal() signal
@@ -178,6 +186,7 @@ class Logger : public QObject
         QFile* pLogFile;
         QTextStream* pLogStream;
         QList<LogMess> mHistory;
+        int mMaxHistorySize = 500;
         OST::TranslateManager* mTranslater = nullptr;
         QString mServerLanguage;
 };

@@ -14,6 +14,9 @@
 # Log file path (default: ostserver_YYYY-MM-DD_hh-mm-ss.log in working directory)
 #--logfile=/home/user/.ost/ostserver.log
 
+# Max in-memory log history entries sent to a connecting client (default: 500)
+#--logsize=500
+
 # Security level: 0=disabled, 1=read only, 2=user grants
 --grant=0
 

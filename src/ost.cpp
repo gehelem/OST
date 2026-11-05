@@ -51,6 +51,8 @@ int main(int argc, char *argv[])
     logLevel.setDefaultValue("1");
     QString filename = "ostserver_" + QDateTime().currentDateTime().toString("yyyy-MM-dd_hh-mm-ss") + ".log";
     QCommandLineOption logFileOption("logfile", "Logfile path (default ostserver-(current date).log)", "logfile", filename);
+    QCommandLineOption logSizeOption("logsize", "Max in-memory log history entries sent to a connecting client", "logsize");
+    logSizeOption.setDefaultValue("500");
 
     QCommandLineOption bannerOption("banner", "Frontend banner", "banner");
     bannerOption.setDefaultValue("Observatoire Sans tête");
@@ -74,6 +76,7 @@ int main(int argc, char *argv[])
     argParser.addOption(grantOption);
     argParser.addOption(logLevel);
     argParser.addOption(logFileOption);
+    argParser.addOption(logSizeOption);
     argParser.addOption(bannerOption);
     argParser.addOption(setAdminPasswordOption);
     argParser.addOption(systemWatchIntervalOption);
@@ -112,6 +115,7 @@ int main(int argc, char *argv[])
     QString grant = argParser.value(grantOption);
     int loglevel = argParser.value(logLevel).toInt();
     QString logfile = argParser.value(logFileOption);
+    int logsize = argParser.value(logSizeOption).toInt();
     QString banner = argParser.value(bannerOption);
     QString setAdminPassword = argParser.value(setAdminPasswordOption);
     int systemWatchInterval = argParser.value(systemWatchIntervalOption).toInt();
@@ -121,6 +125,7 @@ int main(int argc, char *argv[])
     OST::TranslateManager mTranslater;
     mTranslater.loadLanguages({"fr", "en", "de", "it", "es"});
     mLogger.setFileLogging(true, logfile);
+    mLogger.setMaxHistorySize(logsize);
     mLogger.setLogLevel(OST::LogLevel::Info);
 
     mLogger.info("OST starting up, ladies and gentlemen, squeeze your ALZ !");
@@ -164,6 +169,7 @@ int main(int argc, char *argv[])
     mLogger.info(QString("Security              =%1").arg(grant));
     mLogger.info(QString("Log file              =%1").arg(logfile));
     mLogger.info(QString("Log level             =%1").arg(loglevel));
+    mLogger.info(QString("Log history size      =%1").arg(logsize));
     mLogger.info(QString("Banner                =%1").arg(banner));
     mLogger.info(QString("System watch interval =%1s (0 to disable)").arg(systemWatchInterval));
     mLogger.info(QString("Min free disk space   =%1%").arg(minFreePercent));
