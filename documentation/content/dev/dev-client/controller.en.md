@@ -16,7 +16,7 @@ The controller is the server component that loads the modules and drives the emb
 | `currentconf` | Name of the current configuration |
 | `banner` | Server banner (free text, `--banner` option) |
 | `git` | Server version: `Gitdate`, `Githash`, `Gitmessage`, `Gittag` |
-| `libraries` | Available module libraries, one metadata object per library — keys are **prefixed with `libost`** (`libostfocus`, `libostdummy`...); strip it before passing to [`ML`]({{% relref "client-messages.en.md" %}}#ml) |
+| `libraries` | Available module libraries, one metadata object per library — keys are **prefixed with `libost`** (`libostfocus`, `libostdummy`...); strip it before passing to [`ML`]({{% relref "client-messages.en.md" %}}#ml). Read again by [`MR`]({{% relref "client-messages.en.md" %}}#mr) |
 | `profiles` | Available profiles: object `transformed library name → list of profile names` — see the keying convention below |
 | `indiserver` | `"N"` if the embedded INDI server is disabled (`--indiserver`); otherwise `"U"` once it is confirmed running, `"D"` once it isn't (startup fails, crashes, or is stopped) |
 | `indidrivers` | Catalogue of installed INDI drivers: list of `{binary, family, label, mdpd}` |

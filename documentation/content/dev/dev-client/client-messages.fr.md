@@ -43,6 +43,7 @@ Toutes les clés de commandes client sont en **MAJUSCULES** (ex. `DU`, `SV`, `SA
 | [`FS`](#fs) | Choisir le dossier de fichiers surveillé |
 | [`ML`](#ml) | Charger un module |
 | [`MK`](#mk) | Décharger un module |
+| [`MR`](#mr) | Relire les bibliothèques de modules installées |
 | [`QY`](#qy) | Interroger un module (mécanisme inter-module, pas destiné au client) |
 | [`YA`](#indi) | Démarrer le serveur INDI embarqué |
 | [`YZ`](#indi) | Arrêter le serveur INDI embarqué |
@@ -561,6 +562,18 @@ Demande au serveur de décharger un module en cours d'exécution, désigné par 
 ```
 
 `GlobalDatastore` ne peut pas être déchargé : la demande est refusée (message d'erreur dans les logs).
+
+---
+
+### `MR` — Relire les bibliothèques de modules installées {#mr}
+
+Demande au serveur de relire la description de chaque bibliothèque de module installée, puis de publier à nouveau `controllerdata.libraries`. Pas de contenu.
+
+```json
+{ "MR": {} }
+```
+
+Au démarrage, le serveur ne lit la description de chaque bibliothèque qu'une fois : elle est gardée dans sa base (table `MODULELIBS`), et relue seulement pour une bibliothèque nouvelle, modifiée (taille, date de modification), ou après une mise à jour du serveur ; une bibliothèque disparue est oubliée. `MR` les relit toutes, quoi que dise la base — pour une bibliothèque de module installée ou remplacée pendant que le serveur tourne, par exemple. Les modules déjà chargés ne sont pas touchés.
 
 ---
 

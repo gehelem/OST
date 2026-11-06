@@ -75,6 +75,16 @@ CREATE TABLE IF NOT EXISTS CATALOGS (
         ALIAS TEXT,
         PRIMARY KEY("CATALOG","CODE","RA")
 );
+-- Module library descriptions read by Controller::checkModules(), so that
+-- a library is only loaded again when it is new or has changed (#257)
+CREATE TABLE IF NOT EXISTS MODULELIBS (
+        PATH        TEXT NOT NULL,
+        SIZE        INTEGER NOT NULL,
+        MTIME       INTEGER NOT NULL,
+        OSTVERSION  TEXT NOT NULL,
+        INFOS       BLOB NOT NULL,
+        PRIMARY KEY("PATH")
+);
 CREATE TABLE IF NOT EXISTS USERS (
         LOGIN     TEXT NOT NULL,
         PW     TEXT NOT NULL,

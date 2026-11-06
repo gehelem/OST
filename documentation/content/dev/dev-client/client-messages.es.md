@@ -43,6 +43,7 @@ Todas las claves de comandos de cliente están en **MAYÚSCULAS** (ej. `DU`, `SV
 | [`FS`](#fs) | Elegir la carpeta de archivos vigilada |
 | [`ML`](#ml) | Cargar un módulo |
 | [`MK`](#mk) | Descargar un módulo |
+| [`MR`](#mr) | Releer las bibliotecas de módulos instaladas |
 | [`QY`](#qy) | Consultar un módulo (mecanismo inter-módulo, no pensado para el cliente) |
 | [`YA`](#indi) | Iniciar el servidor INDI embebido |
 | [`YZ`](#indi) | Detener el servidor INDI embebido |
@@ -561,6 +562,18 @@ Pide al servidor que descargue un módulo en ejecución, designado por su nombre
 ```
 
 `GlobalDatastore` no puede descargarse: la petición se rechaza (mensaje de error en los logs).
+
+---
+
+### `MR` — Releer las bibliotecas de módulos instaladas {#mr}
+
+Pide al servidor que vuelva a leer la descripción de cada biblioteca de módulo instalada y que publique de nuevo `controllerdata.libraries`. Sin contenido.
+
+```json
+{ "MR": {} }
+```
+
+Al arrancar, el servidor solo lee una vez la descripción de cada biblioteca: se guarda en su base de datos (tabla `MODULELIBS`) y solo se vuelve a leer para una biblioteca nueva o modificada (tamaño, fecha de modificación), o tras una actualización del servidor; una biblioteca desaparecida se olvida. `MR` las vuelve a leer todas, diga lo que diga la base — por ejemplo, para una biblioteca de módulo instalada o sustituida mientras el servidor funciona. Los módulos ya cargados no se ven afectados.
 
 ---
 

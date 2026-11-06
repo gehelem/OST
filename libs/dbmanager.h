@@ -42,9 +42,14 @@ class DBManager : public Datastore
         bool getIndiConfiguration(const QString &pConfigName, QStringList &drivers);
         bool getIndiConfigurations(QVariantMap &result);
         bool saveIndiConfiguration(const QString &pConfigName, const QStringList &drivers);
+        bool getDbModuleLibs(QVariantMap &result);
+        bool setDbModuleLib(const QString &pPath, qint64 pSize, qint64 pMtime, const QString &pOstVersion,
+                            const QVariantMap &pInfos);
+        bool deleteDbModuleLib(const QString &pPath);
 
     private:
         void CreateDatabaseStructure();
+        void UpdateDatabaseStructure();
         QString mDbPath;
         QSqlDatabase mDb;
         QSqlQuery mQuery;

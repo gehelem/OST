@@ -43,6 +43,7 @@ Alle Client-Befehlsschlüssel stehen in **GROSSBUCHSTABEN** (z. B. `DU`, `SV`, `
 | [`FS`](#fs) | Überwachten Dateiordner wählen |
 | [`ML`](#ml) | Modul laden |
 | [`MK`](#mk) | Modul entladen |
+| [`MR`](#mr) | Installierte Modulbibliotheken neu einlesen |
 | [`QY`](#qy) | Modul abfragen (Inter-Modul-Mechanismus, nicht für Clients gedacht) |
 | [`YA`](#indi) | Eingebetteten INDI-Server starten |
 | [`YZ`](#indi) | Eingebetteten INDI-Server stoppen |
@@ -561,6 +562,18 @@ Fordert den Server auf, ein laufendes Modul zu entladen, bezeichnet durch seinen
 ```
 
 `GlobalDatastore` kann nicht entladen werden: die Anfrage wird abgelehnt (Fehlermeldung in den Logs).
+
+---
+
+### `MR` — Installierte Modulbibliotheken neu einlesen {#mr}
+
+Fordert den Server auf, die Beschreibung jeder installierten Modulbibliothek neu zu lesen und danach `controllerdata.libraries` erneut zu veröffentlichen. Keine Nutzdaten.
+
+```json
+{ "MR": {} }
+```
+
+Beim Start liest der Server die Beschreibung jeder Bibliothek nur einmal: sie wird in seiner Datenbank gehalten (Tabelle `MODULELIBS`) und nur für eine neue oder geänderte Bibliothek (Größe, Änderungszeit) oder nach einem Server-Update neu gelesen; eine verschwundene Bibliothek wird vergessen. `MR` liest sie alle neu, unabhängig davon, was die Datenbank sagt — etwa für eine Modulbibliothek, die installiert oder ersetzt wurde, während der Server läuft. Bereits geladene Module sind nicht betroffen.
 
 ---
 

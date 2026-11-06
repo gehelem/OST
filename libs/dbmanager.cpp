@@ -27,6 +27,7 @@ bool DBManager::dbInit(const QString &pDbPath, const QString &pConnectionName)
             return false;
         }
         if (!mDbExists) CreateDatabaseStructure();
+        else UpdateDatabaseStructure();
         mDb.close();
         return true;
     }
@@ -73,6 +74,34 @@ void DBManager::CreateDatabaseStructure()
     populateCatalog(":ldn.txt", "LDN");
     populateCatalog(":sh2.txt", "SH2");
 
+}
+// A database created by an older version lacks the tables added to db.sql
+// since: create them, and only them - db.sql's demo rows are not replayed
+// on an existing database.
+void DBManager::UpdateDatabaseStructure()
+{
+    QFile file;
+    file.setFileName(":db.sql");
+    file.open(QIODevice::ReadOnly | QIODevice::Text);
+    QStringList queries = QTextStream(&file).readAll().split(";");
+    file.close();
+    foreach (QString query, queries)
+    {
+        QString sql;
+        for (const QString &line : query.split("\n"))
+        {
+            if (!line.trimmed().startsWith("--")) sql += line + "\n";
+        }
+        if (!sql.trimmed().startsWith("CREATE TABLE IF NOT EXISTS", Qt::CaseInsensitive))
+        {
+            continue;
+        }
+        if (!mQuery.exec(sql))
+        {
+            logError("UpdateDatabaseStructure ERROR SQL = %1", {sql});
+            logError("UpdateDatabaseStructure - ERROR : %1", {mQuery.lastError().text()});
+        }
+    }
 }
 bool DBManager::setDbProfile(const QString &pModuleType, const QString &pProfileName, QJsonObject &content )
 {
@@ -362,6 +391,95 @@ bool DBManager::saveIndiConfiguration(const QString &pConfigName, const QStringL
             mDb.close();
             return false;
         }
+    }
+    mDb.close();
+    return true;
+}
+// Module library descriptions, as Controller::checkModules() last read
+// them: result is keyed by library path, each line holding the size, mtime
+// and server version the description was read with, and the description
+// itself (infos).
+bool DBManager::getDbModuleLibs(QVariantMap &result)
+{
+    if (!mDb.open())
+    {
+        logError("getDbModuleLibs dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
+        return false;
+    }
+    QString sql = "SELECT PATH,SIZE,MTIME,OSTVERSION,INFOS FROM MODULELIBS";
+    if (!mQuery.exec(sql))
+    {
+        logError("getDbModuleLibs - ERROR SQL = %1", {sql});
+        logError("getDbModuleLibs - ERROR : %1", {mQuery.lastError().text()});
+        mDb.close();
+        return false;
+    }
+    while (mQuery.next())
+    {
+        QByteArray blob = mQuery.value(4).toByteArray();
+        QDataStream stream(&blob, QIODevice::ReadOnly);
+        stream.setVersion(QDataStream::Qt_6_0);
+        QVariantMap infos;
+        stream >> infos;
+        if (stream.status() != QDataStream::Ok)
+        {
+            logError("getDbModuleLibs - unreadable description for %1", {mQuery.value(0).toString()});
+            continue;
+        }
+        QVariantMap line;
+        line["size"] = mQuery.value(1).toLongLong();
+        line["mtime"] = mQuery.value(2).toLongLong();
+        line["ostversion"] = mQuery.value(3).toString();
+        line["infos"] = infos;
+        result[mQuery.value(0).toString()] = line;
+    }
+    mDb.close();
+    return true;
+}
+// The description is stored with QDataStream rather than as JSON: it goes
+// back to the modules as the very QVariantMap they were given before (a
+// QDateTime stays a QDateTime, a QStringList a QStringList).
+bool DBManager::setDbModuleLib(const QString &pPath, qint64 pSize, qint64 pMtime, const QString &pOstVersion,
+                               const QVariantMap &pInfos)
+{
+    if (!mDb.open())
+    {
+        logError("setDbModuleLib dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
+        return false;
+    }
+    QByteArray blob;
+    QDataStream stream(&blob, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream << pInfos;
+    mQuery.prepare("INSERT OR REPLACE INTO MODULELIBS (PATH, SIZE, MTIME, OSTVERSION, INFOS) VALUES (?, ?, ?, ?, ?)");
+    mQuery.addBindValue(pPath);
+    mQuery.addBindValue(pSize);
+    mQuery.addBindValue(pMtime);
+    mQuery.addBindValue(pOstVersion);
+    mQuery.addBindValue(blob);
+    if (!mQuery.exec())
+    {
+        logError("setDbModuleLib - ERROR : %1", {mQuery.lastError().text()});
+        mDb.close();
+        return false;
+    }
+    mDb.close();
+    return true;
+}
+bool DBManager::deleteDbModuleLib(const QString &pPath)
+{
+    if (!mDb.open())
+    {
+        logError("deleteDbModuleLib dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
+        return false;
+    }
+    mQuery.prepare("DELETE FROM MODULELIBS WHERE PATH = ?");
+    mQuery.addBindValue(pPath);
+    if (!mQuery.exec())
+    {
+        logError("deleteDbModuleLib - ERROR : %1", {mQuery.lastError().text()});
+        mDb.close();
+        return false;
     }
     mDb.close();
     return true;

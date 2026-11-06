@@ -43,6 +43,7 @@ All client command keys are **UPPERCASE** (e.g. `DU`, `SV`, `SA`, `GC`).
 | [`FS`](#fs) | Select the watched file folder |
 | [`ML`](#ml) | Load module |
 | [`MK`](#mk) | Kill (unload) module |
+| [`MR`](#mr) | Rescan the installed module libraries |
 | [`QY`](#qy) | Query a module (inter-module mechanism, not client-facing) |
 | [`YA`](#indi) | Start embedded INDI server |
 | [`YZ`](#indi) | Stop embedded INDI server |
@@ -561,6 +562,18 @@ Requests the server to unload a running module, identified by its name.
 ```
 
 `GlobalDatastore` cannot be unloaded: the request is refused (error message in the logs).
+
+---
+
+### `MR` — Rescan the installed module libraries {#mr}
+
+Requests the server to read again the description of every installed module library, then to publish `controllerdata.libraries` anew. No payload.
+
+```json
+{ "MR": {} }
+```
+
+At startup the server reads each library's description only once: it is kept in its database (table `MODULELIBS`), and read again only for a library that is new, has changed (size, modification time), or after a server upgrade; a library that is gone is forgotten. `MR` reads them all again, whatever the database says — for a module library installed or replaced while the server runs, for instance. Modules already loaded are not affected.
 
 ---
 
