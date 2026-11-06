@@ -299,7 +299,7 @@ endif (MSVC)
 install(TARGETS stellarsolver
     EXPORT ${TARGET_EXPORT_NAME}
     DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    PUBLIC_HEADER DESTINATION include/libstellarsolver
+    PUBLIC_HEADER DESTINATION include/libstellarsolver COMPONENT Development
     )
 
 set(INCLUDE_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/include/libstellarsolver")
@@ -314,13 +314,13 @@ install(FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/stellarsolver/parameters.h
     ${CMAKE_CURRENT_SOURCE_DIR}/stellarsolver/wcsdata.h
     ${CMAKE_CURRENT_BINARY_DIR}/version.h
-    DESTINATION "${INCLUDE_INSTALL_DIR}")
+    DESTINATION "${INCLUDE_INSTALL_DIR}" COMPONENT Development)
 install(DIRECTORY
     ${CMAKE_CURRENT_SOURCE_DIR}/stellarsolver/astrometry/include/astrometry
-    DESTINATION "${INCLUDE_INSTALL_DIR}")
+    DESTINATION "${INCLUDE_INSTALL_DIR}" COMPONENT Development)
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/stellarsolver.pc.cmake ${CMAKE_CURRENT_BINARY_DIR}/stellarsolver.pc @ONLY)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/stellarsolver.pc DESTINATION ${PKGCONFIG_INSTALL_PREFIX})
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/stellarsolver.pc DESTINATION ${PKGCONFIG_INSTALL_PREFIX} COMPONENT Development)
 
 if(BUILD_TESTER OR BUILD_BATCH_SOLVER OR BUILD_DEMOS OR BUILD_TESTS OR BUILD_CLI)
     set(SSolverUtilsLib_SRCS
