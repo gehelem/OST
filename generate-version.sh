@@ -31,12 +31,24 @@ else
     GIT_TAG="$DEB_VERSION"
 fi
 
-escape_sed() { printf '%s\n' "$1" | sed 's/[|&\]/\\&/g'; }
+# Each value lands inside a C++ string literal - a literal " or \ in a
+# commit subject (e.g. quoted code in the message) would otherwise close
+# the string early and break the build. Escape for the C++ literal
+# first, then for sed's own replacement syntax, so this can't happen
+# regardless of commit message discipline.
+escape_cxx() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    printf '%s' "$s"
+}
+escape_sed() { printf '%s' "$1" | sed 's/[|&\]/\\&/g'; }
+esc() { escape_sed "$(escape_cxx "$1")"; }
 
-sed -e "s|@GIT_SHA1@|$(escape_sed "${GIT_SHA1}")|g" \
-    -e "s|@GIT_DATE@|$(escape_sed "${GIT_DATE}")|g" \
-    -e "s|@GIT_COMMIT_SUBJECT@|$(escape_sed "${GIT_COMMIT_SUBJECT}")|g" \
-    -e "s|@GIT_TAG@|$(escape_sed "${GIT_TAG}")|g" \
+sed -e "s|@GIT_SHA1@|$(esc "${GIT_SHA1}")|g" \
+    -e "s|@GIT_DATE@|$(esc "${GIT_DATE}")|g" \
+    -e "s|@GIT_COMMIT_SUBJECT@|$(esc "${GIT_COMMIT_SUBJECT}")|g" \
+    -e "s|@GIT_TAG@|$(esc "${GIT_TAG}")|g" \
     "$TEMPLATE_FILE" > "$OUTPUT_FILE"
 
 echo "Generated $OUTPUT_FILE"
