@@ -32,7 +32,7 @@
 // per server-messages.en.md ("the description part can change").
 const ONE_CHAR_CODES = new Set(["d", "l"]);
 const TWO_CHAR_CODES = new Set([
-  "aa", "ap", "ea", "ee", "ev", "el", "ps", "dm", "dp",
+  "aa", "ap", "ea", "ee", "ev", "el", "ps", "dm", "dp", "de",
   "gc", "gu", "gd", "gr",
   "lc", "lu", "ld",
   "fs", "fl", "fc",
@@ -255,6 +255,7 @@ export class Datastore {
       case "ps": return this._applyPropertyStatus(payload);
       case "dm": return this._applyModuleDeleted(payload);
       case "dp": return this._applyPropertyDeleted(payload);
+      case "de": return this._applyElementDeleted(payload);
       case "gc": return this._applyGridCreate(payload);
       case "gu": return this._applyGridUpdate(payload);
       case "gd": return this._applyGridDelete(payload);
@@ -435,6 +436,18 @@ export class Datastore {
         this._emit(topics.property(modName, propName));
       }
       this._emit(topics.module(modName));
+    }
+  }
+
+  _applyElementDeleted(payload) {
+    for (const [modName, modBody] of Object.entries(payload)) {
+      const props = modBody.p || modBody.properties || {};
+      for (const [propName, propBody] of Object.entries(props)) {
+        const prop = this._ensureProperty(modName, propName);
+        const elems = propBody.e || propBody.elements || {};
+        for (const elName of Object.keys(elems)) delete prop.elements[elName];
+        this._emit(topics.property(modName, propName));
+      }
     }
   }
 
