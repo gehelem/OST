@@ -313,8 +313,11 @@ void Basemodule::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QS
 bool Basemodule::onExternalEventIndi(OST::ExtEvent event)
 {
     Q_UNUSED(event);
-    // Empty by default - IndiModule will override this
-    return false;
+    // Empty by default - IndiModule will override this. Must return
+    // true: false here would stop the chain before onExternalEvent(),
+    // making that hook unreachable for any module that is not an
+    // IndiModule.
+    return true;
 }
 
 /**
