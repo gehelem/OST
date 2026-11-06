@@ -34,6 +34,7 @@ Todas las claves de eventos enviadas por el servidor están en **minúsculas** (
 | [`ps`](#ps) | Actualización del estado y del estado activado de una propiedad |
 | [`dm`](#dm) | Módulo eliminado |
 | [`dp`](#dp) | Propiedad eliminada |
+| [`de`](#de) | Elemento eliminado |
 | [`gc`](#gc) | Línea de cuadrícula creada |
 | [`gu`](#gu) | Línea de cuadrícula actualizada |
 | [`gd`](#gd) | Línea de cuadrícula eliminada |
@@ -363,6 +364,28 @@ Enviado cuando una propiedad se elimina de un módulo. La clave empieza por `"dp
     "Focus": {
       "p": {
         "oldProperty": ""
+      }
+    }
+  }
+}
+```
+
+---
+
+## `de` — Elemento eliminado {#de}
+
+Enviado cuando se elimina un elemento de una propiedad (no la propiedad entera - ver `dp` arriba). La clave empieza por `"de"`.
+
+```json
+{
+  "de-delete/remove element": {
+    "Allsky": {
+      "p": {
+        "actions": {
+          "e": {
+            "startsequence": ""
+          }
+        }
       }
     }
   }

@@ -34,6 +34,7 @@ All server-sent event keys are **lowercase** (e.g. `d`, `ea`, `ap`, `gc`).
 | [`ps`](#ps) | Property status and enabled update |
 | [`dm`](#dm) | Module deleted |
 | [`dp`](#dp) | Property deleted |
+| [`de`](#de) | Element deleted |
 | [`gc`](#gc) | Grid line created |
 | [`gu`](#gu) | Grid line updated |
 | [`gd`](#gd) | Grid line deleted |
@@ -363,6 +364,28 @@ Sent when a property is removed from a module. Key starts with `"dp"`.
     "Focus": {
       "p": {
         "oldProperty": ""
+      }
+    }
+  }
+}
+```
+
+---
+
+## `de` — Element deleted {#de}
+
+Sent when an element is removed from a property (not the whole property - see `dp` above). Key starts with `"de"`.
+
+```json
+{
+  "de-delete/remove element": {
+    "Allsky": {
+      "p": {
+        "actions": {
+          "e": {
+            "startsequence": ""
+          }
+        }
       }
     }
   }
