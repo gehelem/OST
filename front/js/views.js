@@ -1058,21 +1058,58 @@ export function buildConfigurationsPanel(client, scope, { includeWizardButton = 
   const saveRow = [nameInput, el("button", { class: "btn btn-primary btn-sm", onclick: () => { if (nameInput.value) client.saveConfiguration(nameInput.value); } }, t("views.saveCurrentAs"))];
   if (includeWizardButton) saveRow.push(el("button", { class: "btn btn-sm", onclick: () => openSetupWizard(client) }, [icon("auto_fix_high", { small: true }), t("wizard.title")]));
   body.appendChild(el("div", { class: "form-row" }, saveRow));
+  // Each configuration is a collapsible <details> (same .prop-group look as
+  // render.js's own property groups) rather than a plain <li> - issue #263,
+  // reproducing what OstErix (rooster) already does: let Gilles see a
+  // configuration's actual contents (which module instances + which INDI
+  // drivers it will start) before loading it, not just a module count.
   function renderConfigurations() {
     const confs = client.get(client.topics.controllerData("availableconfs")) || {};
+    const indiConfs = client.get(client.topics.controllerData("indiconfigurations")) || {};
     const currentconf = client.get(client.topics.controllerData("currentconf"));
     confList.innerHTML = "";
     for (const [name, modlist] of Object.entries(confs)) {
-      const li = el("li");
-      li.appendChild(el("span", { class: "spacer", text: `${name}${currentconf === name ? t("views.current") : ""} — ${(modlist || []).length} ${t("views.moduleCountSuffix")}` }));
-      li.appendChild(el("button", { class: "btn btn-sm", onclick: () => client.loadConfiguration(name) }, t("views.load")));
-      confList.appendChild(li);
+      const details = el("details", { class: "prop-group" });
+      const summary = el("summary");
+      summary.appendChild(el("span", { class: "spacer", text: `${name}${currentconf === name ? t("views.current") : ""} — ${(modlist || []).length} ${t("views.moduleCountSuffix")}` }));
+      // Buttons nested in a <summary> still trigger its native open/close
+      // toggle by default (the click bubbles up to the <details> disclosure
+      // behavior) - preventDefault() here, same trick used to keep
+      // mat-expansion-panel-header's own action button independent of the
+      // panel's expand/collapse in OstErix.
+      summary.appendChild(el("button", { class: "btn btn-sm", onclick: (ev) => { ev.preventDefault(); client.loadConfiguration(name); } }, t("views.load")));
+      details.appendChild(summary);
+
+      const bodyEl = el("div", { class: "prop-group-body" });
+      bodyEl.appendChild(el("div", { class: "muted small", text: t("views.configModulesLabel") }));
+      const modUl = el("ul");
+      for (const m of modlist || []) {
+        const li = el("li");
+        const profileSuffix = m.profilename ? ` (${m.profilename})` : "";
+        li.appendChild(el("span", { class: "mono small", text: `${m.modulelabel} — ${m.moduletype}${profileSuffix}` }));
+        modUl.appendChild(li);
+      }
+      bodyEl.appendChild(modUl);
+
+      bodyEl.appendChild(el("div", { class: "muted small", text: t("views.configIndiDriversLabel") }));
+      const drivers = indiConfs[name] || [];
+      if (drivers.length) {
+        const drvUl = el("ul");
+        for (const d of drivers) drvUl.appendChild(el("li", {}, [el("span", { class: "mono small", text: d })]));
+        bodyEl.appendChild(drvUl);
+      } else {
+        bodyEl.appendChild(el("div", { class: "muted small", text: t("views.configNoIndiDrivers") }));
+      }
+      details.appendChild(bodyEl);
+      confList.appendChild(details);
     }
   }
-  // availableconfs and currentconf arrive as two independent uc keys (a uc
-  // only ever carries one) but both feed this same list — either one
-  // redraws it, each reading the other's latest value fresh.
+  // availableconfs, indiconfigurations and currentconf arrive as independent
+  // uc keys (a uc only ever carries one) but all three feed this same list
+  // — any one of them redraws it, each reading the others' latest value
+  // fresh.
   scope.subscribe(client.topics.controllerData("availableconfs"), renderConfigurations);
+  scope.subscribe(client.topics.controllerData("indiconfigurations"), renderConfigurations);
   scope.subscribe(client.topics.controllerData("currentconf"), renderConfigurations);
   return body;
 }
