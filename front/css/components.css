@@ -321,6 +321,9 @@ input[type="range"]::-moz-range-thumb {
 .prop-group summary::before { content: "\25BE"; font-size: 10px; color: var(--accent); transition: transform 0.15s ease; }
 .prop-group:not([open]) summary::before { transform: rotate(-90deg); }
 .prop-group > .property { margin: var(--space-2); }
+.prop-group-body { padding: var(--space-2) var(--space-3); }
+.prop-group-body ul { margin: 0 0 var(--space-2); }
+.prop-group-body ul:last-child { margin-bottom: 0; }
 
 .property {
   border: 1px solid var(--border); background: var(--bg-panel-solid); border-radius: var(--radius);

@@ -204,6 +204,9 @@ const STRINGS = {
   "views.logLevelCritical": { en: "Critical only", fr: "Critique seulement", de: "Nur kritisch", it: "Solo critico", es: "Solo crítico" },
   "views.current": { en: " (current)", fr: " (actuelle)", de: " (aktuell)", it: " (attuale)", es: " (actual)" },
   "views.moduleCountSuffix": { en: "module(s)", fr: "module(s)", de: "Modul(e)", it: "modulo/i", es: "módulo(s)" },
+  "views.configModulesLabel": { en: "Modules", fr: "Modules", de: "Module", it: "Moduli", es: "Módulos" },
+  "views.configIndiDriversLabel": { en: "INDI drivers", fr: "Drivers INDI", de: "INDI-Treiber", it: "Driver INDI", es: "Controladores INDI" },
+  "views.configNoIndiDrivers": { en: "(none)", fr: "(aucun)", de: "(keine)", it: "(nessuno)", es: "(ninguno)" },
 
   // ---- views.js: home dashboard (one read-only card per loaded module) ---
   "views.home": { en: "Home", fr: "Accueil", de: "Start", it: "Home", es: "Inicio" },
