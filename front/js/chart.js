@@ -6,6 +6,9 @@
 // minimal, non-generic rendering for PHD (see structure.en.md's warning that
 // PHD needs a dedicated implementation - this is a simplified one: RA/DE vs
 // D on one axis, not the full drift+SNR+RMS PHD2-style layout).
+//
+// graphParams.scatter: true skips the connecting line between points,
+// for data that isn't a function of its own X/D axis (points only).
 
 const PALETTE = ["#4fc3f7", "#ff8a65", "#81c784", "#ba68c8", "#ffd54f", "#4db6ac", "#f06292", "#a1887f"];
 
@@ -101,12 +104,14 @@ export function renderGraph(canvas, property) {
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (let k = 0; k < x.length; k++) {
-      const px = sx(x[k]), py = sy(y[k]);
-      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    if (!params.scatter) {
+      ctx.beginPath();
+      for (let k = 0; k < x.length; k++) {
+        const px = sx(x[k]), py = sy(y[k]);
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
     for (let k = 0; k < x.length; k++) {
       ctx.beginPath();
       ctx.arc(sx(x[k]), sy(y[k]), 2, 0, Math.PI * 2);
