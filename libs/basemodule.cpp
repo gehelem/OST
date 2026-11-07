@@ -1,6 +1,5 @@
 #include <QtCore>
 #include <cstdio>
-#include <basedevice.h>
 #include "basemodule.h"
 #include "version.cc"
 #include "model/element/common.h"
