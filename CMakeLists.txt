@@ -243,8 +243,6 @@ add_library(ostbasemodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2loganalyzer.cpp
@@ -268,7 +266,6 @@ set(BASE_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/basemodule.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2loganalyzer.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/ostguidelog.h
@@ -322,7 +319,7 @@ target_link_libraries(ostbasemodule
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Sql
     ${STELLARSOLVER_LIBRARIES}
-    ${INDI_LIBRARIES} ${CFITSIO_LIBRARIES} ${NOVA_LIBRARIES}
+    ${CFITSIO_LIBRARIES} ${NOVA_LIBRARIES}
     ${GSL_LIBRARIES} ${ZLIB_LIBRARY}
     ${OpenCV_LIBS}
     Threads::Threads
@@ -338,9 +335,12 @@ add_library(ostindimodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.qrc
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
 )
 set(INDI_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
 )
 set_target_properties(ostindimodule PROPERTIES PUBLIC_HEADER "${INDI_PUBLIC_HEADERS}")
 
