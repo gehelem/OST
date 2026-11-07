@@ -4,15 +4,21 @@ weight: 20
 description: "Écrire un module qui pilote un device INDI (caméra, monture, filtre...)"
 ---
 
-`IndiModule` (dérive de [`Basemodule`]({{% relref "../basics/overview.fr.md" %}})) ajoute tout ce qu'il faut pour piloter réellement un device sur un bus INDI. Tout ce que couvre [Les bases]({{% relref "../basics/_index.fr.md" %}}) reste valable — propriétés, éléments, mise à jour, grilles, profils, maître/esclave — `IndiModule` l'hérite intégralement et y ajoute une seconde couche.
-
-## Une classe, deux héritages
+## C'est ici que tout se joue
 
 ```cpp
 class IndiModule : public Basemodule, public INDI::BaseClient
 ```
 
-Un `IndiModule` est à la fois un module OST **et** un vrai client INDI. Un développeur déjà habitué à écrire un client INDI (Ekos, un driver tiers, un script) retrouve directement les méthodes qu'il connaît : `connectServer()`, `newDevice()`, `updateProperty()`... — rien à réapprendre côté bus INDI.
+Une seule ligne, et pourtant tout le framework est là : **IndiModule est le point de rencontre entre deux mondes.**
+
+- [`Basemodule`]({{% relref "../basics/overview.fr.md" %}}) parle à **l'utilisateur**.
+- `INDI::BaseClient` parle au **matériel**.
+- `IndiModule` n'hérite pas un peu de chaque : il hérite réellement des **deux à la fois**, et c'est précisément cette position, pile entre les deux, qui en fait l'endroit où écrire l'intelligence réelle d'un device — un focuser, un sequencer, un polar alignment ne sont rien d'autre que ça : la traduction d'une demande utilisateur en ordre matériel, et d'une mesure matérielle en information utilisateur.
+
+Et ce n'est pas une façon de parler : un `IndiModule` **est** un client INDI à part entière, exactement au même titre qu'Ekos ou n'importe quel autre client. Toutes les méthodes d'`INDI::BaseClient` sont là, utilisables directement (`connectServer()`, `watchDevice()`, `setBLOBMode()`...) — un module n'est jamais enfermé dans les seuls helpers `giveMeA*()`/`defineMeAsXxx()` vus plus bas, ils ne sont qu'un raccourci pour les cas les plus courants.
+
+Le fonctionnement du client INDI en lui-même — protocole, cycle de vie device/propriété, BLOBs — c'est à la documentation de développement INDI de le couvrir, pas à celle-ci : ici, on ne parle que de ce qu'`IndiModule` ajoute **par-dessus**.
 
 ## Deux couches de callbacks
 
