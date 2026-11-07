@@ -72,3 +72,7 @@ getEltString("lovscopes", "monelement")->setLovConstrained(true);
 {{% /notice %}}
 
 `constrained` est un réglage par élément, indépendant de la portée de la liste qu'il affecte — un élément peut constrain une liste de n'importe laquelle des trois portées ci-dessus.
+
+{{% notice style="info" title="Format source (module) vs format fil (client)" %}}
+Les tableaux de paires `[["clé", "Libellé"], ...]` ci-dessus sont le format du fichier JSON **source** d'un module — celui que le développeur écrit. Une fois dumpé vers le client, `listOfValues` devient un objet `{"clé": "Libellé"}`, et la distinction module/contrôleur se retrouve sous d'autres noms, `globallov`/`lovScope`, plutôt que `listOfValues`/`listOfValuesIsExternal`. Les deux formats décrivent la même chose à deux endroits différents de la chaîne — voir la documentation du protocole client pour le format fil en détail.
+{{% /notice %}}

@@ -57,6 +57,10 @@ void HelloIndiCapture::newBLOB(INDI::PropertyBlob pblob)
 
 Capturer une image est le seul cas, dans cette série d'exemples, qui surcharge `updateProperty()` (protégé) plutôt que `onUpdateProperty()` (public) — voir [la vue d'ensemble]({{% relref "_index.fr.md" %}}). Le chaînage `IndiModule::updateProperty(property)` en première ligne n'est pas optionnel : c'est lui qui maintient la liste de valeurs de `devices.*` à jour sur une connexion. L'oublier casse ce rafraîchissement silencieusement, sans erreur visible.
 
+{{% notice style="tip" title="Combiner la caméra (updateProperty) et un autre device (onUpdateProperty)" %}}
+Un module qui pilote une caméra **et** un focuser n'a pas à choisir entre les deux mécanismes : `IndiModule::updateProperty(property)` appelle lui-même `onUpdateProperty(property)` en sortie, pour **toute** propriété, pas seulement celles du device qui a motivé la surcharge. Surcharger `updateProperty()` pour intercepter les BLOBs de la caméra (comme ci-dessus) et surcharger `onUpdateProperty()` pour suivre la position du focuser (comme [`helloindiwrite`]({{% relref "mirroring.fr.md" %}})) coexistent donc sans conflit dans le même module, tant que le chaînage ci-dessus est bien fait.
+{{% /notice %}}
+
 {{% notice style="info" title="newBLOB() n'est plus une méthode virtuelle d'INDI::BaseClient" %}}
 Sur les versions récentes de libindi, un BLOB arrive comme n'importe quelle autre propriété via `updateProperty()`, typée `INDI_BLOB` — il n'y a plus de callback dédié à surcharger. `newBLOB()` ci-dessus est une méthode privée ordinaire du module, pas une surcharge ; le dispatch manuel (`property.getType() == INDI_BLOB`) est le seul moyen actuel de la déclencher, exactement comme le fait `dummy.cpp` dans le code du core. Simplifier ça pour qu'un module n'ait plus besoin de surcharger `updateProperty()` lui-même est évoqué dans l'issue [ost/ostserver#271](https://gitlab.ostserver.fr/ost/ostserver/-/issues/271), pas encore tranché.
 {{% /notice %}}
@@ -82,5 +86,5 @@ void HelloIndiCapture::refreshPreview()
 {{% notice style="warning" title="ImgStats() ne donne que des statistiques de pixels, pas le HFR ni le comptage d'étoiles" %}}
 `ImgStats()` remplit uniquement les champs de `OST::ImgData` qui se calculent directement à partir des pixels bruts : `min`/`max`/`mean`/`stddev`/`median` par canal, `histogram`, dimensions. Les champs `HFRavg`, `HFRavgDev` et `starsCount` existent bien dans la structure, mais `ImgStats()` les laisse à zéro.
 
-Les obtenir réellement demande une détection d'étoiles (StellarSolver), un sujet à part entière que ce chapitre ne couvre pas — le module `Focus` du core (`src/modules/focus/focus.cpp`) le fait via sa propre instance de la classe `Solver` (`libs/solver.cpp`), hors du périmètre de `IndiModule`/`fileio`. Une routine d'autofocus a besoin de ça en plein cœur de sa logique ; ce point manque encore dans cette documentation.
+Toute analyse d'image plus poussée (détection d'étoiles, HFR, plate solving...) est un sujet métier, propre à chaque module, qui n'entre pas dans le périmètre de ce framework — ce n'est pas le rôle de cette documentation de le couvrir. Pour s'inspirer d'une implémentation réelle, voir par exemple le module `Focus` du core (`src/modules/focus/focus.cpp`), qui gère ça via sa propre instance de la classe `Solver` (`libs/solver.cpp`).
 {{% /notice %}}

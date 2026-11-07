@@ -44,6 +44,21 @@ giveMeADevice("device", "Device", INDI::BaseDevice::GENERAL_INTERFACE);
 
 Ajoute un élément de sélection dans la propriété `devices` (créée à la volée), dont la liste de valeurs ne propose que les devices réellement présents sur le bus INDI et exposant l'interface demandée (`GENERAL_INTERFACE`, `TELESCOPE_INTERFACE`, `CCD_INTERFACE`, `FOCUSER_INTERFACE`...). Le nom passé en premier argument (`"device"` ici) est la clé de l'élément dans `devices` — `getString("devices", "device")` retrouve le device choisi par l'utilisateur.
 
+## Quelques vecteurs INDI standards fréquents
+
+Le protocole INDI lui-même reste hors périmètre (voir plus haut), mais quelques vecteurs reviennent dans la quasi-totalité des modules pilotant une caméra ou un focuser — autant ne pas les redécouvrir à chaque fois :
+
+| Besoin | Vecteur | Élément | Comment |
+|---|---|---|---|
+| Déplacer un focuser en position absolue | `ABS_FOCUS_POSITION` | `FOCUS_ABSOLUTE_POSITION` | `sendModNewNumber()` pour s'y déplacer, `onUpdateProperty()` ou `getModNumber()` pour suivre la position courante |
+| Recadrer une caméra | `CCD_FRAME` | `X`/`Y`/`WIDTH`/`HEIGHT` | `frameSet(device, x, y, w, h)` — helper `IndiModule`, pas besoin du vecteur brut |
+| Réinitialiser le cadre d'une caméra | `CCD_FRAME_RESET` | — (switch) | `frameReset(device)` — helper `IndiModule`, idem |
+| Annuler une exposition en cours | `CCD_ABORT_EXPOSURE` | `ABORT` | `sendModNewSwitch(device, "CCD_ABORT_EXPOSURE", "ABORT", ISS_ON)` |
+
+{{% notice style="info" title="abortfocus (defineMeAsFocuser) n'envoie rien au device par défaut" %}}
+L'action `abortfocus` posée par `defineMeAsFocuser()` ([Les familles prêtes à l'emploi]({{% relref "families.fr.md" %}})) arrête la séquence **côté OST** — le module `Focus` du core ne commande jamais `FOCUS_ABORT_MOTION` au device, il se contente de ne plus envoyer de nouvelle position. À vérifier si le driver utilisé a besoin d'un abort explicite en cours de mouvement.
+{{% /notice %}}
+
 ## Les cinq exemples
 
 Chaque exemple ajoute une seule notion à la précédente :

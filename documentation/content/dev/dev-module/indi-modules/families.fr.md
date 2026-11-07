@@ -20,7 +20,7 @@ HelloIndiFamily::HelloIndiFamily(...)
 Un seul appel, `defineMeAsFocuser()` :
 
 - déclare la famille `focus` (même mécanisme que `declareFamily()`) ;
-- construit la propriété `actions`, avec sa règle `AtMostOne` déjà posée entre `abortfocus`/`autofocus`/`loop` — rien à déclarer en JSON ;
+- construit la propriété `actions`, avec sa règle `AtMostOne` déjà posée entre `abortfocus`/`autofocus`/`loop` — rien à déclarer en JSON. `autofocus` est la séquence complète (déplacements + mesures jusqu'à l'optimum) ; `loop` est différent — voir l'encart ci-dessous ;
 - construit aussi `parms` et `signals`, mais **vides au-delà de leur coquille générique** — voir ci-dessous ;
 - appelle en interne `defineMeAsImager()`, qui ajoute en prime les capacités optique (`giveMeAnOptic()`) et image (`giveMeAnImage()`, voir [Capturer une image]({{% relref "capture.fr.md" %}})) — un module focuser a donc déjà `image`/`imgparms` disponibles sans rien demander de plus ;
 - rend `isFocuser()` vrai à partir de là.
@@ -31,6 +31,10 @@ Un seul appel, `defineMeAsFocuser()` :
 `parms` est créée **vide** (`giveMeAParms()`) : un focuser réel doit y ajouter lui-même, avec `addElt()` ([Créer des propriétés dynamiquement]({{% relref "../basics/dynamic.fr.md" %}})), les éléments qui lui sont propres — pas de pas, de backlash, de délai entre mesures... rien n'est fourni par défaut.
 
 `signals` (et non `state` — c'est le même nom que celui créé par `giveMeAState()`, vu dans [Relation maître/esclave]({{% relref "../basics/master-slave.fr.md" %}})) arrive avec un jeu fixe d'éléments génériques : `state` (lumière), `statedescription`, `event`, `eventdescription`, et trois éléments "boîte aux lettres" sans sémantique imposée — `val_num` (float), `val_int`, `val_str` — qu'un module peut détourner pour exposer une valeur ponctuelle sans créer de propriété dédiée.
+{{% /notice %}}
+
+{{% notice style="info" title="loop : une mesure en continu, pas un autofocus qui se répète" %}}
+`autofocus` et `loop` ne font pas la même chose, et rien d'autre que le nom de l'action ne le dit. Dans le vrai module `Focus` du core, `loop` ne déplace jamais le focuser lui-même — c'est une mesure répétée de la métrique de netteté (HFR ou équivalent) sans aucun mouvement, pensée pour que l'utilisateur tourne le focuser **à la main** et voie la métrique réagir en direct. Les deux actions tournent jusqu'à `abortfocus`, mais `autofocus` pilote le device, `loop` se contente de l'observer.
 {{% /notice %}}
 
 ```cpp

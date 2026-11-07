@@ -28,6 +28,18 @@ Le constructeur de `PropertyMulti` nomme ses deux paramètres de hiérarchie `le
 
 Chaque type d'élément a le même schéma de constructeur : `ElementXxx(clé, libellé, ordre, info-bulle)`. `addElt()` doit être appelé après `createProperty()`.
 
+Pour `ElementInt`/`ElementFloat`, les contraintes numériques (`min`/`max`/`step`/`format` — mêmes clés qu'en JSON, voir [Le catalogue des types]({{% relref "types.fr.md" %}})) se posent après construction, par des setters dédiés :
+
+```cpp
+OST::ElementFloat *step = new OST::ElementFloat("step", "Step size", "2", "");
+step->setMinMax(1.0, 1000.0, false);
+step->setStep(1.0, false);
+step->setFormat("%.0f", false);
+pm->addElt(step);
+```
+
+Le dernier argument (`false` ici) est le même `emitEvent` que `setValue()` — pas la peine de prévenir le client d'un changement de métadonnée au moment où l'élément n'existe pas encore côté frontend.
+
 ## Créer une propriété à la demande, pas au démarrage
 
 Un bouton (`ElementBool`, `directedit:true`) peut déclencher la création plutôt que de la faire au démarrage :
