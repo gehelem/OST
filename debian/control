@@ -39,6 +39,16 @@ Depends: ${shlibs:Depends}, ${misc:Depends}, libqt6sql6-sqlite, gsc, avahi-daemo
 Description: Observatoire Sans Tête
  Light and headless astrophotography automation tool
 
+Package: ostserver-dev
+Architecture: any
+Section: libdevel
+Depends: ${misc:Depends}, ostserver (= ${binary:Version})
+Description: Observatoire Sans Tête - development headers
+ Headers for building OST modules (ost/ostmodules and third-party
+ modules alike). Mirrors the Development component already built
+ by cmake/cpack/DebianPackage.cmake - this is the same split, for
+ the debhelper-driven build Launchpad itself runs.
+
 Package: ostserver-complete
 Architecture: any
 Section: science

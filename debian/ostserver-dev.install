@@ -1,0 +1,6 @@
+# Debhelper file-list for the "ostserver-dev" binary package.
+#
+# Moved here from ostserver.install - same headers CPack's own
+# Development component already ships (cmake/cpack/DebianPackage.cmake,
+# CMakeLists.txt's PUBLIC_HEADER install() under COMPONENT Development).
+usr/include/ost/*

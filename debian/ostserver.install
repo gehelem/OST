@@ -6,12 +6,12 @@
 # (see debian/control) means debhelper now needs an explicit split -
 # this file preserves exactly what "ostserver" already shipped before
 # (binary, module libs, dev headers, systemd unit, changelog), nothing
-# removed or added, just made explicit. The header/doc split CPack's own
-# Runtime/Development components already do (cmake/cpack/
-# DebianPackage.cmake) is NOT replicated here - Launchpad has only ever
-# built a single "ostserver" binary package (no "-dev" in debian/control
-# at all), and this commit isn't the place to change that pre-existing
-# asymmetry between the two packaging paths.
+# removed or added, just made explicit.
+#
+# Dev headers moved out to ostserver-dev.install (now mirroring CPack's
+# own Runtime/Development split, cmake/cpack/DebianPackage.cmake) -
+# Launchpad's debhelper-driven build had no "-dev" package at all until
+# then, which broke ost/ostmodules's own build-deps there.
 usr/bin/ostserver
 usr/lib/libost*.so*
 # StellarSolver (libs/stellarsolver, vendored) is installed to
@@ -26,7 +26,6 @@ usr/lib/libost*.so*
 # (usr/lib/ above matches directly), but StellarSolver's own CMakeLists
 # resolves CMAKE_INSTALL_LIBDIR independently and does use it.
 usr/lib/*/libstellarsolver6.so*
-usr/include/ost/*
 usr/lib/systemd/system/ostserver.service
 usr/share/doc/ostserver/changelog.Debian.gz
 usr/share/ostserver/ostserver.parms.skel
