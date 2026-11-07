@@ -52,6 +52,19 @@ getEltPrg("display", "spinner")->setDynLabel("En cours...", true);
 
 `ElementBool`, `ElementString`, `ElementInt`, `ElementFloat`, `ElementDate`, `ElementTime`, `ElementDateTime` — tous peuvent être verrouillés en lecture seule au niveau de leur **propriété** (`permission:0`), indépendamment de tout réglage par élément (`directedit`, `autoupdate`) : le contrôle de permission est le premier vérifié, avant tout le reste.
 
+## Contraintes numériques et infobulle
+
+Pour `int`/`float`, quatre clés JSON optionnelles supplémentaires :
+
+```json
+"gain": { "type": "float", "directedit": true, "min": 0, "max": 100, "step": 1, "format": "%.0f", "hint": "Gain capteur" }
+```
+
+- **`min`**/**`max`** : bornes acceptées.
+- **`step`** : incrément du contrôle côté client.
+- **`format`** : format d'affichage (`printf`-style).
+- **`hint`** : infobulle — disponible sur **tous** les types d'élément, pas seulement numériques.
+
 ## Mélanger les types dans une seule propriété
 
 Contrairement à INDI, où un vecteur ne contient qu'un seul type d'élément, une propriété OST peut librement mélanger des types différents :

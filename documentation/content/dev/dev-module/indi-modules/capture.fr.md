@@ -34,7 +34,7 @@ void HelloIndiCapture::onExternalEvent(OST::ExtEvent event)
 }
 ```
 
-`requestCapture(device, exposition, gain, offset)` envoie la demande au device ; `shot` et `actions` sont deux propriétés classiques déclarées en JSON (voir [Le plus petit module]({{% relref "../basics/hello.fr.md" %}})), rien de spécifique à INDI dans leur déclaration.
+`requestCapture(device, exposition, gain, offset)` envoie la demande au device ; `shot` et `actions` sont deux propriétés classiques déclarées en JSON (voir [Le plus petit module]({{% relref "../basics/hello.fr.md" %}})), rien de spécifique à INDI dans leur déclaration. `requestCapture()` active déjà lui-même la réception des BLOBs sur ce device (`setBLOBMode(B_ALSO, ...)`) — inutile de l'appeler soi-même avant.
 
 ## Recevoir le BLOB
 
@@ -78,3 +78,9 @@ void HelloIndiCapture::refreshPreview()
 ```
 
 `loadImageFromBlob()` remplit `_image` (la trame résidente du module, une seule à la fois) et applique déjà le stretch courant ; `refreshPreview()` n'a plus qu'à sauver un jpeg dans le webroot et pousser son URL dans l'élément `image`. `refreshPreview()` est aussi rappelée automatiquement par le framework chaque fois que l'utilisateur change `imgparms.stretch` — un module qui en a besoin n'écrit cette méthode qu'une seule fois.
+
+{{% notice style="warning" title="ImgStats() ne donne que des statistiques de pixels, pas le HFR ni le comptage d'étoiles" %}}
+`ImgStats()` remplit uniquement les champs de `OST::ImgData` qui se calculent directement à partir des pixels bruts : `min`/`max`/`mean`/`stddev`/`median` par canal, `histogram`, dimensions. Les champs `HFRavg`, `HFRavgDev` et `starsCount` existent bien dans la structure, mais `ImgStats()` les laisse à zéro.
+
+Les obtenir réellement demande une détection d'étoiles (StellarSolver), un sujet à part entière que ce chapitre ne couvre pas — le module `Focus` du core (`src/modules/focus/focus.cpp`) le fait via sa propre instance de la classe `Solver` (`libs/solver.cpp`), hors du périmètre de `IndiModule`/`fileio`. Une routine d'autofocus a besoin de ça en plein cœur de sa logique ; ce point manque encore dans cette documentation.
+{{% /notice %}}

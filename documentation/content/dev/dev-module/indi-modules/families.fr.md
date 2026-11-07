@@ -20,10 +20,18 @@ HelloIndiFamily::HelloIndiFamily(...)
 Un seul appel, `defineMeAsFocuser()` :
 
 - déclare la famille `focus` (même mécanisme que `declareFamily()`) ;
-- construit les propriétés `parms`, `state` et `actions` d'un focuser, `actions` avec sa règle `AtMostOne` déjà posée entre `abortfocus`/`autofocus`/`loop` — rien à déclarer en JSON ;
+- construit la propriété `actions`, avec sa règle `AtMostOne` déjà posée entre `abortfocus`/`autofocus`/`loop` — rien à déclarer en JSON ;
+- construit aussi `parms` et `signals`, mais **vides au-delà de leur coquille générique** — voir ci-dessous ;
+- appelle en interne `defineMeAsImager()`, qui ajoute en prime les capacités optique (`giveMeAnOptic()`) et image (`giveMeAnImage()`, voir [Capturer une image]({{% relref "capture.fr.md" %}})) — un module focuser a donc déjà `image`/`imgparms` disponibles sans rien demander de plus ;
 - rend `isFocuser()` vrai à partir de là.
 
 `defineMeAsGuider()`, `defineMeAsSequencer()`, `defineMeAsImager()`, `defineMeAsNavigator()` et `defineMeAsPlanner()` suivent le même principe pour les autres rôles ; chacun a son `is...()` associé (`isGuider()`, `isSequencer()`...).
+
+{{% notice style="warning" title="parms et signals : une coquille, pas un contenu" %}}
+`parms` est créée **vide** (`giveMeAParms()`) : un focuser réel doit y ajouter lui-même, avec `addElt()` ([Créer des propriétés dynamiquement]({{% relref "../basics/dynamic.fr.md" %}})), les éléments qui lui sont propres — pas de pas, de backlash, de délai entre mesures... rien n'est fourni par défaut.
+
+`signals` (et non `state` — c'est le même nom que celui créé par `giveMeAState()`, vu dans [Relation maître/esclave]({{% relref "../basics/master-slave.fr.md" %}})) arrive avec un jeu fixe d'éléments génériques : `state` (lumière), `statedescription`, `event`, `eventdescription`, et trois éléments "boîte aux lettres" sans sémantique imposée — `val_num` (float), `val_int`, `val_str` — qu'un module peut détourner pour exposer une valeur ponctuelle sans créer de propriété dédiée.
+{{% /notice %}}
 
 ```cpp
 void HelloIndiFamily::onExternalEvent(OST::ExtEvent event)
@@ -50,3 +58,15 @@ void HelloIndiFamily::onExternalEvent(OST::ExtEvent event)
 ```
 
 Le module n'a plus qu'à réagir aux actions déjà déclarées — `setStateEvent()` (vu dans [Relation maître/esclave]({{% relref "../basics/master-slave.fr.md" %}})) reste le seul moyen de faire avancer son état.
+
+{{% notice style="tip" title="Verrouiller une propriété pendant une opération longue" %}}
+Pendant une séquence d'autofocus réelle, rien n'empêche l'utilisateur d'éditer `parms` en plein milieu — sauf à le décider explicitement. `getProperty(nom)->disable()` verrouille toute la propriété en lecture côté client (grisée côté interface), `->enable()` la déverrouille :
+
+```cpp
+getProperty("parms")->disable();
+// ... séquence en cours ...
+getProperty("parms")->enable();
+```
+
+C'est le verrou — pas l'état `OST::Busy` — qui empêche réellement une édition concurrente ; `setStateEvent()` seul ne fait qu'informer, il ne bloque rien côté serveur.
+{{% /notice %}}

@@ -54,3 +54,22 @@ void HelloEdit::onExternalEvent(OST::ExtEvent event)
 ```
 
 Modifier une valeur depuis le code du module (`getEltXxx(...)->setValue(..., true)`) ne repasse jamais par les contrôles de permission/`directedit` : ceux-ci ne s'appliquent qu'aux écritures **venant du client**. C'est ce qui permet ici de transformer la valeur (mise en majuscules) avant de l'appliquer réellement.
+
+## Catalogue des accesseurs
+
+Deux familles, selon qu'on veut l'élément lui-même (pour appeler `setValue()`, `disable()`...) ou juste sa valeur :
+
+| Type | `getElt...()` | valeur directe |
+|---|---|---|
+| string | `getEltString()` | `getString()` |
+| int | `getEltInt()` | `getInt()` |
+| float | `getEltFloat()` | `getFloat()` |
+| bool | `getEltBool()` | `getBool()` |
+| date | `getEltDate()` | `getDate()` |
+| time | `getEltTime()` | `getTime()` |
+| light | `getEltLight()` | — |
+| image | `getEltImg()` | — |
+| vidéo | `getEltVideo()` | — |
+| progression | `getEltPrg()` | — |
+
+Tous prennent `(propriété, élément)`. Les accesseurs de valeur directe (`getString`/`getInt`/`getFloat`/`getBool`/`getDate`/`getTime`) ont une surcharge `(propriété, élément, ligne)` pour lire une grille à une ligne donnée — voir [Les grilles]({{% relref "grids.fr.md" %}}).
