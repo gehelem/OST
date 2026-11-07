@@ -21,6 +21,7 @@ echo "delete previous"
 curl --request DELETE --header "JOB-TOKEN: ${CI_JOB_TOKEN}" "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/nightly" || true
 
 DEB_NIGHTLY="ostserver_nightly_2604_amd64.deb"
+DEB_DEV_NIGHTLY="ostserver-dev_nightly_2604_amd64.deb"
 DEB_COMPLETE_NIGHTLY="ostserver-complete_nightly_2604_amd64.deb"
 DOC_FILE_NIGHTLY="${DOC_FILE_LATEST/latest/nightly}"
 APK_FILE_NIGHTLY="${APK_FILE_LATEST/latest/nightly}"
@@ -28,12 +29,16 @@ WWW_ZIP_NIGHTLY="${WWW_ZIP_LATEST/latest/nightly}"
 
 echo "upload packages"
 curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver_latest_2604_amd64.deb "${PACKAGE_REGISTRY_NIGHTLY}/${DEB_NIGHTLY}"
+# ostserver-dev - headers consumers like ost/ostmodules build against -
+# was only ever a build-job artifact before, never actually published.
+curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-dev_latest_2604_amd64.deb "${PACKAGE_REGISTRY_NIGHTLY}/${DEB_DEV_NIGHTLY}"
 curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_latest_2604_amd64.deb "${PACKAGE_REGISTRY_NIGHTLY}/${DEB_COMPLETE_NIGHTLY}"
 [ -f documentation/${DOC_FILE_LATEST} ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file documentation/${DOC_FILE_LATEST} "${PACKAGE_REGISTRY_NIGHTLY}/${DOC_FILE_NIGHTLY}"
 [ -f ${APK_FILE_LATEST} ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ${APK_FILE_LATEST} "${PACKAGE_REGISTRY_NIGHTLY}/${APK_FILE_NIGHTLY}"
 [ -f front/${WWW_ZIP_LATEST} ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file front/${WWW_ZIP_LATEST} "${PACKAGE_REGISTRY_NIGHTLY}/${WWW_ZIP_NIGHTLY}"
 echo "create release"
 ASSETS="--assets-link {\"name\":\"${DEB_NIGHTLY}\",\"url\":\"${PACKAGE_REGISTRY_NIGHTLY}/${DEB_NIGHTLY}\"}"
+ASSETS="$ASSETS --assets-link {\"name\":\"${DEB_DEV_NIGHTLY}\",\"url\":\"${PACKAGE_REGISTRY_NIGHTLY}/${DEB_DEV_NIGHTLY}\"}"
 ASSETS="$ASSETS --assets-link {\"name\":\"${DEB_COMPLETE_NIGHTLY}\",\"url\":\"${PACKAGE_REGISTRY_NIGHTLY}/${DEB_COMPLETE_NIGHTLY}\"}"
 [ -f documentation/${DOC_FILE_LATEST} ] && ASSETS="$ASSETS --assets-link {\"name\":\"${DOC_FILE_NIGHTLY}\",\"url\":\"${PACKAGE_REGISTRY_NIGHTLY}/${DOC_FILE_NIGHTLY}\"}"
 [ -f ${APK_FILE_LATEST} ] && ASSETS="$ASSETS --assets-link {\"name\":\"${APK_FILE_NIGHTLY}\",\"url\":\"${PACKAGE_REGISTRY_NIGHTLY}/${APK_FILE_NIGHTLY}\"}"

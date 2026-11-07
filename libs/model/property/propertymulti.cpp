@@ -254,6 +254,7 @@ void  PropertyMulti::addElt(ElementBase* pElt)
     connect(mElts[key], &ElementBase::eltEvent, this, &PropertyMulti::OnEltEvent);
     connect(mElts[key], &ElementBase::lovChanged, this, &PropertyMulti::OnLovChanged);
     connect(mElts[key], &ElementBase::logMessage, this, &PropertyMulti::OnMessage);
+    emitAll();
 }
 void  PropertyMulti::deleteElt(QString key)
 {

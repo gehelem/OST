@@ -11,7 +11,6 @@
 #ifndef OST_PROPERTYFACTORY_H
 #define OST_PROPERTYFACTORY_H
 
-#include <baseclient.h>
 #include <propertymulti.h>
 #include <elementfactory.h>
 

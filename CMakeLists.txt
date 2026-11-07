@@ -243,8 +243,6 @@ add_library(ostbasemodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2loganalyzer.cpp
@@ -268,7 +266,6 @@ set(BASE_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/basemodule.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2loganalyzer.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/ostguidelog.h
@@ -322,7 +319,7 @@ target_link_libraries(ostbasemodule
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Sql
     ${STELLARSOLVER_LIBRARIES}
-    ${INDI_LIBRARIES} ${CFITSIO_LIBRARIES} ${NOVA_LIBRARIES}
+    ${CFITSIO_LIBRARIES} ${NOVA_LIBRARIES}
     ${GSL_LIBRARIES} ${ZLIB_LIBRARY}
     ${OpenCV_LIBS}
     Threads::Threads
@@ -338,9 +335,12 @@ add_library(ostindimodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.qrc
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
 )
 set(INDI_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
 )
 set_target_properties(ostindimodule PROPERTIES PUBLIC_HEADER "${INDI_PUBLIC_HEADERS}")
 
@@ -452,26 +452,8 @@ target_link_libraries(ostguider PRIVATE
 )
 target_compile_definitions(ostguider PRIVATE GUIDER_MODULE)
 
-# BlindPEC module (optical-encoder RA guiding from a microscope on the RA axis)
-add_library(ostblindpec SHARED
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/blindpec/blindpec.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/blindpec/blindpec.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/blindpec/pecmeter.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/blindpec/pecmeter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/blindpec/blindpec.qrc
-)
-target_include_directories(ostblindpec PRIVATE ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(ostblindpec PRIVATE
-    ostindimodule
-    Qt${QT_VERSION_MAJOR}::Core
-    Qt${QT_VERSION_MAJOR}::Concurrent
-    Qt${QT_VERSION_MAJOR}::Widgets
-    Qt${QT_VERSION_MAJOR}::StateMachine
-    Threads::Threads
-    ${OpenCV_LIBS}
-    z
-)
-target_compile_definitions(ostblindpec PRIVATE BLINDPEC_MODULE)
+# BlindPEC module - migrated out to ost/ostmodules (alternative guider,
+# no particular reason to live in core, see ost/ostmodules#90)
 
 # Inspector module
 add_library(ostinspector SHARED
@@ -659,7 +641,6 @@ set(OST_RUNTIME_TARGETS
     ostfocus
     ostsequencer
     ostguider
-    ostblindpec
     ostinspector
     ostnavigator
     ostallsky

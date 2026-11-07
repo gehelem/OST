@@ -3,6 +3,7 @@ languageCode = 'fr-FR'
 title = 'Observatoire Sans Tête'
 # Change the default theme to be use when building the site with Hugo
 theme = "hugo-theme-relearn"
+defaultContentLanguage = "fr"
 
 #
 # For search functionality
@@ -16,9 +17,6 @@ home = [ "HTML", "RSS", "SEARCH"]
     identifier = "relearn-light"
   [[params.themeVariant]]
     identifier = "relearn-dark"
-
-
-defaultContentLanguage = "fr"
 
 [languages]
 
