@@ -34,3 +34,11 @@ void HelloIndiActions::onExternalEvent(OST::ExtEvent event)
 ```
 
 `CONFIG_PROCESS`/`CONFIG_SAVE` est un switch INDI standard, présent sur tout driver (sauvegarder la configuration courante) — ce qui rend cet exemple testable contre n'importe quel device connecté, sans dépendre d'une fonctionnalité propre à un simulateur en particulier.
+
+{{% notice style="warning" title="sendModNewSwitch/Number/String sont taquins — pas toujours le bon outil" %}}
+Ces helpers n'écrivent qu'**un seul** élément à la fois : ils récupèrent la propriété telle qu'elle est actuellement connue côté client, modifient la valeur de l'élément visé, puis renvoient le vecteur complet — les autres éléments partent avec leur **dernière valeur connue**, pas forcément 0, pas forcément celle que le driver attend.
+
+Exemple concret : envoyer une pulsation de guidage à une monture. `TELESCOPE_TIMED_GUIDE_NS` a deux éléments, `TIMED_GUIDE_N` et `TIMED_GUIDE_S` — on ne pulse jamais que dans un seul sens à la fois, donc le driver s'attend à recevoir les **deux** valeurs à chaque envoi, l'une d'elles valant explicitement 0. En se contentant d'écrire `TIMED_GUIDE_N` via `sendModNewNumber()`, `TIMED_GUIDE_S` repart avec sa dernière valeur connue — potentiellement non nulle, ce que le driver peut tout simplement ignorer ou mal interpréter.
+
+Dans ce genre de cas, mieux vaut descendre directement au niveau `INDI::BaseClient` (voir [la vue d'ensemble]({{% relref "_index.fr.md" %}}) : un `IndiModule` **est** un vrai client INDI) : construire soi-même le `INDI::PropertyNumber` complet, fixer explicitement **chaque** élément, puis appeler `sendNewNumber()` directement — plutôt que de faire confiance à un helper pensé pour le cas simple d'une propriété à un seul élément pertinent.
+{{% /notice %}}
