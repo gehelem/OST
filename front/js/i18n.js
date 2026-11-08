@@ -199,6 +199,7 @@ const STRINGS = {
   "views.indiProcesses": { en: "INDI processes", fr: "Processus INDI", de: "INDI-Prozesse", it: "Processi INDI", es: "Procesos INDI" },
   "views.indiProcessesTitle": { en: "INDI process taskmanager", fr: "Gestionnaire des processus INDI", de: "INDI-Prozessmanager", it: "Gestione processi INDI", es: "Gestor de procesos INDI" },
   "views.noIndiProcesses": { en: "No indiserver/indi_* process is currently running.", fr: "Aucun processus indiserver/indi_* en cours.", de: "Kein indiserver-/indi_*-Prozess läuft derzeit.", it: "Nessun processo indiserver/indi_* in esecuzione.", es: "No hay ningún proceso indiserver/indi_* en ejecución." },
+  "views.killIndiProcessConfirm": { en: "Kill {binary} (PID {pid})?", fr: "Tuer {binary} (PID {pid}) ?", de: "{binary} (PID {pid}) beenden?", it: "Terminare {binary} (PID {pid})?", es: "¿Matar {binary} (PID {pid})?" },
   "views.logModuleAll": { en: "All modules", fr: "Tous les modules", de: "Alle Module", it: "Tutti i moduli", es: "Todos los módulos" },
   "views.logLevelAll": { en: "All levels", fr: "Tous les niveaux", de: "Alle Stufen", it: "Tutti i livelli", es: "Todos los niveles" },
   "views.logLevelInfo": { en: "Info and above", fr: "Info et plus", de: "Info und höher", it: "Info e superiori", es: "Info y superior" },

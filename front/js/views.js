@@ -863,7 +863,9 @@ function openIndiProcessesDialog(client) {
     for (const p of processes) {
       const li = el("li");
       const actions = el("div", { class: "icon-btn-row" });
-      actions.appendChild(iconButton("close", t("views.kill"), () => client.indiKillProcess(p.pid), { danger: true }));
+      actions.appendChild(iconButton("close", t("views.kill"), () => {
+        if (confirm(t("views.killIndiProcessConfirm", { binary: p.binary, pid: String(p.pid) }))) client.indiKillProcess(p.pid);
+      }, { danger: true }));
       li.appendChild(actions);
       const label = `PID ${p.pid} — ${p.binary}` + (p.ppid ? ` (ppid ${p.ppid})` : "");
       li.appendChild(el("span", { class: "spacer small mono", text: label }));
