@@ -4,3 +4,10 @@
 # Development component already ships (cmake/cpack/DebianPackage.cmake,
 # CMakeLists.txt's PUBLIC_HEADER install() under COMPONENT Development).
 usr/include/ost/*
+# StellarSolver's own Development-component files (vendored lib, see
+# libs/stellarsolver/CMakeLists.txt) - needed by ost/ostmodules's own
+# FindStellarSolver.cmake (pkg-config lookup, then a header find_path
+# under usr/include/libstellarsolver). Directory form to also pull in
+# the nested astrometry/ headers.
+usr/include/libstellarsolver
+usr/lib/*/pkgconfig/stellarsolver.pc
