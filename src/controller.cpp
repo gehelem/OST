@@ -1517,11 +1517,27 @@ void Controller::killIndiProcess(qint64 pPid)
         return;
     }
 
-    if (::kill(static_cast<pid_t>(pPid), SIGKILL) == 0)
-        mLogger->info("Killed INDI process " + binary + " (PID " + QString::number(pPid) + ")");
-    else
+    if (::kill(static_cast<pid_t>(pPid), SIGKILL) != 0)
+    {
         mLogger->warning("Failed to kill INDI process " + binary + " (PID " + QString::number(pPid) + "): " +
                           QString::fromLocal8Bit(strerror(errno)));
+        return;
+    }
+    mLogger->info("Killed INDI process " + binary + " (PID " + QString::number(pPid) + ")");
+
+    // The killed PID is the server we're tracking (managed or reused orphan
+    // alike) - mirror stopIndi()'s own state reset rather than waiting on
+    // _indiProcess's finished signal, which never fires at all for a reused
+    // orphan (no QProcess tracking it).
+    if (pPid == _indiPid)
+    {
+        setIndiServerState(false);
+        _indiPid = 0;
+    }
+    // Either way, resync the bus-level active-drivers list: a killed driver
+    // process drops off it, a killed indiserver takes the whole bus with it
+    // (indi_getprop then just finds nothing to report).
+    queryActiveIndiDrivers();
 }
 void Controller::selectFolder(const QString &folder)
 {
@@ -2021,11 +2037,13 @@ void Controller::onSystemWatch()
     }
 
     // --- INDI server ---
-    // "Y": the process is OST's own, already tracked live via QProcess's
-    // finished signal (setIndiServerState()) and updated on every
-    // start/stop/reload right where it happens - nothing to poll for here.
-    // "N": OST has no event of its own for a server it doesn't own, so this
-    // is the only place checking it at all.
+    // "N": OST has no event of its own for a server it doesn't own, so
+    // pgrep here is the only way to know it's even still there.
+    // "Y": start/stop/reload/kill already push indiactivedrivers live right
+    // where they happen, but nothing catches a driver dying on its own or a
+    // process killed out of band (the OS-level taskmanager, issue #272) -
+    // so the bus itself gets resynced here too rather than trusting those
+    // push events alone to stay exhaustive.
     if (_indiserver == "N")
     {
         QProcess pgrep;
@@ -2042,6 +2060,10 @@ void Controller::onSystemWatch()
             _activeIndiDrivers.clear();
             updateControllerData("indiactivedrivers", QVariantList());
         }
+    }
+    else if (_indiserver == "Y" && _indiPid > 0)
+    {
+        queryActiveIndiDrivers();
     }
 
     // --- INDI OS-level process inventory (diagnostic taskmanager) ---
