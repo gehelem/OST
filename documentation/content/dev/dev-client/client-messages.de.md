@@ -53,6 +53,7 @@ Alle Client-Befehlsschlüssel stehen in **GROSSBUCHSTABEN** (z. B. `DU`, `SV`, `
 | [`YC`](#indi) | Gerät eines INDI-Treibers verbinden |
 | [`YD`](#indi) | Gerät eines INDI-Treibers trennen |
 | [`YK`](#indi) | Gespeicherte INDI-Treiberkonfiguration laden |
+| [`YT`](#indi) | Einen rohen INDI-Prozess auf OS-Ebene beenden (Diagnose) |
 
 ---
 
@@ -622,7 +623,7 @@ Die Änderung gilt **global für den Server** (alle Clients sehen die neue Liste
 
 ## Steuerung des eingebetteten INDI-Servers {#indi}
 
-Diese Befehle sind nur verfügbar, wenn der Server über eine eingebettete INDI-Instanz verfügt.
+`YA` bis `YK` sind nur verfügbar, wenn der Server über eine eingebettete INDI-Instanz verfügt. `YT` ist die Ausnahme - siehe unten.
 
 | Befehl | Beschreibung |
 |---|---|
@@ -634,11 +635,16 @@ Diese Befehle sind nur verfügbar, wenn der Server über eine eingebettete INDI-
 | `YC` | Gerät eines INDI-Treibers verbinden (`{"YC": {"driver": "<binary>"}}`) |
 | `YD` | Gerät eines INDI-Treibers trennen (`{"YD": {"driver": "<binary>"}}`) |
 | `YK` | Gespeicherte INDI-Treiberkonfiguration laden (`{"YK": {"name": "<Konfigurationsname>"}}`) |
+| `YT` | Einen rohen `indiserver`-/`indi_*`-Prozess auf OS-Ebene per PID beenden (`{"YT": {"pid": <pid>}}`) |
 
-`YA` und `YZ` haben keinen Payload (`{"YA": {}}`). Bei `YL`, `YR`, `YS`, `YC` und `YD` ist `driver` das Feld `binary` eines Eintrags aus `controllerdata.indidrivers`. Bei `YK` ist `name` ein Schlüssel von `controllerdata.indiconfigurations` (siehe [Controller]({{% relref "controller.de.md" %}})) — es startet alle unter diesem Namen gespeicherten Treiber, unabhängig von `CL`/`CS`, die die aktiven Treiber stattdessen in eine Modulkonfiguration bündeln.
+`YA` und `YZ` haben keinen Payload (`{"YA": {}}`). Bei `YL`, `YR`, `YS`, `YC` und `YD` ist `driver` das Feld `binary` eines Eintrags aus `controllerdata.indidrivers`. Bei `YK` ist `name` ein Schlüssel von `controllerdata.indiconfigurations` (siehe [Controller]({{% relref "controller.de.md" %}})) — es startet alle unter diesem Namen gespeicherten Treiber, unabhängig von `CL`/`CS`, die die aktiven Treiber stattdessen in eine Modulkonfiguration bündeln. Bei `YT` ist `pid` das Feld `pid` eines Eintrags aus `controllerdata.systemwatcher.indiosprocesses`.
 
 {{% notice style="tip" title="Einen Treiber laden verbindet nicht sein Gerät" %}}
 `YL` startet nur den Prozess des Treibers - das Gerät muss noch verbunden werden, bevor es nutzbar ist, mit `YC` (der INDI-Eigenschaft `CONNECTION.CONNECT`). Das ist bewusst ein separater Schritt: INDI selbst modelliert "Prozess läuft" und "Gerät verbunden" unabhängig voneinander. Wie `YA`/`YZ` haben `YC`/`YD` keine eigene Bestätigung (siehe Warnung oben): derzeit gibt es kein `controllerdata`-Feld, das meldet, ob das Gerät eines Treibers tatsächlich verbunden ist, nur ob dessen Prozess aktiv ist (`indiactivedrivers`).
+{{% /notice %}}
+
+{{% notice style="warning" title="YT funktioniert auch wenn controllerdata.indiserver N ist" %}}
+Im Gegensatz zu allen anderen Befehlen dieser Tabelle hängt `YT` nicht davon ab, dass der Server seine eigene eingebettete INDI-Instanz verwaltet - es wirkt direkt auf einen OS-Prozess per PID, nicht auf die Treiberverwaltung des Servers. Das ist Absicht: Es ist ein Diagnose-/Reparaturwerkzeug, das einen verwaisten `indiserver`-/`indi_*`-Prozess unabhängig von dessen Herkunft aufräumen soll, auch einen, den der Server selbst nie gestartet hat. Der Server vertraut der übergebenen PID nie blind: Er liest selbst `/proc/<pid>/cmdline` erneut aus und verweigert das Beenden, wenn das Binary nicht `indiserver` ist oder nicht mit `indi_` beginnt, unabhängig von der vom Client gesendeten Bezeichnung.
 {{% /notice %}}
 
 ---
