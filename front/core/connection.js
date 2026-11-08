@@ -246,4 +246,7 @@ export class Connection {
   indiConnectDriver(binary) { this.send("YC", { driver: binary }); }
   indiDisconnectDriver(binary) { this.send("YD", { driver: binary }); }
   indiLoadConfiguration(name) { this.send("YK", { name }); }
+  // Diagnostic taskmanager (issue #272) - kills a raw OS-level
+  // indiserver/indi_* process by PID, independent of _indiserver mode.
+  indiKillProcess(pid) { this.send("YT", { pid }); }
 }

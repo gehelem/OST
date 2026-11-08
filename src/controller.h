@@ -102,6 +102,8 @@ class Controller : public QObject
         QStringList resolveIndiDeviceNames(const QString &pDriver);
         const IndiDriverInfo *bestCatalogMatchForLiveName(const QString &deviceLabel);
         void queryActiveIndiDrivers();
+        QVariantList scanIndiOsProcesses() const;
+        void killIndiProcess(qint64 pPid);
         QVariantList activeIndiDriversToVariant() const
         {
             QVariantList list;

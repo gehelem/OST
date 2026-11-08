@@ -650,7 +650,7 @@ function buildSystemCard(client, backendId, onReorder) {
   handle.title = t("views.homeDragHint");
   handle.addEventListener("click", (ev) => ev.stopPropagation());
   const body = el("div", { class: "home-system-body" });
-  const header = el("div", { class: "home-card-header" }, [handle, icon("dns"), el("span", { class: "home-card-title", text: t("views.serverLoad") })]);
+  const header = el("div", { class: "home-card-header" }, [handle, icon("dns"), el("span", { class: "home-card-title", text: t("views.serverLoad") }), iconButton("list_alt", t("views.indiProcesses"), () => openIndiProcessesDialog(client))]);
   tintHeader(header, client.color); // issue #256, see buildHomeCard()'s own comment
   const card = el("div", { class: "home-card home-card-system home-card-cols-2" }, [header, body]);
   card.dataset.moduleName = cardId;
@@ -836,6 +836,54 @@ export function renderLogin(client, onDone) {
   document.body.appendChild(overlay);
 }
 
+// ---- INDI OS-level process taskmanager (issue #272) -----------------------
+// Raw dump of controllerdata.systemwatcher.indiosprocesses - every
+// indiserver/indi_* process the OS actually has running right now
+// (Controller::scanIndiOsProcesses(), refreshed on every systemwatcher
+// tick, independent of _indiserver mode), each with a kill button
+// (YT/indiKillProcess). A modal, not an inline panel (Gilles: no value in
+// seeing this without a specific reason to look) - opened from both the
+// home "Server load" card and the INDI server panel below.
+function openIndiProcessesDialog(client) {
+  const list = el("ul");
+  // .panel li's flex row rule (components.css) is scoped to that
+  // ancestor class - without it each <li> falls back to block layout
+  // (icon button stacked above the label instead of beside it). Same
+  // wrapper every other such list already sits in (e.g. buildIndiPanel's
+  // own activeDriversList), just reused here inside a dialog instead.
+  const listPanel = el("section", { class: "panel" }, [list]);
+  const unsubscribe = client.subscribe(client.topics.controllerData("systemwatcher"), (sw) => {
+    const processes = (sw && sw.indiosprocesses) || [];
+    list.innerHTML = "";
+    if (!processes.length)
+    {
+      list.appendChild(el("li", { class: "muted small", text: t("views.noIndiProcesses") }));
+      return;
+    }
+    for (const p of processes) {
+      const li = el("li");
+      const actions = el("div", { class: "icon-btn-row" });
+      actions.appendChild(iconButton("close", t("views.kill"), () => client.indiKillProcess(p.pid), { danger: true }));
+      li.appendChild(actions);
+      const label = `PID ${p.pid} — ${p.binary}` + (p.ppid ? ` (ppid ${p.ppid})` : "");
+      li.appendChild(el("span", { class: "spacer small mono", text: label }));
+      list.appendChild(li);
+    }
+  });
+  const overlay = el("div", { class: "dialog-overlay" });
+  const close = () => { unsubscribe(); overlay.remove(); };
+  const dialog = el("div", { class: "dialog" }, [
+    el("h3", { text: t("views.indiProcessesTitle") }),
+    listPanel,
+    el("div", { class: "dialog-actions" }, [
+      el("button", { class: "btn", onclick: close }, t("common.close")),
+    ]),
+  ]);
+  overlay.appendChild(dialog);
+  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
+  document.getElementById("dialog-root").appendChild(overlay);
+}
+
 // ---- INDI server & drivers panel -----------------------------------------
 // Shared (issue #238) between the setup wizard's own first step
 // (wizard.js) and GlobalDatastore's own INDI tab (templates/
@@ -890,7 +938,12 @@ function openIndiConfigDialog(client) {
 export function buildIndiPanel(client, scope, onChange) {
   const indiSec = el("section", { class: "panel" });
   const indiTitle = el("h3");
-  indiSec.appendChild(indiTitle);
+  // Always visible, even when OST doesn't manage the embedded server
+  // ("N" mode) - scanIndiOsProcesses() runs regardless of _indiserver, so
+  // this stays useful to spot a rogue externally-run indiserver/indi_*
+  // too (issue #272).
+  const indiProcessesBtn = el("button", { class: "btn btn-sm", onclick: () => openIndiProcessesDialog(client) }, [icon("list_alt", { small: true }), t("views.indiProcesses")]);
+  indiSec.appendChild(el("div", { class: "panel-header-row" }, [indiTitle, indiProcessesBtn]));
   const indiExternalMsg = el("div", { class: "muted small hidden", text: t("views.indiServerManagedElsewhere") });
   indiSec.appendChild(indiExternalMsg);
 

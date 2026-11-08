@@ -144,5 +144,6 @@ export function createClient() {
     indiConnectDriver: (...a) => connection.indiConnectDriver(...a),
     indiDisconnectDriver: (...a) => connection.indiDisconnectDriver(...a),
     indiLoadConfiguration: (...a) => connection.indiLoadConfiguration(...a),
+    indiKillProcess: (...a) => connection.indiKillProcess(...a),
   };
 }

@@ -789,6 +789,16 @@ void Controller::onExternalEvent(OST::ExtEvent event)
             loadIndiConfiguration(event.data["name"].toString());
             return;
         }
+        case OST::ExtEvType::YT:
+        {
+            if (!event.data.contains("pid"))
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            killIndiProcess(static_cast<qint64>(event.data["pid"].toDouble()));
+            return;
+        }
         case OST::ExtEvType::MR:
         {
             checkModules(true);
@@ -1435,6 +1445,84 @@ void Controller::queryActiveIndiDrivers()
     mLogger->info(QString::number(_activeIndiDrivers.size()) + " active INDI driver(s) recovered");
     updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
 }
+
+// Raw OS-level inventory of every indiserver/indi_* process actually
+// running on the machine, orphaned or not - deliberately independent of
+// _indiserver mode and of the bus-level indiactivedrivers (queryActiveIndiDrivers(),
+// one entry per distinct device NAME on the bus, which can't tell two
+// duplicate processes of the same driver apart if they expose the same
+// device name). Read straight from /proc rather than shelling out to
+// pgrep/ps, since this runs on every onSystemWatch() tick (issue #272:
+// "j'ai vu des cas ou j'avais une dizaine de fois le driver indi_asi_ccd,
+// aucune idee de comment").
+QVariantList Controller::scanIndiOsProcesses() const
+{
+    QVariantList processes;
+    QDir procDir("/proc");
+    for (const QString &entry : procDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+    {
+        bool isPid = false;
+        qint64 pid = entry.toLongLong(&isPid);
+        if (!isPid) continue;
+
+        QFile cmdlineFile("/proc/" + entry + "/cmdline");
+        if (!cmdlineFile.open(QIODevice::ReadOnly)) continue;
+        QString argv0 = QString::fromLocal8Bit(cmdlineFile.readAll().split('\0').value(0));
+        cmdlineFile.close();
+        QString binary = QFileInfo(argv0).fileName();
+        if (binary != "indiserver" && !binary.startsWith("indi_")) continue;
+
+        qint64 ppid = 0;
+        QFile statFile("/proc/" + entry + "/stat");
+        if (statFile.open(QIODevice::ReadOnly))
+        {
+            // Fields after comm's closing ")" are space-separated starting
+            // with state, then ppid - comm itself (field 2) can contain
+            // spaces/parens, so this can't just be a plain split(' ').
+            QString stat = QString(statFile.readAll());
+            int closeParen = stat.lastIndexOf(')');
+            if (closeParen >= 0)
+                ppid = stat.mid(closeParen + 2).split(' ').value(1).toLongLong();
+            statFile.close();
+        }
+
+        QVariantMap proc;
+        proc["pid"]    = pid;
+        proc["ppid"]   = ppid;
+        proc["binary"] = binary;
+        processes.append(proc);
+    }
+    return processes;
+}
+
+// Diagnostic cleanup action (issue #272's own taskmanager) - re-verifies
+// the target PID is still a real indiserver/indi_* process right before
+// killing it (never trusts the client's own label blindly), then SIGKILLs
+// it directly: this is a deliberate, manual cleanup click, not something
+// expected to be graceful.
+void Controller::killIndiProcess(qint64 pPid)
+{
+    QFile cmdlineFile(QString("/proc/%1/cmdline").arg(pPid));
+    if (!cmdlineFile.open(QIODevice::ReadOnly))
+    {
+        mLogger->warning("Cannot kill INDI process " + QString::number(pPid) + ": not found");
+        return;
+    }
+    QString argv0 = QString::fromLocal8Bit(cmdlineFile.readAll().split('\0').value(0));
+    cmdlineFile.close();
+    QString binary = QFileInfo(argv0).fileName();
+    if (binary != "indiserver" && !binary.startsWith("indi_"))
+    {
+        mLogger->warning("Refusing to kill PID " + QString::number(pPid) + ": not an INDI process (" + binary + ")");
+        return;
+    }
+
+    if (::kill(static_cast<pid_t>(pPid), SIGKILL) == 0)
+        mLogger->info("Killed INDI process " + binary + " (PID " + QString::number(pPid) + ")");
+    else
+        mLogger->warning("Failed to kill INDI process " + binary + " (PID " + QString::number(pPid) + "): " +
+                          QString::fromLocal8Bit(strerror(errno)));
+}
 void Controller::selectFolder(const QString &folder)
 {
     // A folder selection is not a filesystem mutation: nothing was added or
@@ -1955,6 +2043,11 @@ void Controller::onSystemWatch()
             updateControllerData("indiactivedrivers", QVariantList());
         }
     }
+
+    // --- INDI OS-level process inventory (diagnostic taskmanager) ---
+    // Unconditional, unlike the indiserverrunning block above - useful in
+    // every _indiserver mode, see scanIndiOsProcesses()'s own comment.
+    data["indiosprocesses"] = scanIndiOsProcesses();
 
     updateControllerData("systemwatcher", data);
 }
