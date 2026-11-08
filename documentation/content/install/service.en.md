@@ -116,7 +116,7 @@ The `ostserver.parms` file is **never overwritten** when the package is upgraded
 | `--configuration=<name>` | `default` | Configuration name to load at startup |
 | `--libpath=<path>` | *(system path)* | Directory for `.so` module files |
 | `--dbpath=<path>` | *(working directory)* | Database location |
-| `--systemwatchinterval=<s>` | `10` | System resource watch interval in seconds (0 to disable) |
+| `--systemwatchinterval=<s>` | `10` | System resource watch interval in seconds (cannot be disabled; 0 or an invalid value falls back to 30) |
 | `--minfree=<0-99>` | `10` | Minimum free disk space in % before skipping image write |
 | `--ssl=Y\|N` | `N` | Enable SSL for the WebSocket server |
 | `--sslcert=<path>` | `/etc/ost/server.crt` | SSL certificate file |

@@ -116,7 +116,7 @@ Die Datei `ostserver.parms` wird bei einem Paket-Update **niemals überschrieben
 | `--configuration=<Name>` | `default` | Beim Start zu ladende Konfiguration |
 | `--libpath=<Pfad>` | *(Systempfad)* | Verzeichnis der `.so`-Module |
 | `--dbpath=<Pfad>` | *(Arbeitsverzeichnis)* | Speicherort der Datenbank |
-| `--systemwatchinterval=<s>` | `10` | Intervall der Systemüberwachung in Sekunden (0 zum Deaktivieren) |
+| `--systemwatchinterval=<s>` | `10` | Intervall der Systemüberwachung in Sekunden (kann nicht mehr deaktiviert werden; 0 oder ein ungültiger Wert fällt auf 30 zurück) |
 | `--minfree=<0-99>` | `10` | Minimal freier Speicherplatz in % vor Überspringen des Bild-Schreibens |
 | `--ssl=Y\|N` | `N` | SSL für das WebSocket aktivieren |
 | `--sslcert=<Pfad>` | `/etc/ost/server.crt` | SSL-Zertifikat |

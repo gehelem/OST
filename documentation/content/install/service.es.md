@@ -116,7 +116,7 @@ El archivo `ostserver.parms` **nunca se sobrescribe** durante una actualización
 | `--configuration=<nombre>` | `default` | Nombre de la configuración a cargar al arrancar |
 | `--libpath=<ruta>` | *(ruta del sistema)* | Directorio de los módulos `.so` |
 | `--dbpath=<ruta>` | *(directorio de trabajo)* | Ubicación de la base de datos |
-| `--systemwatchinterval=<s>` | `10` | Intervalo de vigilancia del sistema en segundos (0 para desactivar) |
+| `--systemwatchinterval=<s>` | `10` | Intervalo de vigilancia del sistema en segundos (ya no se puede desactivar; 0 o un valor no válido pasa a 30) |
 | `--minfree=<0-99>` | `10` | Espacio en disco libre mínimo en % antes de omitir la escritura de una imagen |
 | `--ssl=Y\|N` | `N` | Activar SSL para el WebSocket |
 | `--sslcert=<ruta>` | `/etc/ost/server.crt` | Certificado SSL |

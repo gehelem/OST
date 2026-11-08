@@ -216,13 +216,12 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     updateControllerData("profiles", r);
     updateProfilesLovs(r);
 
-    if (mSystemWatchInterval > 0)
-    {
-        connect(&mSystemWatchTimer, &QTimer::timeout, this, &Controller::onSystemWatch);
-        mSystemWatchTimer.start(mSystemWatchInterval * 1000);
-        mNetTimer.start();
-        logInfo("System watch started, interval: %1s", {mSystemWatchInterval});
-    }
+    // Always on now (issue #272) - ost.cpp already guarantees a positive
+    // interval, it can no longer be disabled via a 0 value.
+    connect(&mSystemWatchTimer, &QTimer::timeout, this, &Controller::onSystemWatch);
+    mSystemWatchTimer.start(mSystemWatchInterval * 1000);
+    mNetTimer.start();
+    logInfo("System watch started, interval: %1s", {mSystemWatchInterval});
 }
 
 
