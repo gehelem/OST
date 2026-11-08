@@ -35,9 +35,9 @@ Diese Konvention ist sonst nirgends dokumentiert und wird vom Backend nicht erzw
 Eine `uc`-Nachricht trägt **einen einzigen Schlüssel** von `controllerdata`, und ihr Wert ersetzt den alten **vollständig** (keine Zusammenführung). Ein Client, der nur den ersten Schlüssel des Payloads liest (wie es Rooster tut), ist daher korrekt, solange der Server nur einen Schlüssel pro Nachricht sendet — was heute der Fall ist.
 {{% /notice %}}
 
-### `systemwatcher`: Serverlast
+### `systemwatcher`: Serverlast {#systemwatcher-server-load}
 
-Der Server misst seine eigene Last in regelmäßigen Abständen und sendet sie an alle Clients. Das Intervall wird mit der Option `--systemwatchinterval` eingestellt (Sekunden, **Standard 10**, `0` deaktiviert). Die Nachricht ist ein gewöhnliches `uc`, und der letzte Wert steht auch in `controllerdata.systemwatcher` des Dumps.
+Der Server misst seine eigene Last in regelmäßigen Abständen und sendet sie an alle Clients. Das Intervall wird mit der Option `--systemwatchinterval` eingestellt (Sekunden, **Standard 10** bei fehlender Angabe; kann nicht mehr deaktiviert werden - `0` oder ein ungültiger Wert fällt auf 30s zurück). Die Nachricht ist ein gewöhnliches `uc`, und der letzte Wert steht auch in `controllerdata.systemwatcher` des Dumps.
 
 ```json
 {
@@ -53,6 +53,10 @@ Der Server misst seine eigene Last in regelmäßigen Abständen und sendet sie a
       ],
       "temperatures": [
         { "type": "Tctl", "temp_c": 75.375 }
+      ],
+      "indiosprocesses": [
+        { "pid": 4821, "ppid": 1, "binary": "indiserver" },
+        { "pid": 4830, "ppid": 4821, "binary": "indi_asi_ccd" }
       ]
     }
   }
@@ -66,6 +70,7 @@ Der Server misst seine eigene Last in regelmäßigen Abständen und sendet sie a
 | `disks[]` | Ein Element pro eingehängtem Speichergerät (`/dev/*`, ohne `loop`): `device`, `mountpoint`, `used_gb`, `total_gb` |
 | `network[]` | Ein Element pro Schnittstelle (ohne `lo`): Raten `rx_kbps` / `tx_kbps`, gemessen zwischen zwei Nachrichten; der erste Messwert einer Schnittstelle ist 0 |
 | `temperatures[]` | Hardware-Sensoren des Prozessors: `type`, `temp_c`. **Die Liste kann je nach Rechner leer sein** (nur Sensoren vom Typ Intel `coretemp` und AMD `k10temp` werden gelesen) |
+| `indiosprocesses[]` | Roher OS-Level-Bestand jedes tatsächlich laufenden `indiserver`-/`indi_*`-Prozesses (`pid`, `ppid`, `binary`), verwaiste und doppelte eingeschlossen — Diagnose-Taskmanager, siehe [INDI-Server und Treiber](#indi-server-and-drivers) unten |
 
 {{% notice style="tip" title="Nicht davon ausgehen, dass die Arrays gefüllt sind" %}}
 `disks`, `network` und vor allem `temperatures` können leer sein. Ein Client sollte den entsprechenden Abschnitt ausblenden, statt ein leeres Array anzuzeigen. Das Protokoll liefert nicht die Kernzahl des Servers: eine CPU-Anzeige kann daher kein echter Prozentwert sein, der Wert muss als Last dargestellt werden.
@@ -92,7 +97,7 @@ Die tatsächlich geladenen Module sind die des Dumps (`d.m`); sie erscheinen und
 Es gibt keinen Befehl, um eine gespeicherte Konfiguration zu entfernen — `CL` und `CS` sind die einzigen beiden Operationen. Eine Konfiguration, die ein Client nicht mehr will, bleibt dauerhaft in `controllerdata.availableconfs` (sie kann nur unter demselben Namen durch ein weiteres `CS` überschrieben werden).
 {{% /notice %}}
 
-### INDI-Server und Treiber
+### INDI-Server und Treiber {#indi-server-and-drivers}
 
 Außer wenn `controllerdata.indiserver` den Wert `"N"` hat, steuert der Server eine eingebettete INDI-Instanz. Die Befehle [`YA`/`YZ`/`YL`/`YR`/`YS`]({{% relref "client-messages.de.md" %}}#indi) starten und stoppen sie und verwalten die Treiber; `controllerdata.indidrivers` liefert den verfügbaren Katalog und `controllerdata.indiactivedrivers` das, was läuft. `binary` ist der Wert, der als `driver` in `YL`, `YR` und `YS` übergeben wird.
 
@@ -103,6 +108,12 @@ Ein ganzer gespeicherter Treibersatz kann mit [`YK`]({{% relref "client-messages
 {{% notice style="warning" title="YA/YZ/YL/YR/YS/YK haben keine eigene Bestätigung" %}}
 Keiner dieser Befehle löst eine eigene Bestätigungsnachricht aus. Erfolg oder Misserfolg muss indirekt abgeleitet werden: Auf `YL`/`YR`/`YS`/`YK` folgt eine `uc`-Aktualisierung von `indiactivedrivers`, die die angeforderte Änderung widerspiegelt (das bestätigt aber nur, dass der Server es *versucht* hat, nicht dass der zugrunde liegende INDI-Treiber tatsächlich hochgefahren ist), während `YA`/`YZ` überhaupt kein `uc` erzeugen — nur `l`-Nachrichten (Log), die für einen Menschen gedacht sind, nicht zum programmatischen Auswerten durch einen Client. `controllerdata.indiserver` verfolgt den eigenen Auf/Ab-Zustand des eingebetteten Servers tatsächlich live (siehe Tabelle oben), aber das ist ein Nebeneffekt von `YA`/`YZ`/einem Absturz, keine direkte Bestätigung des Befehls, der ihn ausgelöst hat.
 {{% /notice %}}
+
+### Diagnose-Taskmanager (`indiosprocesses` / `YT`)
+
+`controllerdata.systemwatcher.indiosprocesses` (siehe [`systemwatcher`](#systemwatcher-server-load) oben) ist ein roher OS-Level-Bestand jedes tatsächlich laufenden `indiserver`-/`indi_*`-Prozesses, aktualisiert bei jedem `systemwatcher`-Tick, unabhängig von `controllerdata.indiserver`. Es ergänzt `indiactivedrivers`, ersetzt es aber nicht: `indiactivedrivers` ist Bus-Ebene, ein Element pro eindeutigem Geräte-**Namen**, kann also zwei doppelte OS-Prozesse, die dasselbe Gerät zeigen, nicht unterscheiden — `indiosprocesses` kann das, da es rohe `pid`/`ppid`/`binary`-Tripel listet.
+
+[`YT`]({{% relref "client-messages.de.md" %}}#indi) beendet einen dieser Prozesse per PID. Es ist absichtlich unabhängig vom Wert von `controllerdata.indiserver` verfügbar, egal ob der beendete Prozess der ist, den der Server selbst gestartet oder übernommen hat — siehe die Warnung zu `YT` in Client → Server-Nachrichten zur serverseitigen PID-Überprüfung. Ein erfolgreiches Beenden löst zusätzlich zu der ohnehin bei jedem Tick stattfindenden eine sofortige `indiactivedrivers`-Resynchronisierung aus, und wenn der beendete Prozess der vom Server selbst verfolgte `indiserver` war, springt `controllerdata.indiserver` sofort auf `"D"`.
 
 ## Das Modul `GlobalDatastore` {#globaldatastore}
 

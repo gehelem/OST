@@ -216,13 +216,12 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     updateControllerData("profiles", r);
     updateProfilesLovs(r);
 
-    if (mSystemWatchInterval > 0)
-    {
-        connect(&mSystemWatchTimer, &QTimer::timeout, this, &Controller::onSystemWatch);
-        mSystemWatchTimer.start(mSystemWatchInterval * 1000);
-        mNetTimer.start();
-        logInfo("System watch started, interval: %1s", {mSystemWatchInterval});
-    }
+    // Always on now (issue #272) - ost.cpp already guarantees a positive
+    // interval, it can no longer be disabled via a 0 value.
+    connect(&mSystemWatchTimer, &QTimer::timeout, this, &Controller::onSystemWatch);
+    mSystemWatchTimer.start(mSystemWatchInterval * 1000);
+    mNetTimer.start();
+    logInfo("System watch started, interval: %1s", {mSystemWatchInterval});
 }
 
 
@@ -787,6 +786,16 @@ void Controller::onExternalEvent(OST::ExtEvent event)
         case OST::ExtEvType::YK:
         {
             loadIndiConfiguration(event.data["name"].toString());
+            return;
+        }
+        case OST::ExtEvType::YT:
+        {
+            if (!event.data.contains("pid"))
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            killIndiProcess(static_cast<qint64>(event.data["pid"].toDouble()));
             return;
         }
         case OST::ExtEvType::MR:
@@ -1432,8 +1441,112 @@ void Controller::queryActiveIndiDrivers()
         }
     }
 
+    // indi_getprop's own output order isn't stable across calls (follows
+    // indiserver's internal device map, not registration order), and this
+    // now runs on every systemwatcher tick - sort by label so the UI list
+    // doesn't visibly reshuffle itself on every refresh.
+    std::sort(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
+              [](const IndiDriverInfo &a, const IndiDriverInfo &b)
+    {
+        return a.label < b.label;
+    });
+
     mLogger->info(QString::number(_activeIndiDrivers.size()) + " active INDI driver(s) recovered");
     updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
+}
+
+// Raw OS-level inventory of every indiserver/indi_* process actually
+// running on the machine, orphaned or not - deliberately independent of
+// _indiserver mode and of the bus-level indiactivedrivers (queryActiveIndiDrivers(),
+// one entry per distinct device NAME on the bus, which can't tell two
+// duplicate processes of the same driver apart if they expose the same
+// device name). Read straight from /proc rather than shelling out to
+// pgrep/ps, since this runs on every onSystemWatch() tick (issue #272:
+// "j'ai vu des cas ou j'avais une dizaine de fois le driver indi_asi_ccd,
+// aucune idee de comment").
+QVariantList Controller::scanIndiOsProcesses() const
+{
+    QVariantList processes;
+    QDir procDir("/proc");
+    for (const QString &entry : procDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+    {
+        bool isPid = false;
+        qint64 pid = entry.toLongLong(&isPid);
+        if (!isPid) continue;
+
+        QFile cmdlineFile("/proc/" + entry + "/cmdline");
+        if (!cmdlineFile.open(QIODevice::ReadOnly)) continue;
+        QString argv0 = QString::fromLocal8Bit(cmdlineFile.readAll().split('\0').value(0));
+        cmdlineFile.close();
+        QString binary = QFileInfo(argv0).fileName();
+        if (binary != "indiserver" && !binary.startsWith("indi_")) continue;
+
+        qint64 ppid = 0;
+        QFile statFile("/proc/" + entry + "/stat");
+        if (statFile.open(QIODevice::ReadOnly))
+        {
+            // Fields after comm's closing ")" are space-separated starting
+            // with state, then ppid - comm itself (field 2) can contain
+            // spaces/parens, so this can't just be a plain split(' ').
+            QString stat = QString(statFile.readAll());
+            int closeParen = stat.lastIndexOf(')');
+            if (closeParen >= 0)
+                ppid = stat.mid(closeParen + 2).split(' ').value(1).toLongLong();
+            statFile.close();
+        }
+
+        QVariantMap proc;
+        proc["pid"]    = pid;
+        proc["ppid"]   = ppid;
+        proc["binary"] = binary;
+        processes.append(proc);
+    }
+    return processes;
+}
+
+// Diagnostic cleanup action (issue #272's own taskmanager) - re-verifies
+// the target PID is still a real indiserver/indi_* process right before
+// killing it (never trusts the client's own label blindly), then SIGKILLs
+// it directly: this is a deliberate, manual cleanup click, not something
+// expected to be graceful.
+void Controller::killIndiProcess(qint64 pPid)
+{
+    QFile cmdlineFile(QString("/proc/%1/cmdline").arg(pPid));
+    if (!cmdlineFile.open(QIODevice::ReadOnly))
+    {
+        mLogger->warning("Cannot kill INDI process " + QString::number(pPid) + ": not found");
+        return;
+    }
+    QString argv0 = QString::fromLocal8Bit(cmdlineFile.readAll().split('\0').value(0));
+    cmdlineFile.close();
+    QString binary = QFileInfo(argv0).fileName();
+    if (binary != "indiserver" && !binary.startsWith("indi_"))
+    {
+        mLogger->warning("Refusing to kill PID " + QString::number(pPid) + ": not an INDI process (" + binary + ")");
+        return;
+    }
+
+    if (::kill(static_cast<pid_t>(pPid), SIGKILL) != 0)
+    {
+        mLogger->warning("Failed to kill INDI process " + binary + " (PID " + QString::number(pPid) + "): " +
+                          QString::fromLocal8Bit(strerror(errno)));
+        return;
+    }
+    mLogger->info("Killed INDI process " + binary + " (PID " + QString::number(pPid) + ")");
+
+    // The killed PID is the server we're tracking (managed or reused orphan
+    // alike) - mirror stopIndi()'s own state reset rather than waiting on
+    // _indiProcess's finished signal, which never fires at all for a reused
+    // orphan (no QProcess tracking it).
+    if (pPid == _indiPid)
+    {
+        setIndiServerState(false);
+        _indiPid = 0;
+    }
+    // Either way, resync the bus-level active-drivers list: a killed driver
+    // process drops off it, a killed indiserver takes the whole bus with it
+    // (indi_getprop then just finds nothing to report).
+    queryActiveIndiDrivers();
 }
 void Controller::selectFolder(const QString &folder)
 {
@@ -1933,11 +2046,13 @@ void Controller::onSystemWatch()
     }
 
     // --- INDI server ---
-    // "Y": the process is OST's own, already tracked live via QProcess's
-    // finished signal (setIndiServerState()) and updated on every
-    // start/stop/reload right where it happens - nothing to poll for here.
-    // "N": OST has no event of its own for a server it doesn't own, so this
-    // is the only place checking it at all.
+    // "N": OST has no event of its own for a server it doesn't own, so
+    // pgrep here is the only way to know it's even still there.
+    // "Y": start/stop/reload/kill already push indiactivedrivers live right
+    // where they happen, but nothing catches a driver dying on its own or a
+    // process killed out of band (the OS-level taskmanager, issue #272) -
+    // so the bus itself gets resynced here too rather than trusting those
+    // push events alone to stay exhaustive.
     if (_indiserver == "N")
     {
         QProcess pgrep;
@@ -1955,6 +2070,15 @@ void Controller::onSystemWatch()
             updateControllerData("indiactivedrivers", QVariantList());
         }
     }
+    else if (_indiserver == "Y" && _indiPid > 0)
+    {
+        queryActiveIndiDrivers();
+    }
+
+    // --- INDI OS-level process inventory (diagnostic taskmanager) ---
+    // Unconditional, unlike the indiserverrunning block above - useful in
+    // every _indiserver mode, see scanIndiOsProcesses()'s own comment.
+    data["indiosprocesses"] = scanIndiOsProcesses();
 
     updateControllerData("systemwatcher", data);
 }

@@ -35,9 +35,9 @@ Esta convención no está documentada en ningún otro sitio y el backend no la i
 Un mensaje `uc` lleva **una sola clave** de `controllerdata`, y su valor reemplaza **por completo** al anterior (sin fusión). Un cliente que solo lee la primera clave del payload (como hace Rooster) es por tanto correcto mientras el servidor envíe una sola clave por mensaje, que es lo que ocurre hoy.
 {{% /notice %}}
 
-### `systemwatcher`: carga del servidor
+### `systemwatcher`: carga del servidor {#systemwatcher-server-load}
 
-El servidor mide su propia carga a intervalos regulares y la difunde a todos los clientes. El intervalo se ajusta con la opción `--systemwatchinterval` (segundos, **10 por defecto**, `0` lo desactiva). El mensaje es un `uc` ordinario, y el último valor también está presente en `controllerdata.systemwatcher` del dump.
+El servidor mide su propia carga a intervalos regulares y la difunde a todos los clientes. El intervalo se ajusta con la opción `--systemwatchinterval` (segundos, **10 por defecto** si está ausente; ya no se puede desactivar - `0` o un valor no válido pasa a 30s). El mensaje es un `uc` ordinario, y el último valor también está presente en `controllerdata.systemwatcher` del dump.
 
 ```json
 {
@@ -53,6 +53,10 @@ El servidor mide su propia carga a intervalos regulares y la difunde a todos los
       ],
       "temperatures": [
         { "type": "Tctl", "temp_c": 75.375 }
+      ],
+      "indiosprocesses": [
+        { "pid": 4821, "ppid": 1, "binary": "indiserver" },
+        { "pid": 4830, "ppid": 4821, "binary": "indi_asi_ccd" }
       ]
     }
   }
@@ -66,6 +70,7 @@ El servidor mide su propia carga a intervalos regulares y la difunde a todos los
 | `disks[]` | Un elemento por dispositivo de almacenamiento montado (`/dev/*`, excepto `loop`): `device`, `mountpoint`, `used_gb`, `total_gb` |
 | `network[]` | Un elemento por interfaz (excepto `lo`): caudales `rx_kbps` / `tx_kbps` medidos entre dos mensajes; la primera medida de una interfaz vale 0 |
 | `temperatures[]` | Sensores de hardware del procesador: `type`, `temp_c`. **La lista puede estar vacía** según la máquina (solo se leen los sensores de tipo Intel `coretemp` y AMD `k10temp`) |
+| `indiosprocesses[]` | Inventario en bruto a nivel de OS de cada proceso `indiserver`/`indi_*` realmente en ejecución (`pid`, `ppid`, `binary`), huérfanos o duplicados incluidos — taskmanager de diagnóstico, ver [Servidor INDI y drivers](#indi-server-and-drivers) más abajo |
 
 {{% notice style="tip" title="No suponer que los arrays están rellenos" %}}
 `disks`, `network` y sobre todo `temperatures` pueden estar vacíos. Un cliente debe ocultar la sección correspondiente en lugar de mostrar un array vacío. El protocolo no da el número de núcleos del servidor: un indicador de CPU no puede por tanto ser un verdadero porcentaje, hay que mostrar el valor como una carga.
@@ -92,7 +97,7 @@ Los módulos efectivamente cargados son los del dump (`d.m`); aparecen y desapar
 No existe ningún comando para eliminar una configuración guardada — `CL` y `CS` son las dos únicas operaciones. Una configuración que un cliente ya no quiere permanece indefinidamente en `controllerdata.availableconfs` (solo puede sobrescribirse con el mismo nombre mediante otro `CS`).
 {{% /notice %}}
 
-### Servidor INDI y drivers
+### Servidor INDI y drivers {#indi-server-and-drivers}
 
 A menos que `controllerdata.indiserver` valga `"N"`, el servidor gestiona una instancia INDI embebida. Los comandos [`YA`/`YZ`/`YL`/`YR`/`YS`]({{% relref "client-messages.es.md" %}}#indi) la inician, la detienen y gestionan los drivers; `controllerdata.indidrivers` da el catálogo disponible y `controllerdata.indiactivedrivers` lo que está en marcha. `binary` es el valor que se pasa como `driver` en `YL`, `YR` e `YS`.
 
@@ -103,6 +108,12 @@ Un conjunto completo de drivers guardado puede iniciarse de una sola vez con [`Y
 {{% notice style="warning" title="YA/YZ/YL/YR/YS/YK no tienen confirmación dedicada" %}}
 Ninguno de estos comandos genera un mensaje de confirmación propio. El éxito o fallo debe deducirse indirectamente: `YL`/`YR`/`YS`/`YK` van seguidos de una actualización `uc` de `indiactivedrivers` que refleja el cambio solicitado (pero esto solo confirma que el servidor lo *intentó*, no que el driver INDI subyacente realmente arrancó), mientras que `YA`/`YZ` no producen ningún `uc` — solo mensajes `l` (log), pensados para un humano, no para ser analizados programáticamente por un cliente. `controllerdata.indiserver` sí sigue en vivo el propio estado de arriba/abajo del servidor embebido (ver la tabla anterior), pero eso es un efecto secundario de `YA`/`YZ`/una caída, no una confirmación directa del comando que lo provocó.
 {{% /notice %}}
+
+### Taskmanager de diagnóstico (`indiosprocesses` / `YT`)
+
+`controllerdata.systemwatcher.indiosprocesses` (ver [`systemwatcher`](#systemwatcher-server-load) arriba) es un inventario en bruto a nivel de OS de cada proceso `indiserver`/`indi_*` realmente en ejecución, actualizado en cada tick del `systemwatcher` independientemente de `controllerdata.indiserver`. Complementa a `indiactivedrivers`, no lo sustituye: `indiactivedrivers` es a nivel de bus, un elemento por **nombre** de dispositivo distinto, por lo que no puede distinguir dos procesos de OS duplicados que exponen el mismo dispositivo — `indiosprocesses` sí puede, ya que lista tripletas en bruto `pid`/`ppid`/`binary`.
+
+[`YT`]({{% relref "client-messages.es.md" %}}#indi) mata uno de estos procesos por PID. Está deliberadamente disponible sea cual sea el valor de `controllerdata.indiserver`, tanto si el proceso matado es el que el propio servidor inició o recuperó como si no — ver la advertencia sobre `YT` en Mensajes Cliente → Servidor para la reverificación del PID en el servidor. Un kill exitoso dispara una resincronización inmediata de `indiactivedrivers`, además de la que ya ocurre en cada tick, y si el proceso matado era el `indiserver` seguido por el propio servidor, `controllerdata.indiserver` pasa de inmediato a `"D"`.
 
 ## El módulo `GlobalDatastore` {#globaldatastore}
 

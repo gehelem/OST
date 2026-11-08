@@ -53,6 +53,7 @@ Tutte le chiavi dei comandi client sono in **MAIUSCOLO** (es. `DU`, `SV`, `SA`, 
 | [`YC`](#indi) | Connettere il device di un driver INDI |
 | [`YD`](#indi) | Disconnettere il device di un driver INDI |
 | [`YK`](#indi) | Caricare una configurazione di driver INDI salvata |
+| [`YT`](#indi) | Terminare un processo INDI grezzo a livello OS (diagnostica) |
 
 ---
 
@@ -622,7 +623,7 @@ Il cambiamento è **globale per il server** (tutti i client vedono il nuovo elen
 
 ## Controllo del server INDI integrato {#indi}
 
-Questi comandi sono disponibili solo quando il server dispone di un'istanza INDI integrata.
+Da `YA` a `YK` sono disponibili solo quando il server dispone di un'istanza INDI integrata. `YT` è l'eccezione - vedi sotto.
 
 | Comando | Descrizione |
 |---|---|
@@ -634,11 +635,16 @@ Questi comandi sono disponibili solo quando il server dispone di un'istanza INDI
 | `YC` | Connettere il device di un driver INDI (`{"YC": {"driver": "<binary>"}}`) |
 | `YD` | Disconnettere il device di un driver INDI (`{"YD": {"driver": "<binary>"}}`) |
 | `YK` | Caricare una configurazione di driver INDI salvata (`{"YK": {"name": "<nome configurazione>"}}`) |
+| `YT` | Terminare per PID un processo grezzo `indiserver`/`indi_*` a livello OS (`{"YT": {"pid": <pid>}}`) |
 
-`YA` e `YZ` non hanno payload (`{"YA": {}}`). Per `YL`, `YR`, `YS`, `YC` e `YD`, `driver` è il campo `binary` di una voce di `controllerdata.indidrivers`. Per `YK`, `name` è una chiave di `controllerdata.indiconfigurations` (vedi [Controller]({{% relref "controller.it.md" %}})) — avvia tutti i driver salvati con quel nome, indipendentemente da `CL`/`CS`, che invece raggruppano i driver attivi in una configurazione di moduli.
+`YA` e `YZ` non hanno payload (`{"YA": {}}`). Per `YL`, `YR`, `YS`, `YC` e `YD`, `driver` è il campo `binary` di una voce di `controllerdata.indidrivers`. Per `YK`, `name` è una chiave di `controllerdata.indiconfigurations` (vedi [Controller]({{% relref "controller.it.md" %}})) — avvia tutti i driver salvati con quel nome, indipendentemente da `CL`/`CS`, che invece raggruppano i driver attivi in una configurazione di moduli. Per `YT`, `pid` è il campo `pid` di una voce di `controllerdata.systemwatcher.indiosprocesses`.
 
 {{% notice style="tip" title="Caricare un driver non connette il suo device" %}}
 `YL` avvia solo il processo del driver - il device deve ancora essere connesso prima di essere utilizzabile, con `YC` (la proprietà INDI `CONNECTION.CONNECT`). È un passaggio separato di proposito: INDI stesso modella "processo attivo" e "device connesso" in modo indipendente. Come `YA`/`YZ`, `YC`/`YD` non hanno un riscontro dedicato (vedi l'avviso sopra): al momento non esiste alcun campo `controllerdata` che indichi se il device di un driver è effettivamente connesso, solo se il suo processo è attivo (`indiactivedrivers`).
+{{% /notice %}}
+
+{{% notice style="warning" title="YT funziona anche quando controllerdata.indiserver è N" %}}
+A differenza di tutti gli altri comandi di questa tabella, `YT` non dipende dal fatto che il server gestisca una propria istanza INDI integrata - agisce direttamente su un processo OS per PID, non sulla contabilità dei driver del server. È voluto: è uno strumento di diagnostica/riparazione pensato per eliminare un processo `indiserver`/`indi_*` isolato indipendentemente dalla sua origine, incluso uno che il server non ha mai avviato lui stesso. Il server non si fida mai ciecamente del PID ricevuto: rilegge esso stesso `/proc/<pid>/cmdline` e rifiuta di terminare qualsiasi cosa il cui binary non sia `indiserver` o non inizi con `indi_`, indipendentemente dall'etichetta inviata dal client.
 {{% /notice %}}
 
 ---

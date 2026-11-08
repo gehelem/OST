@@ -53,6 +53,7 @@ All client command keys are **UPPERCASE** (e.g. `DU`, `SV`, `SA`, `GC`).
 | [`YC`](#indi) | Connect an INDI driver's device |
 | [`YD`](#indi) | Disconnect an INDI driver's device |
 | [`YK`](#indi) | Load a saved INDI driver configuration |
+| [`YT`](#indi) | Kill a raw OS-level INDI process (diagnostic) |
 
 ---
 
@@ -622,7 +623,7 @@ The change is **server-wide** (all clients see the new list). The path is not va
 
 ## Embedded INDI server control {#indi}
 
-These commands are only available when the server has an embedded INDI instance.
+`YA` through `YK` are only available when the server has an embedded INDI instance. `YT` is the odd one out — see below.
 
 | Command | Description |
 |---|---|
@@ -634,11 +635,16 @@ These commands are only available when the server has an embedded INDI instance.
 | `YC` | Connect an INDI driver's device (`{"YC": {"driver": "<binary>"}}`) |
 | `YD` | Disconnect an INDI driver's device (`{"YD": {"driver": "<binary>"}}`) |
 | `YK` | Load a saved INDI driver configuration (`{"YK": {"name": "<configuration name>"}}`) |
+| `YT` | Kill a raw OS-level `indiserver`/`indi_*` process by PID (`{"YT": {"pid": <pid>}}`) |
 
-`YA` and `YZ` have no payload (`{"YA": {}}`). For `YL`, `YR`, `YS`, `YC` and `YD`, `driver` is the `binary` field of an entry of `controllerdata.indidrivers`. For `YK`, `name` is a key of `controllerdata.indiconfigurations` (see [Controller]({{% relref "controller.en.md" %}})) — it starts every driver saved under that name, independently of `CL`/`CS`, which bundle the active drivers into a module configuration instead.
+`YA` and `YZ` have no payload (`{"YA": {}}`). For `YL`, `YR`, `YS`, `YC` and `YD`, `driver` is the `binary` field of an entry of `controllerdata.indidrivers`. For `YK`, `name` is a key of `controllerdata.indiconfigurations` (see [Controller]({{% relref "controller.en.md" %}})) — it starts every driver saved under that name, independently of `CL`/`CS`, which bundle the active drivers into a module configuration instead. For `YT`, `pid` is the `pid` field of an entry of `controllerdata.systemwatcher.indiosprocesses`.
 
 {{% notice style="tip" title="Loading a driver does not connect its device" %}}
 `YL` only starts the driver's process - the device still has to be connected before it is usable, with `YC` (the INDI `CONNECTION.CONNECT` property). This is a separate step on purpose: INDI itself models "process running" and "device connected" independently. Like `YA`/`YZ`, `YC`/`YD` have no dedicated acknowledgment of their own (see the warning above): there is currently no `controllerdata` field reporting whether a driver's device is actually connected, only whether its process is active (`indiactivedrivers`).
+{{% /notice %}}
+
+{{% notice style="warning" title="YT works even when controllerdata.indiserver is N" %}}
+Unlike every other command in this table, `YT` does not depend on the server managing its own embedded INDI instance — it operates directly on an OS process by PID, not on the server's driver bookkeeping. This is deliberate: it is a diagnostic/repair tool meant to clean up a rogue `indiserver`/`indi_*` process regardless of how it got there, including one the server never started itself. The server never trusts the PID blindly: it re-reads `/proc/<pid>/cmdline` itself and refuses to kill anything whose binary isn't `indiserver` or doesn't start with `indi_`, independently of whatever label the client sent along.
 {{% /notice %}}
 
 ---

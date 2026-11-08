@@ -118,7 +118,14 @@ int main(int argc, char *argv[])
     int logsize = argParser.value(logSizeOption).toInt();
     QString banner = argParser.value(bannerOption);
     QString setAdminPassword = argParser.value(setAdminPasswordOption);
-    int systemWatchInterval = argParser.value(systemWatchIntervalOption).toInt();
+    // The systemwatcher now also keeps the INDI active-drivers list in sync
+    // (issue #272) - it can no longer be turned off (0 used to mean
+    // disabled), so an absent/zero/unparseable value falls back to a safe
+    // default instead of silently stopping that resync altogether.
+    bool systemWatchIntervalOk = false;
+    int systemWatchInterval = argParser.value(systemWatchIntervalOption).toInt(&systemWatchIntervalOk);
+    if (!systemWatchIntervalOk || systemWatchInterval <= 0)
+        systemWatchInterval = 30;
     int minFreePercent      = qBound(0, argParser.value(minFreePercentOption).toInt(), 99);
 
     OST::Logger mLogger;
@@ -171,7 +178,7 @@ int main(int argc, char *argv[])
     mLogger.info(QString("Log level             =%1").arg(loglevel));
     mLogger.info(QString("Log history size      =%1").arg(logsize));
     mLogger.info(QString("Banner                =%1").arg(banner));
-    mLogger.info(QString("System watch interval =%1s (0 to disable)").arg(systemWatchInterval));
+    mLogger.info(QString("System watch interval =%1s").arg(systemWatchInterval));
     mLogger.info(QString("Min free disk space   =%1%").arg(minFreePercent));
     if (setAdminPassword != "") mLogger.info("Set ADMIN password    = [hidden]");
 

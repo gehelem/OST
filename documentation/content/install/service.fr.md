@@ -116,7 +116,7 @@ Le fichier `ostserver.parms` n'est **jamais écrasé** lors d'une mise à jour d
 | `--configuration=<nom>` | `default` | Nom de la configuration à charger au démarrage |
 | `--libpath=<chemin>` | *(chemin système)* | Répertoire des modules `.so` |
 | `--dbpath=<chemin>` | *(répertoire de travail)* | Emplacement de la base de données |
-| `--systemwatchinterval=<s>` | `10` | Intervalle de surveillance système en secondes (0 pour désactiver) |
+| `--systemwatchinterval=<s>` | `10` | Intervalle de surveillance système en secondes (ne peut plus être désactivé ; 0 ou une valeur invalide retombe à 30) |
 | `--minfree=<0-99>` | `10` | Espace disque libre minimum en % avant de sauter l'écriture d'une image |
 | `--ssl=Y\|N` | `N` | Activer SSL pour le WebSocket |
 | `--sslcert=<chemin>` | `/etc/ost/server.crt` | Certificat SSL |
