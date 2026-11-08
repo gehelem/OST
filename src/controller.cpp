@@ -1442,6 +1442,16 @@ void Controller::queryActiveIndiDrivers()
         }
     }
 
+    // indi_getprop's own output order isn't stable across calls (follows
+    // indiserver's internal device map, not registration order), and this
+    // now runs on every systemwatcher tick - sort by label so the UI list
+    // doesn't visibly reshuffle itself on every refresh.
+    std::sort(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
+              [](const IndiDriverInfo &a, const IndiDriverInfo &b)
+    {
+        return a.label < b.label;
+    });
+
     mLogger->info(QString::number(_activeIndiDrivers.size()) + " active INDI driver(s) recovered");
     updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
 }
