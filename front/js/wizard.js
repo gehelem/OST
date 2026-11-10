@@ -604,7 +604,13 @@ function renderSaveStep(client, container, setValid, gear) {
   const row = [nameInput];
   const shortName = ((gear && gear.equipName) || "").replace(/\s+/g, "").slice(0, 3).toUpperCase();
   if (shortName) row.push(el("button", { class: "btn btn-sm", text: t("wizard.save.useShort", { name: shortName }), onclick: () => { nameInput.value = shortName; } }));
-  row.push(el("button", { class: "btn btn-primary btn-sm", text: t("views.saveCurrentAs"), onclick: () => { if (nameInput.value) client.saveConfiguration(nameInput.value); } }));
+  // Gilles, issue #273: save each created module's own profile under the
+  // same name as the configuration - PS, one per loaded module.
+  row.push(el("button", { class: "btn btn-primary btn-sm", text: t("views.saveCurrentAs"), onclick: () => {
+    if (!nameInput.value) return;
+    client.saveConfiguration(nameInput.value);
+    for (const lib of gear.loadedModules || []) client.saveProfile(`${gear.equipName}-${capitalize(lib)}`, nameInput.value);
+  } }));
   container.appendChild(el("div", { class: "form-row" }, row));
 
   function refresh() {
