@@ -1303,8 +1303,13 @@ void Controller::startIndiDriver(const QString &pDriver)
     if (candidates.size() == 1)
     {
         // The common, unambiguous case: this binary maps to exactly one
-        // catalog entry, resolved and published right away.
-        _activeIndiDrivers.append(candidates.first());
+        // catalog entry, resolved and published right away. Not mdpd, so
+        // the live device name is necessarily the same string as the
+        // catalog label (that's what made this an exact, unambiguous
+        // match in the first place).
+        IndiDriverInfo entry = candidates.first();
+        entry.liveName = entry.label;
+        _activeIndiDrivers.append(entry);
         updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
         return;
     }
@@ -1337,7 +1342,9 @@ void Controller::startIndiDriver(const QString &pDriver)
                 }) != _activeIndiDrivers.end();
                 if (!alreadyThere)
                 {
-                    _activeIndiDrivers.append(*best);
+                    IndiDriverInfo entry = *best;
+                    entry.liveName = device;
+                    _activeIndiDrivers.append(entry);
                     mLogger->info("Resolved started driver " + pDriver + " as live device " + device + " -> catalog entry " + best->label);
                     resolved = true;
                 }
@@ -1515,7 +1522,9 @@ void Controller::queryActiveIndiDrivers()
                 // tick as a routine resync, not a one-off recovery, and the
                 // resulting list already reaches the front through the
                 // updateControllerData() call below.
-                _activeIndiDrivers.append(*best);
+                IndiDriverInfo entry = *best;
+                entry.liveName = deviceLabel;
+                _activeIndiDrivers.append(entry);
             }
             else
             {

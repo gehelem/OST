@@ -298,14 +298,13 @@ function renderDriverCatalogPicker(client, scope, container, family) {
 
 // ---- Steps 2-6 (camera/mount/filter/focuser/guide camera): one device
 // role each, built from the same shape - a catalogue search (hidden
-// behind an "add" button for optional roles), a single-field picker bound
-// to the live DRIVER_INTERFACE-* LOV for that role (reuses
-// buildElementsForm() scoped to just that one equipments column, same
-// control every other LOV-bound field in the app already uses - a device
-// not yet resolved is still typeable by hand, same as everywhere else),
-// and for camera/guide camera an inline optics mini-form (name/focal/
-// diameter only - reducer/type default silently). Everything commits on
-// its own "change" event, immediately, no separate save step.
+// behind an "add" button for optional roles), a single-field picker (a
+// plain text input + datalist, filtered from controllerdata.
+// indiactivedrivers by family - see renderAssignment()'s own comment for
+// why this doesn't go through GlobalDatastore's own LOV), and for
+// camera/guide camera an inline optics mini-form (name/focal/diameter
+// only - reducer/type default silently). Everything commits on its own
+// "change" event, immediately, no separate save step.
 function renderDeviceStep(client, container, setValid, gear, spec) {
   const scope = client.scope();
   container.appendChild(el("p", { class: "muted small", text: t(spec.introKey) }));
@@ -328,36 +327,39 @@ function renderDeviceStep(client, container, setValid, gear, spec) {
 
   const assignSlot = el("div");
   searchSection.appendChild(assignSlot);
-  let currentForm = null;
+  let currentInput = null;
 
-  // A device already resolved - either already saved from a previous
-  // visit, or the sole live candidate for this interface (e.g. a mount
-  // reattached from an orphan indiserver at startup, Gilles's own case) -
-  // commits itself right away instead of waiting for a "change" event
-  // that would otherwise never fire until the user edits the field for no
-  // reason.
+  // issue #273: this used to read GlobalDatastore's own per-module
+  // DRIVER_INTERFACE-* LOV (client.resolveLov()), fed by that module's
+  // own persistent INDI client connection - which turned out unreliable
+  // across an indiserver kill/restart (ghost devices from before the
+  // kill kept being recreated into the LOV, confirmed to survive a
+  // disconnect/reconnect cycle even after serverDisconnected() was
+  // overridden to clear it). controllerdata.indiactivedrivers, by
+  // contrast, is stateless - rebuilt from a fresh indi_getprop query on
+  // every systemwatcher tick, never caching anything across a restart -
+  // and is exactly what the regular INDI panel already relies on, which
+  // Gilles confirmed stays correct through the same kill/restart. Plain
+  // filtered datalist here instead of buildElementsForm(), since the
+  // field no longer goes through a LOV-bound element at all.
   function renderAssignment() {
-    const prop = client.get(client.topics.property("GlobalDatastore", "equipments"));
-    if (!prop) return;
-    const lov = client.resolveLov("GlobalDatastore", prop.elements[spec.equipCol]) || {};
-    const keys = Object.keys(lov);
-    const autoValue = gear.equip[spec.equipCol] || (keys.length === 1 ? keys[0] : "");
-    const initial = {};
-    initial[spec.equipCol] = autoValue;
-    currentForm = buildElementsForm(client, "GlobalDatastore", prop.elements, [spec.equipCol], initial);
-    currentForm.node.addEventListener("change", commit);
+    const drivers = (client.get(client.topics.controllerData("indiactivedrivers")) || []).filter((d) => d.family === spec.family);
+    const names = drivers.map((d) => d.name || d.label);
+    const autoValue = gear.equip[spec.equipCol] || (names.length === 1 ? names[0] : "");
+
     assignSlot.innerHTML = "";
-    assignSlot.appendChild(currentForm.node);
+    const listId = "wizard-devices-" + spec.equipCol;
+    const datalist = el("datalist", { id: listId });
+    for (const n of names) datalist.appendChild(el("option", { value: n }));
+    currentInput = el("input", { type: "text", class: "field-input", list: listId, value: autoValue });
+    currentInput.addEventListener("change", commit);
+    assignSlot.appendChild(currentInput);
+    assignSlot.appendChild(datalist);
+
     if (autoValue && autoValue !== gear.equip[spec.equipCol]) commit();
     else checkValid();
   }
-  // DRIVER_INTERFACE-* is module-scope (giveMeADevice()'s default -
-  // libs/indimodule.cpp), not controller-scope: its wire updates land on
-  // topics.moduleLovs("GlobalDatastore"), not topics.lovs(). Subscribing
-  // to the wrong one left this dropdown stuck at whatever it showed when
-  // the step first rendered - new devices never appeared, dead ones
-  // never left.
-  scope.subscribe(client.topics.moduleLovs("GlobalDatastore"), renderAssignment);
+  scope.subscribe(client.topics.controllerData("indiactivedrivers"), renderAssignment);
   renderAssignment();
 
   if (spec.withOptic) {
@@ -367,8 +369,7 @@ function renderDeviceStep(client, container, setValid, gear, spec) {
   }
 
   function commit() {
-    const value = currentForm ? currentForm.getValues()[spec.equipCol] : "";
-    gear.equip[spec.equipCol] = value || "";
+    gear.equip[spec.equipCol] = (currentInput && currentInput.value) || "";
     checkValid();
   }
 
@@ -447,26 +448,34 @@ function renderGuidingStep(client, container, setValid, gear) {
 
   const assignSlot = el("div");
   container.appendChild(assignSlot);
-  let currentForm = null;
+  let currentInput = null;
   function commitGuiding() {
-    gear.equip.guidest4 = currentForm.getValues().guidest4 || "";
+    gear.equip.guidest4 = (currentInput && currentInput.value) || "";
   }
+  // Same move away from GlobalDatastore's own per-module LOV as the
+  // device steps above (issue #273) - indiactivedrivers instead. No
+  // catalogue family maps cleanly to "exposes a guiding interface" (it
+  // can be the mount itself, a guide camera with a built-in ST4 port, or
+  // a dedicated box filed under Auxiliary) - Telescopes/CCDs/Auxiliary
+  // together is a deliberately generous net, the user picks the right
+  // one by name.
   function renderAssignment() {
-    const prop = client.get(client.topics.property("GlobalDatastore", "equipments"));
-    if (!prop) return;
-    const lov = client.resolveLov("GlobalDatastore", prop.elements.guidest4) || {};
-    const keys = Object.keys(lov);
-    const autoValue = gear.equip.guidest4 || (keys.length === 1 ? keys[0] : "");
-    currentForm = buildElementsForm(client, "GlobalDatastore", prop.elements, ["guidest4"], { guidest4: autoValue });
-    currentForm.node.addEventListener("change", commitGuiding);
+    const drivers = (client.get(client.topics.controllerData("indiactivedrivers")) || [])
+      .filter((d) => ["Telescopes", "CCDs", "Auxiliary"].includes(d.family));
+    const names = drivers.map((d) => d.name || d.label);
+    const autoValue = gear.equip.guidest4 || (names.length === 1 ? names[0] : "");
+
     assignSlot.innerHTML = "";
-    assignSlot.appendChild(currentForm.node);
+    const datalist = el("datalist", { id: "wizard-devices-guidest4" });
+    for (const n of names) datalist.appendChild(el("option", { value: n }));
+    currentInput = el("input", { type: "text", class: "field-input", list: "wizard-devices-guidest4", value: autoValue });
+    currentInput.addEventListener("change", commitGuiding);
+    assignSlot.appendChild(currentInput);
+    assignSlot.appendChild(datalist);
+
     if (autoValue && autoValue !== gear.equip.guidest4) commitGuiding();
   }
-  // Same module-scope topic fix as the device steps above -
-  // DRIVER_INTERFACE-GUIDER_INTERFACE lives on GlobalDatastore's own
-  // moduleLovs, not the controller-scope lovs topic.
-  scope.subscribe(client.topics.moduleLovs("GlobalDatastore"), renderAssignment);
+  scope.subscribe(client.topics.controllerData("indiactivedrivers"), renderAssignment);
   renderAssignment();
 
   const revealBtn = el("button", { class: "btn btn-sm", text: t("wizard.guiding.startDedicated") });

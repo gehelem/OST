@@ -23,6 +23,14 @@ struct IndiDriverInfo
     QString family;
     QString skeleton;
     bool    mdpd = false;
+    // The exact live INDI device name on the bus right now, as opposed
+    // to `label` (the static catalog entry) - identical to `label` for
+    // a non-mdpd driver (exact-match resolution only ever succeeds when
+    // they're the same string), but genuinely different for mdpd
+    // drivers (e.g. catalog "QHY CCD" vs live "QHY CCD QHYminiCam8M").
+    // Issue #273: the wizard needs this exact string to set an
+    // equipments.<role> column, which must match a real device name.
+    QString liveName;
 };
 
 /*!
@@ -120,6 +128,7 @@ class Controller : public QObject
                 m["label"]  = drv.label;
                 m["binary"] = drv.binary;
                 m["family"] = drv.family;
+                m["name"]   = drv.liveName.isEmpty() ? drv.label : drv.liveName;
                 list.append(m);
             }
             return list;
