@@ -351,7 +351,13 @@ function renderDeviceStep(client, container, setValid, gear, spec) {
     if (autoValue && autoValue !== gear.equip[spec.equipCol]) commit();
     else checkValid();
   }
-  scope.subscribe(client.topics.lovs(), renderAssignment);
+  // DRIVER_INTERFACE-* is module-scope (giveMeADevice()'s default -
+  // libs/indimodule.cpp), not controller-scope: its wire updates land on
+  // topics.moduleLovs("GlobalDatastore"), not topics.lovs(). Subscribing
+  // to the wrong one left this dropdown stuck at whatever it showed when
+  // the step first rendered - new devices never appeared, dead ones
+  // never left.
+  scope.subscribe(client.topics.moduleLovs("GlobalDatastore"), renderAssignment);
   renderAssignment();
 
   if (spec.withOptic) {
@@ -457,7 +463,10 @@ function renderGuidingStep(client, container, setValid, gear) {
     assignSlot.appendChild(currentForm.node);
     if (autoValue && autoValue !== gear.equip.guidest4) commitGuiding();
   }
-  scope.subscribe(client.topics.lovs(), renderAssignment);
+  // Same module-scope topic fix as the device steps above -
+  // DRIVER_INTERFACE-GUIDER_INTERFACE lives on GlobalDatastore's own
+  // moduleLovs, not the controller-scope lovs topic.
+  scope.subscribe(client.topics.moduleLovs("GlobalDatastore"), renderAssignment);
   renderAssignment();
 
   const revealBtn = el("button", { class: "btn btn-sm", text: t("wizard.guiding.startDedicated") });
