@@ -68,6 +68,16 @@ class Controller : public QObject
         // older one is still in flight would race on _activeIndiDrivers,
         // possibly overwriting a newer result with a stale one.
         bool _queryActiveIndiDriversInFlight = false;
+        // Bumped by every authoritative, synchronous reset of the INDI
+        // server/driver state (stopIndi(), killIndiProcess() killing the
+        // tracked server) - confirmed live (issue #272/#273): a stop at
+        // T clears _activeIndiDrivers and pushes an empty list, but an
+        // indi_getprop query already in flight since before T (up to ~2s
+        // for its own bus-query timeout) can still finish afterward and
+        // overwrite that empty list with stale pre-stop data. An async
+        // callback captures this value when it starts and discards its
+        // own result if it no longer matches when it finishes.
+        qint64 _indiGeneration = 0;
         WShandler   *wshandler;
         DBManager   *dbmanager;
         OST::Logger *mLogger;

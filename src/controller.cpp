@@ -1162,6 +1162,11 @@ void Controller::startPublish()
 }
 void Controller::startIndi(void)
 {
+    // Invalidate any indi_getprop query still in flight from a previous
+    // server lifetime (same staleness race guarded against elsewhere -
+    // see queryActiveIndiDrivers()'s own comment).
+    ++_indiGeneration;
+
     // Clean up our own QProcess if still alive
     if (_indiProcess)
     {
@@ -1257,6 +1262,7 @@ void Controller::stopIndi(void)
     }
     setIndiServerState(false);
     _indiPid = 0;
+    ++_indiGeneration;
     _activeIndiDrivers.clear();
     updateControllerData("indiactivedrivers", QVariantList());
 }
@@ -1376,6 +1382,10 @@ void Controller::stopIndiDriver(const QString &pDriver)
     ::write(fd, cmd.constData(), cmd.size());
     ::close(fd);
 
+    // Same staleness guard as stopIndi() - an indi_getprop query already
+    // in flight since before this stop would otherwise still be able to
+    // resurrect this exact entry a moment later.
+    ++_indiGeneration;
     _activeIndiDrivers.erase(
         std::remove_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
                        [&](const IndiDriverInfo & d)
@@ -1509,11 +1519,12 @@ void Controller::queryActiveIndiDrivers()
 {
     if (_queryActiveIndiDriversInFlight) return;
     _queryActiveIndiDriversInFlight = true;
+    const qint64 generation = _indiGeneration;
 
     QProcess *proc = new QProcess(this);
-    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc](int, QProcess::ExitStatus)
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc, generation](int, QProcess::ExitStatus)
     {
-        _activeIndiDrivers.clear();
+        QList<IndiDriverInfo> freshList;
 
         for (const QString &line : QString(proc->readAllStandardOutput()).split('\n'))
         {
@@ -1532,7 +1543,7 @@ void Controller::queryActiveIndiDrivers()
                 // updateControllerData() call below.
                 IndiDriverInfo entry = *best;
                 entry.liveName = deviceLabel;
-                _activeIndiDrivers.append(entry);
+                freshList.append(entry);
             }
             else
             {
@@ -1544,15 +1555,24 @@ void Controller::queryActiveIndiDrivers()
         // indiserver's internal device map, not registration order), and this
         // now runs on every systemwatcher tick - sort by label so the UI list
         // doesn't visibly reshuffle itself on every refresh.
-        std::sort(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
+        std::sort(freshList.begin(), freshList.end(),
                   [](const IndiDriverInfo & a, const IndiDriverInfo & b)
         {
             return a.label < b.label;
         });
 
-        updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
         proc->deleteLater();
         _queryActiveIndiDriversInFlight = false;
+
+        // Confirmed live (issue #272/#273): a stop/kill that happened
+        // while this query was already in flight already cleared
+        // _activeIndiDrivers and pushed an empty list authoritatively -
+        // applying this now-stale result on top of that would silently
+        // resurrect "ghost" drivers that were just correctly removed.
+        if (generation != _indiGeneration) return;
+
+        _activeIndiDrivers = freshList;
+        updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
     });
     proc->start("indi_getprop", {"-t", "2", "*.CONNECTION.CONNECT"});
 }
@@ -1645,6 +1665,12 @@ void Controller::killIndiProcess(qint64 pPid)
         setIndiServerState(false);
         _indiPid = 0;
     }
+    // Invalidate any indi_getprop query already in flight from before this
+    // kill (same staleness race as stopIndi()/stopIndiDriver() - see
+    // queryActiveIndiDrivers()'s own comment) before starting the fresh
+    // one below, so an older result can't win and resurrect what was
+    // just killed.
+    ++_indiGeneration;
     // Either way, resync the bus-level active-drivers list: a killed driver
     // process drops off it, a killed indiserver takes the whole bus with it
     // (indi_getprop then just finds nothing to report).
