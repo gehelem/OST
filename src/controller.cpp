@@ -1275,6 +1275,21 @@ void Controller::startIndiDriver(const QString &pDriver)
     ::close(fd);
     mLogger->info("Sent start command for driver: " + pDriver);
 
+    // A driver that is started but never connected never announces its
+    // actual properties/capabilities on the bus - every caller (the setup
+    // wizard, buildIndiPanel's own "start" button, anything else) was
+    // otherwise on its own to remember to connect it afterward, same
+    // mistake waiting to happen everywhere (issue #273). Connecting here
+    // instead, once, needs no catalog resolution at all - only the live
+    // bus (resolveIndiDeviceNames(), same one connectIndiDriver() itself
+    // already calls), available as soon as the driver process registers -
+    // shorter than the mdpd resolution's own 500ms below, tuned against
+    // real hardware; raise it back up if a slower driver ever needs it.
+    QTimer::singleShot(100, this, [this, pDriver]()
+    {
+        connectIndiDriver(pDriver);
+    });
+
     QList<IndiDriverInfo> candidates;
     for (const IndiDriverInfo &d : _indiDrivers)
         if (d.binary == pDriver) candidates.append(d);
@@ -1314,7 +1329,7 @@ void Controller::startIndiDriver(const QString &pDriver)
             const IndiDriverInfo *best = bestCatalogMatchForLiveName(device);
             if (!best) continue;
             bool alreadyThere = std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
-                                              [&](const IndiDriverInfo & d)
+                                             [&](const IndiDriverInfo & d)
             {
                 return d.binary == best->binary && d.label == best->label;
             }) != _activeIndiDrivers.end();
@@ -1490,7 +1505,7 @@ void Controller::queryActiveIndiDrivers()
     // now runs on every systemwatcher tick - sort by label so the UI list
     // doesn't visibly reshuffle itself on every refresh.
     std::sort(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
-              [](const IndiDriverInfo &a, const IndiDriverInfo &b)
+              [](const IndiDriverInfo & a, const IndiDriverInfo & b)
     {
         return a.label < b.label;
     });
@@ -1572,7 +1587,7 @@ void Controller::killIndiProcess(qint64 pPid)
     if (::kill(static_cast<pid_t>(pPid), SIGKILL) != 0)
     {
         mLogger->warning("Failed to kill INDI process " + binary + " (PID " + QString::number(pPid) + "): " +
-                          QString::fromLocal8Bit(strerror(errno)));
+                         QString::fromLocal8Bit(strerror(errno)));
         return;
     }
     mLogger->info("Killed INDI process " + binary + " (PID " + QString::number(pPid) + ")");

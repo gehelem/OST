@@ -269,9 +269,10 @@ function normalizeForSearch(s) {
 
 // ---- Shared: "start a new INDI driver" search, scoped to one catalogue
 // family (same search-from-3-characters pattern as views.js's own
-// buildIndiPanel, just pre-filtered). Connects the device the moment it
-// actually registers on the bus (issue #231: starting a driver doesn't
-// connect it on its own) - event-driven, no fixed delay/setTimeout.
+// buildIndiPanel, just pre-filtered). Connecting is the server's own job
+// now (Controller::startIndiDriver(), issue #273) - it would otherwise
+// enumerate nothing until connected, the same mistake waiting to happen
+// in every single caller rather than fixed once centrally.
 function renderDriverCatalogPicker(client, scope, container, family) {
   container.appendChild(el("p", { class: "muted small", text: t("wizard.device.searchHint") }));
   const searchInput = el("input", { type: "text", class: "field-input", placeholder: t("views.indiDriverSearchPlaceholder") });
@@ -287,22 +288,12 @@ function renderDriverCatalogPicker(client, scope, container, family) {
       if (!normalizeForSearch(d.label).includes(query)) continue;
       const li = el("li");
       li.appendChild(el("span", { class: "spacer small", text: d.label }));
-      li.appendChild(el("button", { class: "btn btn-sm", onclick: () => startAndConnectWhenReady(client, scope, d.binary) }, t("views.start")));
+      li.appendChild(el("button", { class: "btn btn-sm", onclick: () => client.indiLoadDriver(d.binary) }, t("views.start")));
       resultsList.appendChild(li);
     }
   }
   searchInput.addEventListener("input", render);
   scope.subscribe(client.topics.controllerData("indidrivers"), render);
-}
-
-function startAndConnectWhenReady(client, scope, binary) {
-  client.indiLoadDriver(binary);
-  const unsub = scope.subscribe(client.topics.controllerData("indiactivedrivers"), (drivers) => {
-    if ((drivers || []).some((d) => d.binary === binary)) {
-      client.indiConnectDriver(binary);
-      unsub();
-    }
-  });
 }
 
 // ---- Steps 2-6 (camera/mount/filter/focuser/guide camera): one device
