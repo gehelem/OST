@@ -16,6 +16,15 @@
 #include "globaldatastore.h"
 #include <lovbase.h>
 
+// Bare filename (not a path) - resolves relative to the working directory,
+// exactly like the timestamped log files do (src/ost.cpp's own logFileOption
+// default). Remembers the name of the last loaded/saved configuration
+// (Controller::loadConf()/saveConf()) so a server started without
+// --configuration can pick up where it left off instead of starting bare -
+// read back once at startup in ost.cpp's own main() when that option is
+// empty.
+static const QString LAST_CONFIGURATION_FILE = "ostserver_lastconfiguration.txt";
+
 struct IndiDriverInfo
 {
     QString label;
@@ -107,6 +116,7 @@ class Controller : public QObject
         void loadConf(const QString &pConf);
         void saveConf(const QString &pConf);
         void deleteConfiguration(const QString &pConf);
+        void rememberLastConfiguration(const QString &pConf);
         void loadIndiConfiguration(const QString &pConf);
         void checkModules(bool pRescan = false);
         void checkIndiDrivers(void);

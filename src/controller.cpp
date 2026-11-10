@@ -171,7 +171,11 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     // or ongoing hook of its own to query the bus from here - onSystemWatch()
     // checks it on every tick instead, same as the rest of its metrics.
 
-    loadConf(_conf);
+    // Empty here means genuinely nothing to load (no --configuration, and
+    // no LAST_CONFIGURATION_FILE to fall back to either - see ost.cpp's
+    // own main()) - skip rather than logging a confusing "Configuration
+    // not found" for a load nobody actually asked for.
+    if (!_conf.isEmpty()) loadConf(_conf);
 
     //check existing folders
     mSelectedFolder = webroot;
@@ -341,6 +345,23 @@ bool Controller::loadModule(QString lib, QString label, QString profile)
     return true;
 
 }
+// Issue #273's own follow-up: remembers the name of the last successfully
+// loaded/saved configuration in LAST_CONFIGURATION_FILE (controller.h),
+// so a server started without --configuration can pick this up on its
+// own (see ost.cpp's own main()) instead of starting with nothing loaded
+// every time. Best-effort - a write failure is logged but never blocks
+// the load/save itself, which already succeeded by the time this runs.
+void Controller::rememberLastConfiguration(const QString &pConf)
+{
+    QFile f(LAST_CONFIGURATION_FILE);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    {
+        logError("Could not write %1", {LAST_CONFIGURATION_FILE});
+        return;
+    }
+    f.write(pConf.toUtf8());
+    f.close();
+}
 void Controller::loadConf(const QString &pConf)
 {
     QVariantMap result;
@@ -390,6 +411,7 @@ void Controller::loadConf(const QString &pConf)
     loadIndiConfiguration(pConf);
 
     updateControllerData("currentconf", QVariant(pConf));
+    rememberLastConfiguration(pConf);
 }
 // Starts every INDI driver saved under pConf (INDICONFIGURATIONS), resolving
 // each saved driver label against the XML registry (_indiDrivers). Also
@@ -445,6 +467,7 @@ void Controller::saveConf(const QString &pConf)
         logError("Save INDI configuration %1 failed", {pConf});
 
     updateControllerData("currentconf", QVariant(pConf));
+    rememberLastConfiguration(pConf);
     QVariantMap confs;
     dbmanager->getDbConfigurations(confs);
     for(QVariantMap::const_iterator iter = confs.begin(); iter != confs.end(); ++iter)

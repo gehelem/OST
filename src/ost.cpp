@@ -1,4 +1,5 @@
 #include <QGuiApplication>
+#include <QFile>
 #include "controller.h"
 #include "version.cc"
 #include "model/element/common.h"
@@ -33,8 +34,11 @@ int main(int argc, char *argv[])
     dbPathOption.setDefaultValue("");
     QCommandLineOption libPathOption("libpath", "Modules library path", "libpath");
     libPathOption.setDefaultValue("");
+    // No hardcoded default name (issue #273's own follow-up) - empty now
+    // genuinely means "nothing explicit was asked", so it falls through
+    // to LAST_CONFIGURATION_FILE below instead of always resolving to a
+    // literal "default" that most setups never actually had saved.
     QCommandLineOption configurationOption("configuration", "Load configuration", "configuration");
-    configurationOption.setDefaultValue("default");
     QCommandLineOption indiServerOption("indiserver", "Start embedded Indi server", "indiserver");
     indiServerOption.setDefaultValue("N");
     QCommandLineOption sslOption("ssl", "Enable SSL for WebSocket server", "ssl");
@@ -107,6 +111,18 @@ int main(int argc, char *argv[])
     QString dbPath = argParser.value(dbPathOption);
     QString libPath = argParser.value(libPathOption);
     QString conf = argParser.value(configurationOption);
+    // No --configuration given - fall back to whatever CS/CL last wrote to
+    // LAST_CONFIGURATION_FILE (see its own comment in controller.h).
+    // Missing file: start with nothing loaded, same as before this existed.
+    if (conf.isEmpty())
+    {
+        QFile lastConfFile(LAST_CONFIGURATION_FILE);
+        if (lastConfFile.open(QIODevice::ReadOnly))
+        {
+            conf = QString::fromUtf8(lastConfFile.readAll()).trimmed();
+            lastConfFile.close();
+        }
+    }
     QString indiserver = argParser.value(indiServerOption);
     QString ssl = argParser.value(sslOption);
     QString sslCert = argParser.value(sslCertOption);

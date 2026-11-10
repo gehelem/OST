@@ -113,7 +113,7 @@ Die Datei `ostserver.parms` wird bei einem Paket-Update **niemals überschrieben
 | `--grant=<0\|1\|2>` | — | Sicherheit: 0=deaktiviert, 1=nur Lesen, 2=Benutzer-Grants |
 | `--lng=<fr\|en\|...>` | `fr` | Sprache der Oberfläche (fr, en, de, it, es) |
 | `--banner=<Text>` | `Observatoire Sans tête` | Im Frontend angezeigtes Banner |
-| `--configuration=<Name>` | `default` | Beim Start zu ladende Konfiguration |
+| `--configuration=<Name>` | *(die zuletzt geladene/gespeicherte, falls vorhanden)* | Beim Start zu ladende Konfiguration |
 | `--libpath=<Pfad>` | *(Systempfad)* | Verzeichnis der `.so`-Module |
 | `--dbpath=<Pfad>` | *(Arbeitsverzeichnis)* | Speicherort der Datenbank |
 | `--systemwatchinterval=<s>` | `10` | Intervall der Systemüberwachung in Sekunden (kann nicht mehr deaktiviert werden; 0 oder ein ungültiger Wert fällt auf 30 zurück) |
