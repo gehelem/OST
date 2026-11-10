@@ -40,6 +40,7 @@ Toutes les clés de commandes client sont en **MAJUSCULES** (ex. `DU`, `SV`, `SA
 | [`GR`](#gr) | Réinitialiser (vider) la grille |
 | [`CL`](#cl) | Charger une configuration de modules |
 | [`CS`](#cs) | Sauvegarder la configuration courante |
+| [`CD`](#cd) | Supprimer une configuration sauvegardée |
 | [`FS`](#fs) | Choisir le dossier de fichiers surveillé |
 | [`ML`](#ml) | Charger un module |
 | [`MK`](#mk) | Décharger un module |
@@ -517,6 +518,16 @@ Enregistre l'ensemble des modules actuellement chargés sous le nom donné (`Glo
 
 ```json
 { "CS": { "name": "modules" } }
+```
+
+---
+
+### `CD` — Supprimer une configuration sauvegardée {#cd}
+
+Supprime une configuration sauvegardée (et son éventuel jeu de drivers INDI sauvegardé) de la base du serveur. Ne touche pas à ce qui est actuellement chargé/en cours d'exécution — seul l'enregistrement sauvegardé disparaît. Si la configuration supprimée était `controllerdata.currentconf`, ce champ est vidé (chaîne vide).
+
+```json
+{ "CD": { "name": "modules" } }
 ```
 
 ---

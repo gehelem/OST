@@ -35,6 +35,7 @@ class DBManager : public Datastore
         bool getDbConfiguration(const QString &pConfigName, QVariantMap &result );
         bool getDbConfigurations(QVariantList &result );
         bool saveDbConfiguration(const QString &pConfigName, QVariantMap &pConf);
+        bool deleteDbConfiguration(const QString &pConfigName);
         bool getDbConfigurations(QVariantMap &result );
         bool searchCatalog(const QString &pArgument, QList<catalogResult> &pResult);
         bool populateCatalog(const QString &pFileName, const QString &pName);
@@ -42,6 +43,7 @@ class DBManager : public Datastore
         bool getIndiConfiguration(const QString &pConfigName, QStringList &drivers);
         bool getIndiConfigurations(QVariantMap &result);
         bool saveIndiConfiguration(const QString &pConfigName, const QStringList &drivers);
+        bool deleteIndiConfiguration(const QString &pConfigName);
         bool getDbModuleLibs(QVariantMap &result);
         bool setDbModuleLib(const QString &pPath, qint64 pSize, qint64 pMtime, const QString &pOstVersion,
                             const QVariantMap &pInfos);

@@ -320,6 +320,7 @@ enum class ExtEvType
     QY,        /*!< Query another module (generic request/answer, see onModuleQuery) */
     CL,        /*!< Load configuration */
     CS,        /*!< Save configuration*/
+    CD,        /*!< Delete configuration */
     SV,        /*!< set a value of a property */
     SA,        /*!< set all values of a property */
     GC,        /*!< grid new line */
@@ -378,6 +379,8 @@ inline QString ExtEvToString(ExtEvType ev)
             return "CL";
         case OST::ExtEvType::CS:
             return "CS";
+        case OST::ExtEvType::CD:
+            return "CD";
         case OST::ExtEvType::SV:
             return "SV";
         case OST::ExtEvType::SA:
@@ -458,6 +461,7 @@ inline ExtEvType StrToExtEvent(QString s)
     if (s == "PS") return  ExtEvType::PS;
     if (s == "CL") return  ExtEvType::CL;
     if (s == "CS") return  ExtEvType::CS;
+    if (s == "CD") return  ExtEvType::CD;
     if (s == "SV") return  ExtEvType::SV;
     if (s == "SA") return  ExtEvType::SA;
     if (s == "GC") return  ExtEvType::GC;

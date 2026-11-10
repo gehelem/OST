@@ -82,6 +82,7 @@ class Controller : public QObject
         bool loadModule(QString lib, QString label, QString profile);
         void loadConf(const QString &pConf);
         void saveConf(const QString &pConf);
+        void deleteConfiguration(const QString &pConf);
         void loadIndiConfiguration(const QString &pConf);
         void checkModules(bool pRescan = false);
         void checkIndiDrivers(void);

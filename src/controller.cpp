@@ -461,6 +461,42 @@ void Controller::saveConf(const QString &pConf)
     }
     updateControllerData("indiconfigurations", QVariant(indiConfs));
 }
+// Removes a saved configuration (module list + INDI drivers) from the DB
+// and republishes availableconfs/indiconfigurations, same refresh as
+// loadConf()/saveConf(). Does not touch whatever is currently loaded/
+// running - only the saved record disappears. Clears currentconf if it
+// was pointing at the configuration just deleted.
+void Controller::deleteConfiguration(const QString &pConf)
+{
+    if (!dbmanager->deleteDbConfiguration(pConf))
+    {
+        logError("Delete configuration %1 failed", {pConf});
+        return;
+    }
+    if (!dbmanager->deleteIndiConfiguration(pConf))
+        logError("Delete INDI configuration %1 failed", {pConf});
+
+    logInfo("Deleted configuration %1", {pConf});
+
+    if (mControllerData["currentconf"].toString() == pConf)
+        updateControllerData("currentconf", QVariant(QString("")));
+
+    OST::LovString* l = static_cast<OST::LovString*>(getControllerLovs()["availableconfs"]);
+    l->lovClear();
+    QVariantMap confs;
+    dbmanager->getDbConfigurations(confs);
+    for (QVariantMap::const_iterator iter = confs.begin(); iter != confs.end(); ++iter)
+        l->lovAdd(iter.key(), iter.key());
+    updateControllerData("availableconfs", QVariant(confs));
+
+    OST::LovString* il = static_cast<OST::LovString*>(getControllerLovs()["indiconfigurations"]);
+    il->lovClear();
+    QVariantMap indiConfs2;
+    dbmanager->getIndiConfigurations(indiConfs2);
+    for (QVariantMap::const_iterator iter = indiConfs2.begin(); iter != indiConfs2.end(); ++iter)
+        il->lovAdd(iter.key(), iter.key());
+    updateControllerData("indiconfigurations", QVariant(indiConfs2));
+}
 
 bool Controller::createControllerLov(const QString &lovName, OST::LovBase* pLov)
 {
@@ -643,6 +679,11 @@ void Controller::onExternalEvent(OST::ExtEvent event)
         case OST::ExtEvType::CL:
         {
             loadConf(event.data["name"].toString());
+            return;
+        }
+        case OST::ExtEvType::CD:
+        {
+            deleteConfiguration(event.data["name"].toString());
             return;
         }
         case OST::ExtEvType::ML:

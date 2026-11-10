@@ -40,6 +40,7 @@ All client command keys are **UPPERCASE** (e.g. `DU`, `SV`, `SA`, `GC`).
 | [`GR`](#gr) | Reset (clear) grid |
 | [`CL`](#cl) | Load a module configuration |
 | [`CS`](#cs) | Save the current configuration |
+| [`CD`](#cd) | Delete a saved configuration |
 | [`FS`](#fs) | Select the watched file folder |
 | [`ML`](#ml) | Load module |
 | [`MK`](#mk) | Kill (unload) module |
@@ -517,6 +518,16 @@ Saves the set of currently loaded modules under the given name (`GlobalDatastore
 
 ```json
 { "CS": { "name": "modules" } }
+```
+
+---
+
+### `CD` — Delete a saved configuration {#cd}
+
+Removes a saved configuration (and its saved INDI driver set, if any) from the server's database. Does not touch whatever is currently loaded/running - only the saved record disappears. If the deleted configuration was `controllerdata.currentconf`, that field is cleared (set to an empty string).
+
+```json
+{ "CD": { "name": "modules" } }
 ```
 
 ---

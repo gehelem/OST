@@ -172,6 +172,8 @@ const STRINGS = {
   "views.login": { en: "Login", fr: "Connexion", de: "Anmelden", it: "Accedi", es: "Iniciar sesión" },
   "views.saveCurrentAs": { en: "Save current as…", fr: "Enregistrer sous…", de: "Aktuelle speichern als…", it: "Salva attuale come…", es: "Guardar actual como…" },
   "views.load": { en: "Load", fr: "Charger", de: "Laden", it: "Carica", es: "Cargar" },
+  "views.deleteConfiguration": { en: "Delete configuration", fr: "Supprimer la configuration", de: "Konfiguration löschen", it: "Elimina configurazione", es: "Eliminar configuración" },
+  "views.deleteConfigurationConfirm": { en: "Delete configuration {name}?", fr: "Supprimer la configuration {name} ?", de: "Konfiguration {name} löschen?", it: "Eliminare la configurazione {name}?", es: "¿Eliminar la configuración {name}?" },
   "views.kill": { en: "Kill", fr: "Arrêter", de: "Beenden", it: "Termina", es: "Detener" },
   "views.unloadConfirm": { en: "Unload {name}?", fr: "Décharger {name} ?", de: "{name} entladen?", it: "Scaricare {name}?", es: "¿Descargar {name}?" },
   "views.killAll": { en: "Kill all", fr: "Tout arrêter", de: "Alle beenden", it: "Termina tutti", es: "Detener todos" },

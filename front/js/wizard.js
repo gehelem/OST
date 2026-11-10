@@ -14,11 +14,11 @@
 // writing an equipments/optics field, loading a module) applies
 // immediately, there is no draft to lose by navigating.
 //
-// Scoped to 8 modules (Focus, Guider, Inspector, Navigator, Planner,
-// Sequencer, Polar, Stacker) - allsky/parkmanager/blindpec/monitor
+// Scoped to 9 modules (Focus, Guider, Inspector, Navigator, Planner,
+// Sequencer, Polar, Stacker, Parkmanager) - allsky/blindpec/monitor
 // deliberately left out, no question here drives their own devices yet.
 
-import { el, icon } from "./dom.js";
+import { el, icon, iconButton } from "./dom.js";
 import { buildElementsForm } from "./render.js";
 import { t } from "./i18n.js";
 
@@ -34,6 +34,11 @@ const DEVICE_ROLES = {
   polar: { camera: "camera", mount: "mount", gps: "gps" },
   planner: { gps: "gps" },
   stacker: { camera: "camera" },
+  // dome/weather deliberately left out (Gilles, issue #273: those two
+  // roles are never asked about in this wizard, parkmanager's own slots
+  // for them just stay unset) - mount is the only one this flow can
+  // actually fill in.
+  parkmanager: { mount: "mount" },
 };
 
 // Which of a module's own roles (keys into DEVICE_ROLES[lib]) actually
@@ -52,6 +57,7 @@ const MANDATORY_ROLES = {
   polar: ["camera", "mount"],
   planner: [],
   stacker: ["camera"],
+  parkmanager: ["mount"],
 };
 
 // Modules that get an "optic" property (giveMeAnOptic(), via
@@ -62,7 +68,7 @@ const HAS_OPTIC = new Set(["focus", "guider", "sequencer", "navigator", "inspect
 const USES_GUIDE_OPTIC = new Set(["guider"]);
 
 // Modules that get a "location" property (giveMeALocation()).
-const HAS_LOCATION = new Set(["planner", "navigator"]);
+const HAS_LOCATION = new Set(["planner", "navigator", "parkmanager"]);
 
 // Mirrors each module's own "slaves" property (<lib>.json) - wired
 // automatically now (no more manual "set slaves" checkbox) whenever both
@@ -71,6 +77,7 @@ const SLAVE_SCHEMA = {
   planner: [{ elt: "sequencemodule", lib: "sequencer" }, { elt: "navigatormodule", lib: "navigator" }],
   sequencer: [{ elt: "focusmodule", lib: "focus" }, { elt: "guidermodule", lib: "guider" }],
   navigator: [{ elt: "plannermodule", lib: "planner" }],
+  parkmanager: [{ elt: "plannermodule", lib: "planner" }],
 };
 
 function capitalize(s) {
@@ -621,6 +628,9 @@ function renderSaveStep(client, container, setValid, gear) {
       const li = el("li");
       li.appendChild(el("span", { class: "spacer small", text: `${name}${currentconf === name ? t("views.current") : ""} — ${(modlist || []).length} ${t("views.moduleCountSuffix")}` }));
       li.appendChild(el("button", { class: "btn btn-sm", text: t("views.load"), onclick: () => client.loadConfiguration(name) }));
+      li.appendChild(iconButton("delete", t("views.deleteConfiguration"), () => {
+        if (confirm(t("views.deleteConfigurationConfirm", { name }))) client.deleteConfiguration(name);
+      }, { danger: true }));
       list.appendChild(li);
     }
   }

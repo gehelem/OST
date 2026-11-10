@@ -1133,6 +1133,10 @@ export function buildConfigurationsPanel(client, scope, { includeWizardButton = 
       // mat-expansion-panel-header's own action button independent of the
       // panel's expand/collapse in OstErix.
       summary.appendChild(el("button", { class: "btn btn-sm", onclick: (ev) => { ev.preventDefault(); client.loadConfiguration(name); } }, t("views.load")));
+      summary.appendChild(iconButton("delete", t("views.deleteConfiguration"), (ev) => {
+        ev.preventDefault();
+        if (confirm(t("views.deleteConfigurationConfirm", { name }))) client.deleteConfiguration(name);
+      }, { danger: true }));
       details.appendChild(summary);
 
       const bodyEl = el("div", { class: "prop-group-body" });
