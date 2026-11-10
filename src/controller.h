@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <functional>
 #include <QtSql/QSql>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
@@ -54,6 +55,11 @@ class Controller : public QObject
         QVariantMap _availableModuleLibs;
         QList<IndiDriverInfo> _indiDrivers;
         QList<IndiDriverInfo> _activeIndiDrivers;
+        // Guards queryActiveIndiDrivers() against overlapping async
+        // indi_getprop calls (issue #273) - a new one starting while an
+        // older one is still in flight would race on _activeIndiDrivers,
+        // possibly overwriting a newer result with a stale one.
+        bool _queryActiveIndiDriversInFlight = false;
         WShandler   *wshandler;
         DBManager   *dbmanager;
         OST::Logger *mLogger;
@@ -100,7 +106,7 @@ class Controller : public QObject
         void reloadIndiDriver(const QString &pDriver);
         void connectIndiDriver(const QString &pDriver);
         void disconnectIndiDriver(const QString &pDriver);
-        QStringList resolveIndiDeviceNames(const QString &pDriver);
+        void resolveIndiDeviceNames(const QString &pDriver, std::function<void(QStringList)> callback);
         const IndiDriverInfo *bestCatalogMatchForLiveName(const QString &deviceLabel);
         void queryActiveIndiDrivers();
         QVariantList scanIndiOsProcesses() const;

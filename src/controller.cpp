@@ -1323,27 +1323,30 @@ void Controller::startIndiDriver(const QString &pDriver)
     // already uses, gives it time to show up.
     QTimer::singleShot(500, this, [this, pDriver]()
     {
-        bool resolved = false;
-        for (const QString &device : resolveIndiDeviceNames(pDriver))
+        resolveIndiDeviceNames(pDriver, [this, pDriver](QStringList deviceNames)
         {
-            const IndiDriverInfo *best = bestCatalogMatchForLiveName(device);
-            if (!best) continue;
-            bool alreadyThere = std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
-                                             [&](const IndiDriverInfo & d)
+            bool resolved = false;
+            for (const QString &device : deviceNames)
             {
-                return d.binary == best->binary && d.label == best->label;
-            }) != _activeIndiDrivers.end();
-            if (!alreadyThere)
-            {
-                _activeIndiDrivers.append(*best);
-                mLogger->info("Resolved started driver " + pDriver + " as live device " + device + " -> catalog entry " + best->label);
-                resolved = true;
+                const IndiDriverInfo *best = bestCatalogMatchForLiveName(device);
+                if (!best) continue;
+                bool alreadyThere = std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
+                                                 [&](const IndiDriverInfo & d)
+                {
+                    return d.binary == best->binary && d.label == best->label;
+                }) != _activeIndiDrivers.end();
+                if (!alreadyThere)
+                {
+                    _activeIndiDrivers.append(*best);
+                    mLogger->info("Resolved started driver " + pDriver + " as live device " + device + " -> catalog entry " + best->label);
+                    resolved = true;
+                }
             }
-        }
-        if (resolved)
-            updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
-        else
-            mLogger->warning("Could not resolve which catalog entry driver " + pDriver + " actually started as");
+            if (resolved)
+                updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
+            else
+                mLogger->warning("Could not resolve which catalog entry driver " + pDriver + " actually started as");
+        });
     });
 }
 void Controller::stopIndiDriver(const QString &pDriver)
@@ -1390,58 +1393,70 @@ void Controller::reloadIndiDriver(const QString &pDriver)
 // which only ever stores the generic catalog label, not the live name
 // CONNECTION.CONNECT/DISCONNECT actually needs. A driver can in principle
 // expose more than one device at once (mdpd), hence a list.
-QStringList Controller::resolveIndiDeviceNames(const QString &pDriver)
+// Async (issue #273): indi_getprop's own bus-query timeout is up to 2s,
+// and the old waitForFinished(4000) blocked this whole process's event
+// loop - every websocket client, the systemwatcher tick, everything -
+// for as long as that took. QProcess::finished() + deleteLater() instead,
+// callback fires once the output is actually ready.
+void Controller::resolveIndiDeviceNames(const QString &pDriver, std::function<void(QStringList)> callback)
 {
-    QStringList names;
-
-    QProcess proc;
-    proc.start("indi_getprop", {"-t", "2", "*.DRIVER_INFO.DRIVER_EXEC"});
-    proc.waitForFinished(4000);
-
-    for (const QString &line : QString(proc.readAllStandardOutput()).split('\n'))
+    QProcess *proc = new QProcess(this);
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [proc, pDriver, callback](int, QProcess::ExitStatus)
     {
-        QString trimmed = line.trimmed();
-        if (trimmed.isEmpty()) continue;
+        QStringList names;
+        for (const QString &line : QString(proc->readAllStandardOutput()).split('\n'))
+        {
+            QString trimmed = line.trimmed();
+            if (trimmed.isEmpty()) continue;
 
-        int eq = trimmed.indexOf('=');
-        if (eq < 0) continue;
-        if (trimmed.mid(eq + 1).trimmed() != pDriver) continue;
+            int eq = trimmed.indexOf('=');
+            if (eq < 0) continue;
+            if (trimmed.mid(eq + 1).trimmed() != pDriver) continue;
 
-        QString deviceName = trimmed.left(eq).section('.', 0, 0);
-        if (!deviceName.isEmpty()) names << deviceName;
-    }
-
-    return names;
+            QString deviceName = trimmed.left(eq).section('.', 0, 0);
+            if (!deviceName.isEmpty()) names << deviceName;
+        }
+        proc->deleteLater();
+        callback(names);
+    });
+    proc->start("indi_getprop", {"-t", "2", "*.DRIVER_INFO.DRIVER_EXEC"});
 }
 
 void Controller::connectIndiDriver(const QString &pDriver)
 {
-    const QStringList devices = resolveIndiDeviceNames(pDriver);
-    if (devices.isEmpty())
+    resolveIndiDeviceNames(pDriver, [this, pDriver](QStringList devices)
     {
-        mLogger->warning("Cannot connect " + pDriver + ": no live INDI device found for it");
-        return;
-    }
-    for (const QString &device : devices)
-    {
-        QProcess::execute("indi_setprop", {"-t", "2", device + ".CONNECTION.CONNECT=On"});
-        mLogger->info("Sent connect command for device: " + device);
-    }
+        if (devices.isEmpty())
+        {
+            mLogger->warning("Cannot connect " + pDriver + ": no live INDI device found for it");
+            return;
+        }
+        for (const QString &device : devices)
+        {
+            // Fire-and-forget (issue #273) - nothing here waits on the
+            // switch actually flipping, same as the rest of this flow;
+            // startDetached() never blocks the caller at all.
+            QProcess::startDetached("indi_setprop", {"-t", "2", device + ".CONNECTION.CONNECT=On"});
+            mLogger->info("Sent connect command for device: " + device);
+        }
+    });
 }
 
 void Controller::disconnectIndiDriver(const QString &pDriver)
 {
-    const QStringList devices = resolveIndiDeviceNames(pDriver);
-    if (devices.isEmpty())
+    resolveIndiDeviceNames(pDriver, [this, pDriver](QStringList devices)
     {
-        mLogger->warning("Cannot disconnect " + pDriver + ": no live INDI device found for it");
-        return;
-    }
-    for (const QString &device : devices)
-    {
-        QProcess::execute("indi_setprop", {"-t", "2", device + ".CONNECTION.DISCONNECT=On"});
-        mLogger->info("Sent disconnect command for device: " + device);
-    }
+        if (devices.isEmpty())
+        {
+            mLogger->warning("Cannot disconnect " + pDriver + ": no live INDI device found for it");
+            return;
+        }
+        for (const QString &device : devices)
+        {
+            QProcess::startDetached("indi_setprop", {"-t", "2", device + ".CONNECTION.DISCONNECT=On"});
+            mLogger->info("Sent disconnect command for device: " + device);
+        }
+    });
 }
 
 // mdpd ("multiple devices per driver") drivers rename themselves at
@@ -1469,48 +1484,60 @@ const IndiDriverInfo *Controller::bestCatalogMatchForLiveName(const QString &dev
     return best;
 }
 
+// Async (issue #273): used to block this whole process's event loop for
+// up to indi_getprop's own 4s ceiling, on every systemwatcher tick.
+// _queryActiveIndiDriversInFlight skips a call that would otherwise
+// overlap a still-running one - two overlapping queries finishing out of
+// order could race on _activeIndiDrivers, the later-finishing one
+// winning even if it was actually the older query.
 void Controller::queryActiveIndiDrivers()
 {
-    _activeIndiDrivers.clear();
+    if (_queryActiveIndiDriversInFlight) return;
+    _queryActiveIndiDriversInFlight = true;
 
-    QProcess proc;
-    proc.start("indi_getprop", {"-t", "2", "*.CONNECTION.CONNECT"});
-    proc.waitForFinished(4000);
-
-    for (const QString &line : QString(proc.readAllStandardOutput()).split('\n'))
+    QProcess *proc = new QProcess(this);
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc](int, QProcess::ExitStatus)
     {
-        QString trimmed = line.trimmed();
-        if (trimmed.isEmpty()) continue;
+        _activeIndiDrivers.clear();
 
-        QString deviceLabel = trimmed.section('.', 0, 0);
-        if (deviceLabel.isEmpty()) continue;
-
-        const IndiDriverInfo *best = bestCatalogMatchForLiveName(deviceLabel);
-        if (best)
+        for (const QString &line : QString(proc->readAllStandardOutput()).split('\n'))
         {
-            // No per-driver log here - this now runs on every systemwatcher
-            // tick as a routine resync, not a one-off recovery, and the
-            // resulting list already reaches the front through the
-            // updateControllerData() call below.
-            _activeIndiDrivers.append(*best);
-        }
-        else
-        {
-            mLogger->warning("Active driver not found in XML registry: " + deviceLabel);
-        }
-    }
+            QString trimmed = line.trimmed();
+            if (trimmed.isEmpty()) continue;
 
-    // indi_getprop's own output order isn't stable across calls (follows
-    // indiserver's internal device map, not registration order), and this
-    // now runs on every systemwatcher tick - sort by label so the UI list
-    // doesn't visibly reshuffle itself on every refresh.
-    std::sort(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
-              [](const IndiDriverInfo & a, const IndiDriverInfo & b)
-    {
-        return a.label < b.label;
+            QString deviceLabel = trimmed.section('.', 0, 0);
+            if (deviceLabel.isEmpty()) continue;
+
+            const IndiDriverInfo *best = bestCatalogMatchForLiveName(deviceLabel);
+            if (best)
+            {
+                // No per-driver log here - this now runs on every systemwatcher
+                // tick as a routine resync, not a one-off recovery, and the
+                // resulting list already reaches the front through the
+                // updateControllerData() call below.
+                _activeIndiDrivers.append(*best);
+            }
+            else
+            {
+                mLogger->warning("Active driver not found in XML registry: " + deviceLabel);
+            }
+        }
+
+        // indi_getprop's own output order isn't stable across calls (follows
+        // indiserver's internal device map, not registration order), and this
+        // now runs on every systemwatcher tick - sort by label so the UI list
+        // doesn't visibly reshuffle itself on every refresh.
+        std::sort(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
+                  [](const IndiDriverInfo & a, const IndiDriverInfo & b)
+        {
+            return a.label < b.label;
+        });
+
+        updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
+        proc->deleteLater();
+        _queryActiveIndiDriversInFlight = false;
     });
-
-    updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
+    proc->start("indi_getprop", {"-t", "2", "*.CONNECTION.CONNECT"});
 }
 
 // Raw OS-level inventory of every indiserver/indi_* process actually
