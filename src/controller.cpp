@@ -1462,7 +1462,7 @@ void Controller::resolveIndiDeviceNames(const QString &pDriver, std::function<vo
             if (trimmed.mid(eq + 1).trimmed() != pDriver) continue;
 
             QString deviceName = trimmed.left(eq).section('.', 0, 0);
-            if (!deviceName.isEmpty()) names << deviceName;
+            if (!deviceName.isEmpty() && !names.contains(deviceName)) names << deviceName;
         }
         proc->deleteLater();
         callback(names);
@@ -1548,6 +1548,9 @@ void Controller::queryActiveIndiDrivers()
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this, proc, generation](int, QProcess::ExitStatus)
     {
         QList<IndiDriverInfo> freshList;
+        // indi_getprop -t <N> can print the same property more than once
+        // during its observation window - dedupe by live device name.
+        QSet<QString> seenLiveNames;
 
         for (const QString &line : QString(proc->readAllStandardOutput()).split('\n'))
         {
@@ -1556,6 +1559,8 @@ void Controller::queryActiveIndiDrivers()
 
             QString deviceLabel = trimmed.section('.', 0, 0);
             if (deviceLabel.isEmpty()) continue;
+            if (seenLiveNames.contains(deviceLabel)) continue;
+            seenLiveNames.insert(deviceLabel);
 
             const IndiDriverInfo *best = bestCatalogMatchForLiveName(deviceLabel);
             if (best)
