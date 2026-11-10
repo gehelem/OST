@@ -1473,8 +1473,11 @@ void Controller::queryActiveIndiDrivers()
         const IndiDriverInfo *best = bestCatalogMatchForLiveName(deviceLabel);
         if (best)
         {
+            // No per-driver log here - this now runs on every systemwatcher
+            // tick as a routine resync, not a one-off recovery, and the
+            // resulting list already reaches the front through the
+            // updateControllerData() call below.
             _activeIndiDrivers.append(*best);
-            mLogger->info("Recovered active driver: " + deviceLabel + " (" + best->binary + ")");
         }
         else
         {
@@ -1492,7 +1495,6 @@ void Controller::queryActiveIndiDrivers()
         return a.label < b.label;
     });
 
-    mLogger->info(QString::number(_activeIndiDrivers.size()) + " active INDI driver(s) recovered");
     updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
 }
 
