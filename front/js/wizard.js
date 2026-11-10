@@ -202,17 +202,19 @@ export function openSetupWizard(client) {
 
 // ---- Step 1: name the equipment set ---------------------------------------
 // Creates the "equipments" row right away (blank columns besides name/host
-// - host defaults to the first configured INDI server, never asked about
-// explicitly, most setups only ever have the one embedded server) so every
-// later step can just gridUpdate() it. Coming back here and changing the
-// name renames that same row instead of creating a second one.
+// Stays a pure local draft (Gilles, issue #273: everything gathered in
+// this wizard should stay draft until the very end, except starting an
+// INDI driver and creating an optic - both unavoidable/atomic the moment
+// they happen). Nothing is written to GlobalDatastore here at all - just
+// gear.equipName/gear.equip.name, read back by every later step and
+// finally turned into one real "equipments" row by finalizeEquipRow()
+// at the save step.
 function renderNameStep(client, container, setValid, gear) {
   const scope = client.scope();
   container.appendChild(el("p", { class: "muted small", text: t("wizard.name.intro") }));
   const nameInput = el("input", { type: "text", class: "field-input", placeholder: t("wizard.name.placeholder"), value: gear.equipName || "" });
   const errorMsg = el("div", { class: "muted small hidden" });
-  const confirmBtn = el("button", { class: "btn btn-primary btn-sm", text: t("wizard.add"), onclick: confirm });
-  container.appendChild(el("div", { class: "form-row" }, [nameInput, confirmBtn]));
+  container.appendChild(nameInput);
   container.appendChild(errorMsg);
 
   function existingNames() {
@@ -220,41 +222,38 @@ function renderNameStep(client, container, setValid, gear) {
     return ((prop && prop.rows) || []).map((r) => r.name).filter(Boolean);
   }
 
-  function confirm() {
+  // Committed on blur/Enter (native "change"), same as every other field
+  // in this wizard - no separate confirm button to click first (Gilles:
+  // it wasn't obvious what it was even for).
+  function commit() {
     const name = nameInput.value.trim();
     errorMsg.classList.add("hidden");
-    if (!name) return;
-    if (existingNames().includes(name) && name !== gear.equipName) {
+    if (!name) { setValid(false); return; }
+    if (existingNames().includes(name)) {
       errorMsg.textContent = t("wizard.name.taken");
       errorMsg.classList.remove("hidden");
+      setValid(false);
       return;
     }
-    if (!gear.equipName) {
-      const serverRows = (client.get(client.topics.property("GlobalDatastore", "servers")) || {}).rows || [];
-      gear.equip.host = serverRows.length ? serverRows[0].name : "";
-      gear.equip.name = name;
-      client.gridCreate("GlobalDatastore", "equipments", gear.equip);
-    } else if (gear.equipName !== name) {
-      const rows = (client.get(client.topics.property("GlobalDatastore", "equipments")) || {}).rows || [];
-      const idx = rows.findIndex((r) => r.name === gear.equipName);
-      gear.equip.name = name;
-      if (idx >= 0) client.gridUpdate("GlobalDatastore", "equipments", idx, gear.equip);
-    }
     gear.equipName = name;
+    gear.equip.name = name;
     setValid(true);
   }
+  nameInput.addEventListener("change", commit);
+  nameInput.addEventListener("input", () => { if (!nameInput.value.trim()) setValid(false); });
   if (gear.equipName) setValid(true);
   return { dispose: scope.dispose };
 }
 
-// ---- Shared: full-row save for the equipments row being built -------------
-// gridUpdate()/newLine() both require every column present (no partial
-// merge server-side), so this always resends the whole accumulated
-// gear.equip object, not just the field that just changed.
-function saveEquipRow(client, gear) {
-  const rows = (client.get(client.topics.property("GlobalDatastore", "equipments")) || {}).rows || [];
-  const idx = rows.findIndex((r) => r.name === gear.equipName);
-  if (idx >= 0) client.gridUpdate("GlobalDatastore", "equipments", idx, gear.equip);
+// ---- Turns the draft gear.equip into a real "equipments" row ---------------
+// The one and only write of this row, called once from the save step
+// (finalizeEquipment()) once every other answer is already settled.
+function finalizeEquipRow(client, gear) {
+  if (gear.equipRowCreated) return;
+  gear.equipRowCreated = true;
+  const serverRows = (client.get(client.topics.property("GlobalDatastore", "servers")) || {}).rows || [];
+  gear.equip.host = serverRows.length ? serverRows[0].name : "";
+  client.gridCreate("GlobalDatastore", "equipments", gear.equip);
 }
 
 function normalizeForSearch(s) {
@@ -333,17 +332,26 @@ function renderDeviceStep(client, container, setValid, gear, spec) {
   searchSection.appendChild(assignSlot);
   let currentForm = null;
 
+  // A device already resolved - either already saved from a previous
+  // visit, or the sole live candidate for this interface (e.g. a mount
+  // reattached from an orphan indiserver at startup, Gilles's own case) -
+  // commits itself right away instead of waiting for a "change" event
+  // that would otherwise never fire until the user edits the field for no
+  // reason.
   function renderAssignment() {
     const prop = client.get(client.topics.property("GlobalDatastore", "equipments"));
     if (!prop) return;
     const lov = client.resolveLov("GlobalDatastore", prop.elements[spec.equipCol]) || {};
     const keys = Object.keys(lov);
+    const autoValue = gear.equip[spec.equipCol] || (keys.length === 1 ? keys[0] : "");
     const initial = {};
-    initial[spec.equipCol] = gear.equip[spec.equipCol] || (keys.length === 1 ? keys[0] : "");
+    initial[spec.equipCol] = autoValue;
     currentForm = buildElementsForm(client, "GlobalDatastore", prop.elements, [spec.equipCol], initial);
     currentForm.node.addEventListener("change", commit);
     assignSlot.innerHTML = "";
     assignSlot.appendChild(currentForm.node);
+    if (autoValue && autoValue !== gear.equip[spec.equipCol]) commit();
+    else checkValid();
   }
   scope.subscribe(client.topics.lovs(), renderAssignment);
   renderAssignment();
@@ -357,7 +365,6 @@ function renderDeviceStep(client, container, setValid, gear, spec) {
   function commit() {
     const value = currentForm ? currentForm.getValues()[spec.equipCol] : "";
     gear.equip[spec.equipCol] = value || "";
-    saveEquipRow(client, gear);
     checkValid();
   }
 
@@ -437,17 +444,20 @@ function renderGuidingStep(client, container, setValid, gear) {
   const assignSlot = el("div");
   container.appendChild(assignSlot);
   let currentForm = null;
+  function commitGuiding() {
+    gear.equip.guidest4 = currentForm.getValues().guidest4 || "";
+  }
   function renderAssignment() {
     const prop = client.get(client.topics.property("GlobalDatastore", "equipments"));
     if (!prop) return;
-    const initial = { guidest4: gear.equip.guidest4 || "" };
-    currentForm = buildElementsForm(client, "GlobalDatastore", prop.elements, ["guidest4"], initial);
-    currentForm.node.addEventListener("change", () => {
-      gear.equip.guidest4 = currentForm.getValues().guidest4 || "";
-      saveEquipRow(client, gear);
-    });
+    const lov = client.resolveLov("GlobalDatastore", prop.elements.guidest4) || {};
+    const keys = Object.keys(lov);
+    const autoValue = gear.equip.guidest4 || (keys.length === 1 ? keys[0] : "");
+    currentForm = buildElementsForm(client, "GlobalDatastore", prop.elements, ["guidest4"], { guidest4: autoValue });
+    currentForm.node.addEventListener("change", commitGuiding);
     assignSlot.innerHTML = "";
     assignSlot.appendChild(currentForm.node);
+    if (autoValue && autoValue !== gear.equip.guidest4) commitGuiding();
   }
   scope.subscribe(client.topics.lovs(), renderAssignment);
   renderAssignment();
@@ -469,32 +479,19 @@ function renderGuidingStep(client, container, setValid, gear) {
 // among several existing rows instead of building exactly one, since a
 // location is commonly reused across several equipment sets.
 function renderLocationStep(client, container, setValid, gear) {
-  autoLoadModules(client, gear);
   return renderSimpleGridStep(client, container, setValid, gear, {
     propName: "locations",
     introKey: "wizard.location.intro",
     addLabelKey: "wizard.location.add",
     rowLabel: (row) => `${row.name || "—"} — ${row.lat ?? "?"}, ${row.lon ?? "?"}`,
-    onSelect: (name) => applyLocationToModules(client, gear, name),
   });
-}
-
-function applyLocationToModules(client, gear, locationName) {
-  for (const lib of gear.loadedModules || []) {
-    if (!HAS_LOCATION.has(lib)) continue;
-    client.setValue(`${gear.equipName}-${capitalize(lib)}`, "location", "location", locationName);
-  }
 }
 
 // Generic "list GlobalDatastore.<propName>'s rows, offer an Add form, pick
 // one by radio" - only used by the location step now (camera/mount/...
 // each build exactly one row of their own instead of picking among
-// several). `onSelect` is optional, called whenever the radio pick
-// changes (not on the silent "default to the first row" case, which
-// writes gear[propName] directly - callers needing that case covered too,
-// like applyLocationToModules() above, re-read gear[propName] live from
-// their own async code instead of relying on this callback alone).
-function renderSimpleGridStep(client, container, setValid, gear, { propName, introKey, addLabelKey, rowLabel, onSelect }) {
+// several).
+function renderSimpleGridStep(client, container, setValid, gear, { propName, introKey, addLabelKey, rowLabel }) {
   const scope = client.scope();
   container.appendChild(el("p", { class: "muted small", text: t(introKey) }));
   const list = el("ul", { class: "wizard-select-list" });
@@ -530,7 +527,7 @@ function renderSimpleGridStep(client, container, setValid, gear, { propName, int
     for (const row of rows) {
       const radio = el("input", { type: "radio", name: `wizard-select-${propName}` });
       radio.checked = row.name === gear[propName];
-      radio.addEventListener("change", () => { gear[propName] = row.name; if (onSelect) onSelect(row.name); });
+      radio.addEventListener("change", () => { gear[propName] = row.name; });
       list.appendChild(el("li", { class: "small" }, [
         el("label", { class: "wizard-select-row" }, [radio, el("span", { text: rowLabel(row) })]),
       ]));
@@ -542,13 +539,15 @@ function renderSimpleGridStep(client, container, setValid, gear, { propName, int
 }
 
 // ---- Auto-load modules (issue #273: never show a module checklist) --------
-// Runs once (guarded by gear.modulesLoaded) when the per-device questions
-// are done - a module is loaded the moment every role in its own
-// MANDATORY_ROLES is filled in gear.equip, nothing to pick by hand.
-// Devices/optic/slaves are wired as soon as each instance actually exists
-// (event-driven on topics.modules(), same reasoning the old per-module
-// wiring already used). Location is applied separately, from
-// applyLocationToModules() above, since it is picked one step later.
+// Runs once (guarded by gear.modulesLoaded), triggered from the save step -
+// the very last one, so every other answer (equipment, optics, location)
+// is already settled by the time anything actually gets created (Gilles:
+// modules were being instantiated too early, right after the GPS step,
+// before the location was even picked). A module is loaded the moment
+// every role in its own MANDATORY_ROLES is filled in gear.equip, nothing
+// to pick by hand. Devices/optic/location/slaves are wired as soon as each
+// instance actually exists (event-driven on topics.modules(), same
+// reasoning the old per-module wiring already used).
 function autoLoadModules(client, gear) {
   if (gear.modulesLoaded) return;
   gear.modulesLoaded = true;
@@ -594,6 +593,8 @@ function autoLoadModules(client, gear) {
 // short alternative suggested alongside it (first 3 letters, uppercased)
 // for whoever would rather not reuse the long descriptive name as-is.
 function renderSaveStep(client, container, setValid, gear) {
+  finalizeEquipRow(client, gear);
+  autoLoadModules(client, gear);
   const scope = client.scope();
   container.appendChild(el("p", { class: "muted small", text: t("wizard.save.intro") }));
 
