@@ -1206,7 +1206,15 @@ void Controller::startIndi(void)
     connect(_indiProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, &Controller::processFinished);
 
-    _indiProcess->start("indiserver", {"-f", "/tmp/ostserverIndiFIFO", "-m", "1000"});
+    // -r 0: indiserver's own default (-r 10) silently respawns a killed
+    // driver up to 10 times on its own, with a brand new PID each time -
+    // confirmed live (issue #272/#273: "ghost drivers" that kept coming
+    // back no matter what, including through the diagnostic taskmanager's
+    // own kill button). OST wants to be the only thing deciding whether a
+    // driver stays down; a clean FIFO "stop" was never affected by this
+    // (indiserver only auto-restarts on an unexpected exit), only an
+    // external kill was.
+    _indiProcess->start("indiserver", {"-f", "/tmp/ostserverIndiFIFO", "-m", "1000", "-r", "0"});
 
     if (!_indiProcess->waitForStarted(3000))
     {
