@@ -486,11 +486,7 @@ void Parkmanager::refreshDriversData(void)
         else logWarning("Mount device configured but TELESCOPE_PARK not available yet, skipping");
     }
 
-    if (getString("devices", "dome").isEmpty())
-    {
-        logWarning("Dome device missing");
-    }
-    else
+    if (!getString("devices", "dome").isEmpty())
     {
         INDI::PropertySwitch ps = getDevice(getString("devices", "dome").toStdString().c_str()).getProperty("DOME_SHUTTER",
                                   INDI_SWITCH);

@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <functional>
 #include <QtSql/QSql>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
@@ -15,6 +16,15 @@
 #include "globaldatastore.h"
 #include <lovbase.h>
 
+// Bare filename (not a path) - resolves relative to the working directory,
+// exactly like the timestamped log files do (src/ost.cpp's own logFileOption
+// default). Remembers the name of the last loaded/saved configuration
+// (Controller::loadConf()/saveConf()) so a server started without
+// --configuration can pick up where it left off instead of starting bare -
+// read back once at startup in ost.cpp's own main() when that option is
+// empty.
+static const QString LAST_CONFIGURATION_FILE = "ostserver_lastconfiguration.txt";
+
 struct IndiDriverInfo
 {
     QString label;
@@ -22,6 +32,14 @@ struct IndiDriverInfo
     QString family;
     QString skeleton;
     bool    mdpd = false;
+    // The exact live INDI device name on the bus right now, as opposed
+    // to `label` (the static catalog entry) - identical to `label` for
+    // a non-mdpd driver (exact-match resolution only ever succeeds when
+    // they're the same string), but genuinely different for mdpd
+    // drivers (e.g. catalog "QHY CCD" vs live "QHY CCD QHYminiCam8M").
+    // Issue #273: the wizard needs this exact string to set an
+    // equipments.<role> column, which must match a real device name.
+    QString liveName;
 };
 
 /*!
@@ -54,6 +72,21 @@ class Controller : public QObject
         QVariantMap _availableModuleLibs;
         QList<IndiDriverInfo> _indiDrivers;
         QList<IndiDriverInfo> _activeIndiDrivers;
+        // Guards queryActiveIndiDrivers() against overlapping async
+        // indi_getprop calls (issue #273) - a new one starting while an
+        // older one is still in flight would race on _activeIndiDrivers,
+        // possibly overwriting a newer result with a stale one.
+        bool _queryActiveIndiDriversInFlight = false;
+        // Bumped by every authoritative, synchronous reset of the INDI
+        // server/driver state (stopIndi(), killIndiProcess() killing the
+        // tracked server) - confirmed live (issue #272/#273): a stop at
+        // T clears _activeIndiDrivers and pushes an empty list, but an
+        // indi_getprop query already in flight since before T (up to ~2s
+        // for its own bus-query timeout) can still finish afterward and
+        // overwrite that empty list with stale pre-stop data. An async
+        // callback captures this value when it starts and discards its
+        // own result if it no longer matches when it finishes.
+        qint64 _indiGeneration = 0;
         WShandler   *wshandler;
         DBManager   *dbmanager;
         OST::Logger *mLogger;
@@ -82,6 +115,8 @@ class Controller : public QObject
         bool loadModule(QString lib, QString label, QString profile);
         void loadConf(const QString &pConf);
         void saveConf(const QString &pConf);
+        void deleteConfiguration(const QString &pConf);
+        void rememberLastConfiguration(const QString &pConf);
         void loadIndiConfiguration(const QString &pConf);
         void checkModules(bool pRescan = false);
         void checkIndiDrivers(void);
@@ -99,7 +134,7 @@ class Controller : public QObject
         void reloadIndiDriver(const QString &pDriver);
         void connectIndiDriver(const QString &pDriver);
         void disconnectIndiDriver(const QString &pDriver);
-        QStringList resolveIndiDeviceNames(const QString &pDriver);
+        void resolveIndiDeviceNames(const QString &pDriver, std::function<void(QStringList)> callback);
         const IndiDriverInfo *bestCatalogMatchForLiveName(const QString &deviceLabel);
         void queryActiveIndiDrivers();
         QVariantList scanIndiOsProcesses() const;
@@ -113,6 +148,7 @@ class Controller : public QObject
                 m["label"]  = drv.label;
                 m["binary"] = drv.binary;
                 m["family"] = drv.family;
+                m["name"]   = drv.liveName.isEmpty() ? drv.label : drv.liveName;
                 list.append(m);
             }
             return list;

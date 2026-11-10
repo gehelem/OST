@@ -84,6 +84,7 @@ A **configuration** is a named set of modules (library, label, profile) that the
 |---|---|---|
 | Load a configuration | [`CL`]({{% relref "client-messages.en.md" %}}#cl) | Loads all the modules of the configuration |
 | Save the current configuration | [`CS`]({{% relref "client-messages.en.md" %}}#cs) | Under the given name |
+| Delete a saved configuration | [`CD`]({{% relref "client-messages.en.md" %}}#cd) | By name - does not touch what is currently loaded |
 | Load a module | [`ML`]({{% relref "client-messages.en.md" %}}#ml) | Library, label, optional profile |
 | Unload a module | [`MK`]({{% relref "client-messages.en.md" %}}#mk) | By module name |
 
@@ -93,8 +94,8 @@ The modules actually loaded are those of the dump (`d.m`); they appear and disap
 `CS` also saves the currently running INDI drivers alongside the module list, and `CL` restarts them — but this is invisible in `controllerdata.availableconfs`, whose shape only describes modules (`{modulelabel, moduletype, profilename}`), never drivers. A client building a configuration editor that only shows/edits the module list is not showing the whole picture of what will actually happen on `CL`.
 {{% /notice %}}
 
-{{% notice style="note" title="No delete operation" %}}
-There is no command to remove a saved configuration — `CL` and `CS` are the only two operations. A configuration a client no longer wants stays in `controllerdata.availableconfs` indefinitely (it can only be overwritten under the same name by another `CS`).
+{{% notice style="note" title="Removing a saved configuration" %}}
+[`CD`]({{% relref "client-messages.en.md" %}}#cd) removes a saved configuration (and its saved INDI driver set, if any) from the database — it does not touch whatever is currently loaded/running, only the saved record disappears. A configuration a client no longer wants would otherwise stay in `controllerdata.availableconfs` indefinitely (before `CD`, it could only be overwritten under the same name by another `CS`).
 {{% /notice %}}
 
 ### INDI server and drivers {#indi-server-and-drivers}

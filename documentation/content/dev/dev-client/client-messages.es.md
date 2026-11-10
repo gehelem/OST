@@ -40,6 +40,7 @@ Todas las claves de comandos de cliente están en **MAYÚSCULAS** (ej. `DU`, `SV
 | [`GR`](#gr) | Restablecer (vaciar) la cuadrícula |
 | [`CL`](#cl) | Cargar una configuración de módulos |
 | [`CS`](#cs) | Guardar la configuración actual |
+| [`CD`](#cd) | Eliminar una configuración guardada |
 | [`FS`](#fs) | Elegir la carpeta de archivos vigilada |
 | [`ML`](#ml) | Cargar un módulo |
 | [`MK`](#mk) | Descargar un módulo |
@@ -517,6 +518,16 @@ Registra el conjunto de módulos actualmente cargados con el nombre indicado (`G
 
 ```json
 { "CS": { "name": "modules" } }
+```
+
+---
+
+### `CD` — Eliminar una configuración guardada {#cd}
+
+Elimina una configuración guardada (y su eventual conjunto de drivers INDI guardado) de la base de datos del servidor. No afecta a lo que está actualmente cargado/en ejecución - solo desaparece el registro guardado. Si la configuración eliminada era `controllerdata.currentconf`, ese campo se vacía (cadena vacía).
+
+```json
+{ "CD": { "name": "modules" } }
 ```
 
 ---

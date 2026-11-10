@@ -84,6 +84,7 @@ Une **configuration** est un ensemble nommé de modules (bibliothèque, libellé
 |---|---|---|
 | Charger une configuration | [`CL`]({{% relref "client-messages.fr.md" %}}#cl) | Charge tous les modules de la configuration |
 | Sauvegarder la configuration courante | [`CS`]({{% relref "client-messages.fr.md" %}}#cs) | Sous le nom donné |
+| Supprimer une configuration sauvegardée | [`CD`]({{% relref "client-messages.fr.md" %}}#cd) | Par nom - ne touche pas à ce qui est actuellement chargé |
 | Charger un module | [`ML`]({{% relref "client-messages.fr.md" %}}#ml) | Bibliothèque, libellé, profil optionnel |
 | Décharger un module | [`MK`]({{% relref "client-messages.fr.md" %}}#mk) | Par nom de module |
 
@@ -93,8 +94,8 @@ Les modules effectivement chargés sont ceux du dump (`d.m`) ; ils apparaissent 
 `CS` sauvegarde aussi les drivers INDI actuellement lancés en plus de la liste des modules, et `CL` les relance — mais c'est invisible dans `controllerdata.availableconfs`, dont la forme ne décrit que les modules (`{modulelabel, moduletype, profilename}`), jamais les drivers. Un client qui construit un éditeur de configuration se limitant à la liste des modules ne montre pas tout ce qui se passera réellement au `CL`.
 {{% /notice %}}
 
-{{% notice style="note" title="Aucune opération de suppression" %}}
-Il n'existe aucune commande pour supprimer une configuration sauvegardée — `CL` et `CS` sont les deux seules opérations. Une configuration dont un client ne veut plus reste indéfiniment dans `controllerdata.availableconfs` (elle ne peut être qu'écrasée sous le même nom par un autre `CS`).
+{{% notice style="note" title="Supprimer une configuration sauvegardée" %}}
+[`CD`]({{% relref "client-messages.fr.md" %}}#cd) supprime une configuration sauvegardée (et son éventuel jeu de drivers INDI sauvegardé) de la base — sans toucher à ce qui est actuellement chargé/en cours d'exécution, seul l'enregistrement sauvegardé disparaît. Une configuration dont un client ne veut plus resterait sinon indéfiniment dans `controllerdata.availableconfs` (avant `CD`, elle ne pouvait être qu'écrasée sous le même nom par un autre `CS`).
 {{% /notice %}}
 
 ### Serveur INDI et drivers {#indi-server-and-drivers}

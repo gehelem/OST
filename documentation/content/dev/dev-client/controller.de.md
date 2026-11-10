@@ -84,6 +84,7 @@ Eine **Konfiguration** ist eine benannte Menge von Modulen (Bibliothek, Label, P
 |---|---|---|
 | Konfiguration laden | [`CL`]({{% relref "client-messages.de.md" %}}#cl) | Lädt alle Module der Konfiguration |
 | Aktuelle Konfiguration speichern | [`CS`]({{% relref "client-messages.de.md" %}}#cs) | Unter dem angegebenen Namen |
+| Gespeicherte Konfiguration löschen | [`CD`]({{% relref "client-messages.de.md" %}}#cd) | Nach Name - rührt nicht an, was gerade geladen ist |
 | Modul laden | [`ML`]({{% relref "client-messages.de.md" %}}#ml) | Bibliothek, Label, optionales Profil |
 | Modul entladen | [`MK`]({{% relref "client-messages.de.md" %}}#mk) | Nach Modulname |
 
@@ -93,8 +94,8 @@ Die tatsächlich geladenen Module sind die des Dumps (`d.m`); sie erscheinen und
 `CS` speichert neben der Modulliste auch die gerade laufenden INDI-Treiber, und `CL` startet sie wieder — das ist aber in `controllerdata.availableconfs` unsichtbar, dessen Form nur Module beschreibt (`{modulelabel, moduletype, profilename}`), niemals Treiber. Ein Client, der einen Konfigurationseditor baut, der nur die Modulliste zeigt/bearbeitet, zeigt nicht das vollständige Bild dessen, was bei `CL` tatsächlich passiert.
 {{% /notice %}}
 
-{{% notice style="note" title="Keine Löschoperation" %}}
-Es gibt keinen Befehl, um eine gespeicherte Konfiguration zu entfernen — `CL` und `CS` sind die einzigen beiden Operationen. Eine Konfiguration, die ein Client nicht mehr will, bleibt dauerhaft in `controllerdata.availableconfs` (sie kann nur unter demselben Namen durch ein weiteres `CS` überschrieben werden).
+{{% notice style="note" title="Eine gespeicherte Konfiguration löschen" %}}
+[`CD`]({{% relref "client-messages.de.md" %}}#cd) entfernt eine gespeicherte Konfiguration (und ihren eventuellen gespeicherten INDI-Treibersatz) aus der Datenbank — ohne das gerade Geladene/Laufende anzurühren, nur der gespeicherte Datensatz verschwindet. Eine Konfiguration, die ein Client nicht mehr will, bliebe sonst dauerhaft in `controllerdata.availableconfs` (vor `CD` konnte sie nur unter demselben Namen durch ein weiteres `CS` überschrieben werden).
 {{% /notice %}}
 
 ### INDI-Server und Treiber {#indi-server-and-drivers}

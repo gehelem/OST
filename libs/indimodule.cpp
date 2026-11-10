@@ -255,6 +255,20 @@ void IndiModule::removeDevice(INDI::BaseDevice dp)
     refreshDeviceslovs();
     onRemoveDevice(dp);
 }
+// exit_code -1: the server itself went away (indiserver killed/crashed),
+// not a disconnect this module asked for - issue #273: ghost devices
+// from before such a kill kept reappearing in DRIVER_INTERFACE-* every
+// time something else triggered a refresh, since nothing ever told this
+// module's own devices.* LOVs that the connection (and whatever it last
+// knew about) was no longer trustworthy. refreshDeviceslovs() itself now
+// produces an empty result whenever isServerConnected() is false, so
+// calling it here clears the slate immediately instead of leaving stale
+// entries up until the next unrelated device event, whenever that is.
+void IndiModule::serverDisconnected(int exit_code)
+{
+    Q_UNUSED(exit_code);
+    refreshDeviceslovs();
+}
 void IndiModule::newProperty(INDI::Property pProperty)
 {
     //logDebug("IndiModule::newProperty %1 %2", {pProperty.getDeviceName(), pProperty.getName()});
@@ -349,6 +363,12 @@ bool IndiModule::connectIndi()
         }
         return true;
     }
+    // Explicit, rather than trusting that whatever got us to
+    // isServerConnected()==false already cleared everything a clean
+    // disconnectServer() call promises to (issue #273: ghost devices
+    // surviving an indiserver kill+restart) - every reconnect starts
+    // from a known-clean slate. A no-op if already fully torn down.
+    disconnectServer();
     setServer(getString("server", "host").toStdString().c_str(), getInt("server", "port"));
     if (connectServer())
     {
@@ -1002,6 +1022,12 @@ bool IndiModule::refreshDeviceslovs()
     getGlovString("DRIVER_INTERFACE-DOME_INTERFACE")->lovClear();
     getGlovString("DRIVER_INTERFACE-AUX_INTERFACE")->lovClear();
 
+    // Not connected at all right now - nothing can be meaningfully
+    // "connected" regardless of whatever getDevices() still caches from
+    // before a server-side disconnect (issue #273, serverDisconnected()
+    // above relies on this to actually clear the slate).
+    if (!isServerConnected())
+        return true;
 
     std::vector<INDI::BaseDevice> devs = getDevices();
     for(std::size_t i = 0; i < devs.size(); i++)

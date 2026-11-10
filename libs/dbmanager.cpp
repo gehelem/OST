@@ -292,6 +292,24 @@ bool DBManager::saveDbConfiguration(const QString &pConfigName, QVariantMap &pCo
 
 
 }
+bool DBManager::deleteDbConfiguration(const QString &pConfigName)
+{
+    if (!mDb.open())
+    {
+        logError("deleteDbConfiguration dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
+        return false;
+    }
+    mQuery.prepare("DELETE FROM CONFIGURATIONS WHERE CONFIGNAME = ?");
+    mQuery.addBindValue(pConfigName);
+    if (!mQuery.exec())
+    {
+        logError("deleteDbConfiguration - ERROR : %1", {mQuery.lastError().text()});
+        mDb.close();
+        return false;
+    }
+    mDb.close();
+    return true;
+}
 bool DBManager::getDbConfigurations(QVariantMap &result )
 {
     if(!mDb.open())
@@ -391,6 +409,24 @@ bool DBManager::saveIndiConfiguration(const QString &pConfigName, const QStringL
             mDb.close();
             return false;
         }
+    }
+    mDb.close();
+    return true;
+}
+bool DBManager::deleteIndiConfiguration(const QString &pConfigName)
+{
+    if (!mDb.open())
+    {
+        logError("deleteIndiConfiguration dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
+        return false;
+    }
+    mQuery.prepare("DELETE FROM INDICONFIGURATIONS WHERE CONFIGNAME = ?");
+    mQuery.addBindValue(pConfigName);
+    if (!mQuery.exec())
+    {
+        logError("deleteIndiConfiguration - ERROR : %1", {mQuery.lastError().text()});
+        mDb.close();
+        return false;
     }
     mDb.close();
     return true;

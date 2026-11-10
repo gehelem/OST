@@ -132,6 +132,7 @@ export function createClient() {
     gridReset: (...a) => connection.gridReset(...a),
     loadConfiguration: (...a) => connection.loadConfiguration(...a),
     saveConfiguration: (...a) => connection.saveConfiguration(...a),
+    deleteConfiguration: (...a) => connection.deleteConfiguration(...a),
     loadModule: (...a) => connection.loadModule(...a),
     killModule: (...a) => connection.killModule(...a),
     query: (...a) => connection.query(...a),
