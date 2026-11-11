@@ -910,6 +910,21 @@ void Sequencer::updateProperty(INDI::Property property)
     // ahead of the early returns below.
     IndiModule::updateProperty(property);
 
+    // FILTER_NAME isn't always freshly defined (newProperty() above) by
+    // the time a filter wheel connects - some drivers define it once
+    // with placeholder/default names, then update the same property in
+    // place once their saved config actually loads (CONFIG_PROCESS.
+    // CONFIG_LOAD, now sent right after connect - see Controller). A
+    // plain update was silently dropped here, leaving sequence.filter's
+    // own LOV stuck on whatever (possibly empty) names existed at the
+    // first definition.
+    if (property.getDeviceName() == getString("devices", "filter") &&
+            QString(property.getName()) == "FILTER_NAME")
+    {
+        refreshFilterLov();
+        return;
+    }
+
     if (strcmp(property.getName(), "CCD1") == 0)
     {
         newBLOB(property);
