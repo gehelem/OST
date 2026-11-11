@@ -1,6 +1,7 @@
 #ifndef INDIBUSCLIENT_h_
 #define INDIBUSCLIENT_h_
 #include <QObject>
+#include <QSet>
 #include <baseclient.h>
 #include <basedevice.h>
 
@@ -48,9 +49,15 @@ class IndiBusClient : public QObject, public INDI::BaseClient
         void busDisconnected();
         void deviceRegistered(QString deviceName);
         void deviceGone(QString deviceName);
-        // CONNECTION.CONNECT just turned on, for any device - regardless
-        // of who asked it to connect (us or some other client), so the
-        // config-reload safety net above applies uniformly.
+        // CONNECTION.CONNECT just turned OFF->ON, for any device -
+        // regardless of who asked it to connect (us or some other
+        // client), so the config-reload safety net above applies
+        // uniformly. Fires once per actual transition, never on a
+        // redundant re-announce of an already-connected device (e.g.
+        // IndiModule::connectDevice() resends CONNECT=ON unconditionally
+        // on every call - confirmed live: Inspector::initIndi() calls it
+        // on every shoot, re-triggering a config reload that aborted an
+        // exposure already in progress).
         void deviceConnected(QString deviceName);
 
     protected:
@@ -59,5 +66,12 @@ class IndiBusClient : public QObject, public INDI::BaseClient
         void newDevice(INDI::BaseDevice dp) override;
         void removeDevice(INDI::BaseDevice dp) override;
         void updateProperty(INDI::Property property) override;
+
+    private:
+        // Last known CONNECT state per device, tracked from this same
+        // network thread only (see class doc) - lets updateProperty()
+        // tell a genuine transition apart from a re-announce of a state
+        // that never actually changed.
+        QSet<QString> _connectedDevices;
 };
 #endif

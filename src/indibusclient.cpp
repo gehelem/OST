@@ -13,6 +13,7 @@ void IndiBusClient::serverConnected()
 void IndiBusClient::serverDisconnected(int exitCode)
 {
     Q_UNUSED(exitCode);
+    _connectedDevices.clear();
     emit busDisconnected();
 }
 
@@ -23,6 +24,7 @@ void IndiBusClient::newDevice(INDI::BaseDevice dp)
 
 void IndiBusClient::removeDevice(INDI::BaseDevice dp)
 {
+    _connectedDevices.remove(QString(dp.getDeviceName()));
     emit deviceGone(QString(dp.getDeviceName()));
 }
 
@@ -64,12 +66,22 @@ void IndiBusClient::updateProperty(INDI::Property property)
     if (strcmp(property.getName(), "CONNECTION") != 0) return;
     INDI::PropertySwitch sw = property;
     if (!sw.isValid()) return;
+    QString deviceName(property.getDeviceName());
+    bool nowConnected = false;
     for (std::size_t i = 0; i < sw.size(); i++)
-    {
         if (strcmp(sw[i].name, "CONNECT") == 0 && sw[i].s == ISS_ON)
-        {
-            emit deviceConnected(QString(property.getDeviceName()));
-            return;
-        }
+            nowConnected = true;
+
+    if (!nowConnected)
+    {
+        _connectedDevices.remove(deviceName);
+        return;
     }
+    // Only a genuine OFF->ON transition, never a re-announce of a state
+    // that never actually changed (IndiModule::connectDevice() resends
+    // CONNECT=ON unconditionally on every call, confirmed live to
+    // retrigger this on an already-connected device).
+    if (_connectedDevices.contains(deviceName)) return;
+    _connectedDevices.insert(deviceName);
+    emit deviceConnected(deviceName);
 }
