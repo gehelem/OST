@@ -93,13 +93,6 @@ class Controller : public QObject
         // as soon as it appears (issue #273's auto-connect-after-start,
         // now itself event-driven instead of a fixed-delay guess).
         QSet<QString> _pendingAutoConnectBinaries;
-        // Bumped every time a still-pending binary gets a fresh
-        // registration - guards the short settle delay below against a
-        // rename that supersedes it (see onIndiBusDeviceRegistered()'s
-        // own comment: confirmed live, indi_asi_ccd registers a generic
-        // placeholder device first, then quickly replaces it with the
-        // real one once hotplug identifies the camera).
-        QMap<QString, int> _pendingAutoConnectGeneration;
         WShandler   *wshandler;
         DBManager   *dbmanager;
         OST::Logger *mLogger;

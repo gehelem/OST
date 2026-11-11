@@ -1625,27 +1625,22 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
     {
         // Confirmed live with a real ZWO ASI224MC: indi_asi_ccd's own
         // hotplug detection first registers a generic placeholder device
-        // (the bare catalog label, e.g. "ZWO CCD"), then - once it
-        // actually identifies the attached camera, ~1s later on this
-        // hardware - registers a second, properly-named device ("ZWO CCD
-        // ASI224MC") without ever telling already-connected clients the
-        // placeholder is gone. Left alone, that placeholder becomes a
-        // permanent ghost entry here, invisible to a fresh indi_getprop
-        // query (confirmed: indiserver itself has already forgotten it).
-        // Enforced here as a hard invariant - at most one active entry
-        // per catalog binary - rather than only while a resolution is
-        // still pending, since the rename can arrive well after this
-        // binary's own pending entry was already cleared. This can't
-        // tell a driver renaming its one device apart from a genuine
-        // second physical unit of the same mdpd binary either, but
-        // nothing before this change could tell them apart (the old
-        // binary+label alreadyThere check silently dropped a second real
-        // unit too) - not a new limitation, just a differently-shaped one.
+        // under the bare catalog label itself (e.g. "ZWO CCD"), then -
+        // once it actually identifies the attached camera, ~1s later on
+        // this hardware - registers a second, properly-named device
+        // ("ZWO CCD ASI224MC") without ever telling already-connected
+        // clients the placeholder is gone. Only ever drop a lingering
+        // entry whose live name is EXACTLY the bare catalog label - a
+        // real physical unit always registers under "<label> <model>"
+        // (confirmed live too: a real mdpd driver with two actual
+        // cameras attached - PlayerOne Ceres and Poseidon - genuinely
+        // needs both entries to coexist; erasing by binary alone, as a
+        // first version of this did, silently dropped one of them).
         _activeIndiDrivers.erase(
             std::remove_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
                            [&](const IndiDriverInfo & d)
         {
-            return d.binary == best->binary;
+            return d.binary == best->binary && d.liveName == best->label;
         }),
         _activeIndiDrivers.end());
         IndiDriverInfo entry = *best;
@@ -1659,31 +1654,27 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
 
     if (_pendingAutoConnectBinaries.contains(best->binary))
     {
-        // Connecting right away on this exact registration risks
-        // targeting a device that's about to be superseded by the same
-        // rename this function just guarded against above - confirmed
-        // live: the placeholder's own CONNECTION switch is already
-        // defined by the time it registers, so a plain "wait for
-        // CONNECTION to exist" signal doesn't help either. A short,
-        // bounded settle delay (not a guess at the device's own
+        // Scheduled per device name, not per binary - a driver that ends
+        // up exposing several real devices at once (confirmed live: two
+        // physical PlayerOne cameras under the same binary) needs each
+        // one connected independently, not just whichever registered
+        // last. The settle delay (not a guess at the device's own
         // registration time, which stays fully event-driven above) lets
-        // a near-immediate rename finish first; the generation check
-        // discards this attempt if a fresher registration for the same
-        // binary already arrived by the time it fires.
-        const QString binary = best->binary;
-        const int generation = ++_pendingAutoConnectGeneration[binary];
-        QTimer::singleShot(300, this, [this, binary, generation]()
+        // a near-immediate rename like indi_asi_ccd's own placeholder
+        // finish first; the liveName re-check after it discards this
+        // attempt if that's exactly what happened to this device name
+        // meanwhile; it never affects any other device name's own
+        // pending attempt.
+        QTimer::singleShot(300, this, [this, deviceName]()
         {
-            if (_pendingAutoConnectGeneration.value(binary, -1) != generation) return;
-            if (!_pendingAutoConnectBinaries.remove(binary)) return;
             auto it = std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
                                    [&](const IndiDriverInfo & d)
             {
-                return d.binary == binary;
+                return d.liveName == deviceName;
             });
             if (it == _activeIndiDrivers.end()) return;
-            _indiBus->requestConnectDevice(it->liveName);
-            mLogger->info("Sent connect command for device: " + it->liveName);
+            _indiBus->requestConnectDevice(deviceName);
+            mLogger->info("Sent connect command for device: " + deviceName);
         });
     }
 }
