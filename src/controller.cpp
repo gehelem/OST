@@ -1417,34 +1417,34 @@ void Controller::reloadIndiDriver(const QString &pDriver)
 
 void Controller::connectIndiDriver(const QString &pDriver)
 {
-    auto it = std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
-                           [&](const IndiDriverInfo & d)
+    // A single binary can expose more than one live device at once
+    // (confirmed live: two real PlayerOne cameras under the same
+    // indi_playerone_ccd binary) - connect every one of them, not just
+    // whichever happens to be first in _activeIndiDrivers.
+    bool any = false;
+    for (const IndiDriverInfo &d : _activeIndiDrivers)
     {
-        return d.binary == pDriver;
-    });
-    if (it == _activeIndiDrivers.end())
-    {
-        mLogger->warning("Cannot connect " + pDriver + ": not an active driver");
-        return;
+        if (d.binary != pDriver) continue;
+        any = true;
+        _indiBus->requestConnectDevice(d.liveName);
+        mLogger->info("Sent connect command for device: " + d.liveName);
     }
-    _indiBus->requestConnectDevice(it->liveName);
-    mLogger->info("Sent connect command for device: " + it->liveName);
+    if (!any)
+        mLogger->warning("Cannot connect " + pDriver + ": not an active driver");
 }
 
 void Controller::disconnectIndiDriver(const QString &pDriver)
 {
-    auto it = std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
-                           [&](const IndiDriverInfo & d)
+    bool any = false;
+    for (const IndiDriverInfo &d : _activeIndiDrivers)
     {
-        return d.binary == pDriver;
-    });
-    if (it == _activeIndiDrivers.end())
-    {
-        mLogger->warning("Cannot disconnect " + pDriver + ": not an active driver");
-        return;
+        if (d.binary != pDriver) continue;
+        any = true;
+        _indiBus->requestDisconnectDevice(d.liveName);
+        mLogger->info("Sent disconnect command for device: " + d.liveName);
     }
-    _indiBus->requestDisconnectDevice(it->liveName);
-    mLogger->info("Sent disconnect command for device: " + it->liveName);
+    if (!any)
+        mLogger->warning("Cannot disconnect " + pDriver + ": not an active driver");
 }
 
 // mdpd ("multiple devices per driver") drivers rename themselves at
