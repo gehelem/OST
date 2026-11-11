@@ -1327,8 +1327,18 @@ void Controller::stopIndi(void)
 }
 void Controller::startIndiDriver(const QString &pDriver)
 {
-    if (std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
-                     [&](const IndiDriverInfo & d)
+    // issue #274: indiserver itself places zero guard against starting
+    // the same binary twice - the two resulting processes register
+    // under the same device name, indistinguishable from the protocol.
+    // _activeIndiDrivers alone isn't enough to catch a repeat call for
+    // an mdpd binary: its entry is only added once a device actually
+    // registers on the bus (onIndiBusDeviceRegistered()), so a repeat
+    // call landing in that window would pass this check and write
+    // "start" to the FIFO again. _pendingMdpdBinaries covers exactly
+    // that window.
+    if (_pendingMdpdBinaries.contains(pDriver) ||
+            std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
+                         [&](const IndiDriverInfo & d)
 {
     return d.binary == pDriver;
 }) != _activeIndiDrivers.end())
