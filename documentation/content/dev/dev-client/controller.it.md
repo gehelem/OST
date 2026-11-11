@@ -84,6 +84,7 @@ Una **configurazione** è un insieme denominato di moduli (libreria, etichetta, 
 |---|---|---|
 | Caricare una configurazione | [`CL`]({{% relref "client-messages.it.md" %}}#cl) | Carica tutti i moduli della configurazione |
 | Salvare la configurazione corrente | [`CS`]({{% relref "client-messages.it.md" %}}#cs) | Con il nome indicato |
+| Eliminare una configurazione salvata | [`CD`]({{% relref "client-messages.it.md" %}}#cd) | Per nome - non tocca ciò che è attualmente caricato |
 | Caricare un modulo | [`ML`]({{% relref "client-messages.it.md" %}}#ml) | Libreria, etichetta, profilo facoltativo |
 | Scaricare un modulo | [`MK`]({{% relref "client-messages.it.md" %}}#mk) | Per nome del modulo |
 
@@ -93,8 +94,8 @@ I moduli effettivamente caricati sono quelli del dump (`d.m`); compaiono e scomp
 `CS` salva anche i driver INDI attualmente in esecuzione oltre all'elenco dei moduli, e `CL` li riavvia — ma ciò è invisibile in `controllerdata.availableconfs`, la cui forma descrive solo i moduli (`{modulelabel, moduletype, profilename}`), mai i driver. Un client che costruisce un editor di configurazioni limitandosi all'elenco dei moduli non mostra il quadro completo di ciò che accadrà realmente al `CL`.
 {{% /notice %}}
 
-{{% notice style="note" title="Nessuna operazione di eliminazione" %}}
-Non esiste alcun comando per rimuovere una configurazione salvata — `CL` e `CS` sono le uniche due operazioni. Una configurazione che un client non vuole più resta indefinitamente in `controllerdata.availableconfs` (può solo essere sovrascritta con lo stesso nome da un altro `CS`).
+{{% notice style="note" title="Eliminare una configurazione salvata" %}}
+[`CD`]({{% relref "client-messages.it.md" %}}#cd) rimuove una configurazione salvata (e il suo eventuale set di driver INDI salvato) dal database — senza toccare ciò che è attualmente caricato/in esecuzione, scompare solo il record salvato. Una configurazione che un client non vuole più resterebbe altrimenti indefinitamente in `controllerdata.availableconfs` (prima di `CD`, poteva solo essere sovrascritta con lo stesso nome da un altro `CS`).
 {{% /notice %}}
 
 ### Server INDI e driver {#indi-server-and-drivers}

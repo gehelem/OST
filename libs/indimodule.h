@@ -189,6 +189,7 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         void removeDevice   (INDI::BaseDevice dp) override;
         void newProperty    (INDI::Property property) override;
         void removeProperty (INDI::Property property) override;
+        void serverDisconnected(int exit_code) override;
 
 
         bool mIsFocuser = false;

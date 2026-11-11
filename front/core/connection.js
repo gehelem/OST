@@ -217,6 +217,7 @@ export class Connection {
 
   loadConfiguration(name) { this.send("CL", { name }); }
   saveConfiguration(name) { this.send("CS", { name }); }
+  deleteConfiguration(name) { this.send("CD", { name }); }
   /** `lib` must NOT carry the `libost` prefix that controllerdata.libraries' keys have — the server adds it (see client-messages.en.md's warning on ML). */
   loadModule(lib, label, profile) {
     const body = { lib, label };

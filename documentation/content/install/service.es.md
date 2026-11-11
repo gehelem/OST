@@ -113,7 +113,7 @@ El archivo `ostserver.parms` **nunca se sobrescribe** durante una actualización
 | `--grant=<0\|1\|2>` | — | Seguridad: 0=desactivada, 1=solo lectura, 2=permisos de usuario |
 | `--lng=<fr\|en\|...>` | `fr` | Idioma de la interfaz (fr, en, de, it, es) |
 | `--banner=<texto>` | `Observatoire Sans tête` | Banner mostrado en el frontend |
-| `--configuration=<nombre>` | `default` | Nombre de la configuración a cargar al arrancar |
+| `--configuration=<nombre>` | *(la última cargada/guardada, si existe)* | Nombre de la configuración a cargar al arrancar |
 | `--libpath=<ruta>` | *(ruta del sistema)* | Directorio de los módulos `.so` |
 | `--dbpath=<ruta>` | *(directorio de trabajo)* | Ubicación de la base de datos |
 | `--systemwatchinterval=<s>` | `10` | Intervalo de vigilancia del sistema en segundos (ya no se puede desactivar; 0 o un valor no válido pasa a 30) |

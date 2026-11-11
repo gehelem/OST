@@ -113,7 +113,7 @@ Il file `ostserver.parms` non viene **mai sovrascritto** durante un aggiornament
 | `--grant=<0\|1\|2>` | — | Sicurezza: 0=disattivata, 1=solo lettura, 2=grant utente |
 | `--lng=<fr\|en\|...>` | `fr` | Lingua dell'interfaccia (fr, en, de, it, es) |
 | `--banner=<testo>` | `Observatoire Sans tête` | Banner mostrato nel frontend |
-| `--configuration=<nome>` | `default` | Nome della configurazione da caricare all'avvio |
+| `--configuration=<nome>` | *(l'ultima caricata/salvata, se presente)* | Nome della configurazione da caricare all'avvio |
 | `--libpath=<percorso>` | *(percorso di sistema)* | Cartella dei moduli `.so` |
 | `--dbpath=<percorso>` | *(cartella di lavoro)* | Posizione del database |
 | `--systemwatchinterval=<s>` | `10` | Intervallo di monitoraggio del sistema in secondi (non più disattivabile; 0 o un valore non valido ricade su 30) |

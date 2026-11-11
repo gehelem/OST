@@ -113,7 +113,7 @@ Le fichier `ostserver.parms` n'est **jamais écrasé** lors d'une mise à jour d
 | `--grant=<0\|1\|2>` | — | Sécurité : 0=désactivée, 1=lecture seule, 2=grants utilisateur |
 | `--lng=<fr\|en\|...>` | `fr` | Langue de l'interface (fr, en, de, it, es) |
 | `--banner=<texte>` | `Observatoire Sans tête` | Bannière affichée dans le frontend |
-| `--configuration=<nom>` | `default` | Nom de la configuration à charger au démarrage |
+| `--configuration=<nom>` | *(la dernière chargée/sauvegardée, s'il y en a)* | Nom de la configuration à charger au démarrage |
 | `--libpath=<chemin>` | *(chemin système)* | Répertoire des modules `.so` |
 | `--dbpath=<chemin>` | *(répertoire de travail)* | Emplacement de la base de données |
 | `--systemwatchinterval=<s>` | `10` | Intervalle de surveillance système en secondes (ne peut plus être désactivé ; 0 ou une valeur invalide retombe à 30) |

@@ -40,6 +40,7 @@ Alle Client-Befehlsschlüssel stehen in **GROSSBUCHSTABEN** (z. B. `DU`, `SV`, `
 | [`GR`](#gr) | Grid zurücksetzen (leeren) |
 | [`CL`](#cl) | Modulkonfiguration laden |
 | [`CS`](#cs) | Aktuelle Konfiguration speichern |
+| [`CD`](#cd) | Gespeicherte Konfiguration löschen |
 | [`FS`](#fs) | Überwachten Dateiordner wählen |
 | [`ML`](#ml) | Modul laden |
 | [`MK`](#mk) | Modul entladen |
@@ -517,6 +518,16 @@ Speichert die Menge der aktuell geladenen Module unter dem angegebenen Namen (`G
 
 ```json
 { "CS": { "name": "modules" } }
+```
+
+---
+
+### `CD` — Gespeicherte Konfiguration löschen {#cd}
+
+Entfernt eine gespeicherte Konfiguration (und ihren eventuellen gespeicherten INDI-Treibersatz) aus der Datenbank des Servers. Rührt nicht an, was gerade geladen/aktiv ist - nur der gespeicherte Datensatz verschwindet. War die gelöschte Konfiguration `controllerdata.currentconf`, wird dieses Feld geleert (leere Zeichenkette).
+
+```json
+{ "CD": { "name": "modules" } }
 ```
 
 ---

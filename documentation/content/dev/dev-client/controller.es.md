@@ -84,6 +84,7 @@ Una **configuración** es un conjunto con nombre de módulos (biblioteca, etique
 |---|---|---|
 | Cargar una configuración | [`CL`]({{% relref "client-messages.es.md" %}}#cl) | Carga todos los módulos de la configuración |
 | Guardar la configuración actual | [`CS`]({{% relref "client-messages.es.md" %}}#cs) | Con el nombre indicado |
+| Eliminar una configuración guardada | [`CD`]({{% relref "client-messages.es.md" %}}#cd) | Por nombre - no afecta a lo que está actualmente cargado |
 | Cargar un módulo | [`ML`]({{% relref "client-messages.es.md" %}}#ml) | Biblioteca, etiqueta, perfil opcional |
 | Descargar un módulo | [`MK`]({{% relref "client-messages.es.md" %}}#mk) | Por nombre de módulo |
 
@@ -93,8 +94,8 @@ Los módulos efectivamente cargados son los del dump (`d.m`); aparecen y desapar
 `CS` también guarda los drivers INDI actualmente en ejecución además de la lista de módulos, y `CL` los reinicia — pero esto es invisible en `controllerdata.availableconfs`, cuya forma solo describe módulos (`{modulelabel, moduletype, profilename}`), nunca drivers. Un cliente que construye un editor de configuraciones limitado a la lista de módulos no muestra el panorama completo de lo que ocurrirá realmente al hacer `CL`.
 {{% /notice %}}
 
-{{% notice style="note" title="Sin operación de borrado" %}}
-No existe ningún comando para eliminar una configuración guardada — `CL` y `CS` son las dos únicas operaciones. Una configuración que un cliente ya no quiere permanece indefinidamente en `controllerdata.availableconfs` (solo puede sobrescribirse con el mismo nombre mediante otro `CS`).
+{{% notice style="note" title="Eliminar una configuración guardada" %}}
+[`CD`]({{% relref "client-messages.es.md" %}}#cd) elimina una configuración guardada (y su eventual conjunto de drivers INDI guardado) de la base de datos — sin tocar lo que está actualmente cargado/en ejecución, solo desaparece el registro guardado. Una configuración que un cliente ya no quiere permanecería si no indefinidamente en `controllerdata.availableconfs` (antes de `CD`, solo podía sobrescribirse con el mismo nombre mediante otro `CS`).
 {{% /notice %}}
 
 ### Servidor INDI y drivers {#indi-server-and-drivers}

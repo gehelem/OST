@@ -1049,10 +1049,12 @@ export function buildIndiPanel(client, scope, onChange) {
       const li = el("li");
       const actions = el("div", { class: "icon-btn-row" });
       // Connect/disconnect act on the device itself (YC/YD), separate from
-      // the driver process (reload/stop) - starting a driver doesn't
-      // connect its device on its own, see issue #231. Reload/stop act on
-      // the process through the FIFO, so they only make sense once OST
-      // actually manages the server.
+      // the driver process (reload/stop). Controller::startIndiDriver()
+      // now connects automatically shortly after starting (issue #273),
+      // so these mostly serve as a manual override (e.g. disconnecting on
+      // purpose, or reconnecting one that failed to come up on its own).
+      // Reload/stop act on the process through the FIFO, so they only
+      // make sense once OST actually manages the server.
       actions.appendChild(iconButton("link", t("views.connect"), () => client.indiConnectDriver(d.binary)));
       actions.appendChild(iconButton("link_off", t("views.disconnect"), () => client.indiDisconnectDriver(d.binary)));
       if (enabled) {
@@ -1133,6 +1135,10 @@ export function buildConfigurationsPanel(client, scope, { includeWizardButton = 
       // mat-expansion-panel-header's own action button independent of the
       // panel's expand/collapse in OstErix.
       summary.appendChild(el("button", { class: "btn btn-sm", onclick: (ev) => { ev.preventDefault(); client.loadConfiguration(name); } }, t("views.load")));
+      summary.appendChild(iconButton("delete", t("views.deleteConfiguration"), (ev) => {
+        ev.preventDefault();
+        if (confirm(t("views.deleteConfigurationConfirm", { name }))) client.deleteConfiguration(name);
+      }, { danger: true }));
       details.appendChild(summary);
 
       const bodyEl = el("div", { class: "prop-group-body" });

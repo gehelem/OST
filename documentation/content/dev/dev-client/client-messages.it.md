@@ -40,6 +40,7 @@ Tutte le chiavi dei comandi client sono in **MAIUSCOLO** (es. `DU`, `SV`, `SA`, 
 | [`GR`](#gr) | Azzerare (svuotare) la griglia |
 | [`CL`](#cl) | Caricare una configurazione di moduli |
 | [`CS`](#cs) | Salvare la configurazione corrente |
+| [`CD`](#cd) | Eliminare una configurazione salvata |
 | [`FS`](#fs) | Scegliere la cartella di file sorvegliata |
 | [`ML`](#ml) | Caricare un modulo |
 | [`MK`](#mk) | Scaricare un modulo |
@@ -517,6 +518,16 @@ Registra l'insieme dei moduli attualmente caricati con il nome indicato (`Global
 
 ```json
 { "CS": { "name": "modules" } }
+```
+
+---
+
+### `CD` — Eliminare una configurazione salvata {#cd}
+
+Rimuove una configurazione salvata (e il suo eventuale set di driver INDI salvato) dal database del server. Non tocca ciò che è attualmente caricato/in esecuzione - scompare solo il record salvato. Se la configurazione eliminata era `controllerdata.currentconf`, questo campo viene svuotato (stringa vuota).
+
+```json
+{ "CD": { "name": "modules" } }
 ```
 
 ---

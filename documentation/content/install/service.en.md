@@ -113,7 +113,7 @@ The `ostserver.parms` file is **never overwritten** when the package is upgraded
 | `--grant=<0\|1\|2>` | — | Security: 0=disabled, 1=read only, 2=user grants |
 | `--lng=<fr\|en\|...>` | `fr` | Interface language (fr, en, de, it, es) |
 | `--banner=<text>` | `Observatoire Sans tête` | Banner displayed in the frontend |
-| `--configuration=<name>` | `default` | Configuration name to load at startup |
+| `--configuration=<name>` | *(last loaded/saved one, if any)* | Configuration name to load at startup |
 | `--libpath=<path>` | *(system path)* | Directory for `.so` module files |
 | `--dbpath=<path>` | *(working directory)* | Database location |
 | `--systemwatchinterval=<s>` | `10` | System resource watch interval in seconds (cannot be disabled; 0 or an invalid value falls back to 30) |
