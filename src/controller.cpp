@@ -479,9 +479,19 @@ void Controller::saveConf(const QString &pConf)
     }
     logInfo("Save configuration %1 sucessfull", {pConf});
 
+    // One row per catalog label, not per live device: loadIndiConfiguration()
+    // only ever starts the binary behind a saved label once (startIndiDriver()
+    // itself is already a no-op on a binary that's already active), and
+    // starting it is what makes it enumerate however many real devices it
+    // actually has - confirmed live with two real PlayerOne cameras under
+    // the same binary, both correctly showing the same catalog label
+    // ("PlayerOne CCD") in _activeIndiDrivers. Without this, saving such a
+    // configuration hit INDICONFIGURATIONS' own UNIQUE(CONFIGNAME, DRIVERS)
+    // constraint.
     QStringList driverLabels;
     for (const IndiDriverInfo &drv : _activeIndiDrivers)
-        driverLabels.append(drv.label);
+        if (!driverLabels.contains(drv.label))
+            driverLabels.append(drv.label);
     if (!dbmanager->saveIndiConfiguration(pConf, driverLabels))
         logError("Save INDI configuration %1 failed", {pConf});
 
