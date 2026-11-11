@@ -125,6 +125,8 @@ add_executable(ostserver
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ost.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/controller.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/controller.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/indibusclient.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/indibusclient.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/globaldatastore.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/globaldatastore.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/globaldatastore.qrc

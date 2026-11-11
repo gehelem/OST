@@ -3,7 +3,6 @@
 #include <QCoreApplication>
 #include <QTimer>
 #include <QElapsedTimer>
-#include <functional>
 #include <QtSql/QSql>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
@@ -14,7 +13,9 @@
 #include "logger.h"
 #include "translatemanager.h"
 #include "globaldatastore.h"
+#include "indibusclient.h"
 #include <lovbase.h>
+#include <QSet>
 
 // Bare filename (not a path) - resolves relative to the working directory,
 // exactly like the timestamped log files do (src/ost.cpp's own logFileOption
@@ -72,21 +73,33 @@ class Controller : public QObject
         QVariantMap _availableModuleLibs;
         QList<IndiDriverInfo> _indiDrivers;
         QList<IndiDriverInfo> _activeIndiDrivers;
-        // Guards queryActiveIndiDrivers() against overlapping async
-        // indi_getprop calls (issue #273) - a new one starting while an
-        // older one is still in flight would race on _activeIndiDrivers,
-        // possibly overwriting a newer result with a stale one.
-        bool _queryActiveIndiDriversInFlight = false;
-        // Bumped by every authoritative, synchronous reset of the INDI
-        // server/driver state (stopIndi(), killIndiProcess() killing the
-        // tracked server) - confirmed live (issue #272/#273): a stop at
-        // T clears _activeIndiDrivers and pushes an empty list, but an
-        // indi_getprop query already in flight since before T (up to ~2s
-        // for its own bus-query timeout) can still finish afterward and
-        // overwrite that empty list with stale pre-stop data. An async
-        // callback captures this value when it starts and discards its
-        // own result if it no longer matches when it finishes.
-        qint64 _indiGeneration = 0;
+        // Controller's own persistent event-driven bus connection (issue
+        // #274 rethink) - replaces the old indi_getprop/indi_setprop CLI
+        // snapshots: _activeIndiDrivers is now built from IndiBusClient's
+        // deviceRegistered()/deviceGone() signals, not polled.
+        IndiBusClient *_indiBus = nullptr;
+        // Keeps trying to (re)connect _indiBus, same retry idiom as
+        // IndiModule's own connectIndiTimer - not a device-enumeration
+        // poll, just a connection heartbeat.
+        QTimer *_indiBusRetryTimer = nullptr;
+        // Binaries started via the FIFO whose actual catalog entry isn't
+        // known yet (mdpd - "multiple devices per driver" - the same
+        // binary can register as more than one possible catalog label,
+        // e.g. indi_qhy_ccd as "QHY CCD" or "Orion SSAG"). Resolved the
+        // instant a matching device registers - see
+        // onIndiBusDeviceRegistered().
+        QSet<QString> _pendingMdpdBinaries;
+        // Binaries whose next-registered device should be auto-connected
+        // as soon as it appears (issue #273's auto-connect-after-start,
+        // now itself event-driven instead of a fixed-delay guess).
+        QSet<QString> _pendingAutoConnectBinaries;
+        // Bumped every time a still-pending binary gets a fresh
+        // registration - guards the short settle delay below against a
+        // rename that supersedes it (see onIndiBusDeviceRegistered()'s
+        // own comment: confirmed live, indi_asi_ccd registers a generic
+        // placeholder device first, then quickly replaces it with the
+        // real one once hotplug identifies the camera).
+        QMap<QString, int> _pendingAutoConnectGeneration;
         WShandler   *wshandler;
         DBManager   *dbmanager;
         OST::Logger *mLogger;
@@ -134,9 +147,7 @@ class Controller : public QObject
         void reloadIndiDriver(const QString &pDriver);
         void connectIndiDriver(const QString &pDriver);
         void disconnectIndiDriver(const QString &pDriver);
-        void resolveIndiDeviceNames(const QString &pDriver, std::function<void(QStringList)> callback);
         const IndiDriverInfo *bestCatalogMatchForLiveName(const QString &deviceLabel);
-        void queryActiveIndiDrivers();
         QVariantList scanIndiOsProcesses() const;
         void killIndiProcess(qint64 pPid);
         QVariantList activeIndiDriversToVariant() const
@@ -192,6 +203,11 @@ class Controller : public QObject
         void OnFileWatcherEvent(const QString &pEvent);
         void OnFileChangeEvent(const QString &pEvent);
         void onSystemWatch();
+        void onIndiBusConnected();
+        void onIndiBusDisconnected();
+        void onIndiBusDeviceRegistered(QString deviceName);
+        void onIndiBusDeviceGone(QString deviceName);
+        void onIndiBusRetryTimer();
 
 };
 #endif
