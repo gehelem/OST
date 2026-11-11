@@ -200,6 +200,7 @@ class Controller : public QObject
         void onIndiBusDisconnected();
         void onIndiBusDeviceRegistered(QString deviceName);
         void onIndiBusDeviceGone(QString deviceName);
+        void onIndiBusDeviceConnected(QString deviceName);
         void onIndiBusRetryTimer();
 
 };

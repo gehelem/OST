@@ -177,6 +177,7 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     connect(_indiBus, &IndiBusClient::busDisconnected,     this, &Controller::onIndiBusDisconnected);
     connect(_indiBus, &IndiBusClient::deviceRegistered,    this, &Controller::onIndiBusDeviceRegistered);
     connect(_indiBus, &IndiBusClient::deviceGone,          this, &Controller::onIndiBusDeviceGone);
+    connect(_indiBus, &IndiBusClient::deviceConnected,     this, &Controller::onIndiBusDeviceConnected);
     _indiBusRetryTimer = new QTimer(this);
     connect(_indiBusRetryTimer, &QTimer::timeout, this, &Controller::onIndiBusRetryTimer);
     _indiBusRetryTimer->start(2000);
@@ -1703,6 +1704,19 @@ void Controller::onIndiBusDeviceGone(QString deviceName)
     _activeIndiDrivers.end());
     if (removed)
         updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
+}
+
+// Belt-and-suspenders against a driver that doesn't reliably reload its
+// own saved config on connect by itself (Gilles, 2026-11-11: suspected
+// for a while on certain drivers, confirmed looking flaky on a filter
+// wheel) - CONFIG_PROCESS.CONFIG_LOAD is harmless to send again even if
+// the driver already did its own, and applies regardless of who asked
+// this device to connect (our own auto-connect, a manual YC, or a
+// different client entirely).
+void Controller::onIndiBusDeviceConnected(QString deviceName)
+{
+    _indiBus->requestLoadConfig(deviceName);
+    mLogger->info("Sent config load command for device: " + deviceName);
 }
 
 void Controller::selectFolder(const QString &folder)

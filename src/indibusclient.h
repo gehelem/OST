@@ -36,17 +36,28 @@ class IndiBusClient : public QObject, public INDI::BaseClient
         // pattern every real INDI client (including IndiModule) uses.
         void requestConnectDevice(const QString &deviceName);
         void requestDisconnectDevice(const QString &deviceName);
+        // CONFIG_PROCESS.CONFIG_LOAD - the standard INDI "reload my saved
+        // config now" switch. Belt-and-suspenders against drivers that
+        // don't reliably reload their own saved config on connect by
+        // themselves (Gilles, 2026-11-11: suspected on certain drivers,
+        // confirmed looking flaky on a filter wheel).
+        void requestLoadConfig(const QString &deviceName);
 
     signals:
         void busConnected();
         void busDisconnected();
         void deviceRegistered(QString deviceName);
         void deviceGone(QString deviceName);
+        // CONNECTION.CONNECT just turned on, for any device - regardless
+        // of who asked it to connect (us or some other client), so the
+        // config-reload safety net above applies uniformly.
+        void deviceConnected(QString deviceName);
 
     protected:
         void serverConnected() override;
         void serverDisconnected(int exitCode) override;
         void newDevice(INDI::BaseDevice dp) override;
         void removeDevice(INDI::BaseDevice dp) override;
+        void updateProperty(INDI::Property property) override;
 };
 #endif
