@@ -1631,10 +1631,35 @@ void Controller::onIndiBusDisconnected()
 void Controller::onIndiBusDeviceRegistered(QString deviceName)
 {
     const IndiDriverInfo *best = bestCatalogMatchForLiveName(deviceName);
+    IndiDriverInfo fallback;
     if (!best)
     {
-        mLogger->warning("Active driver not found in XML registry: " + deviceName);
-        return;
+        // The catalog label can be a generic name the real device never
+        // echoes at all (confirmed live: XML says "PlayerOne EFW", the
+        // actual wheel announces itself as "PlayerOne POA Phoenix Wheel" -
+        // no textual relation to match against). If exactly one mdpd
+        // binary is currently pending, this device can only be the one
+        // OST itself just started - attribute it directly instead of
+        // guessing from the name.
+        if (_pendingMdpdBinaries.size() == 1)
+        {
+            const QString binary = *_pendingMdpdBinaries.begin();
+            for (const IndiDriverInfo &d : _indiDrivers)
+                if (d.binary == binary) { fallback = d; break; }
+            fallback.label = deviceName;
+        }
+        else
+        {
+            // Nothing of ours is pending (already running before this
+            // connection, e.g. orphan reattach) or several mdpd binaries
+            // are pending at once - genuinely ambiguous. Surface it
+            // anyway rather than dropping it silently (issue #274): a
+            // device with no known binary/family still beats one that's
+            // invisible everywhere with only a log line to show for it.
+            fallback.label = deviceName;
+            mLogger->warning("Live device not in XML registry, shown without a known driver: " + deviceName);
+        }
+        best = &fallback;
     }
 
     bool alreadyThere = std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
