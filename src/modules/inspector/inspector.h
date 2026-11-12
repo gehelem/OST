@@ -64,7 +64,14 @@ class MODULE_INIT Inspector : public IndiModule
 
         void initIndi(void);
         void Shoot(void);
-        void finishSingle(void);
+        // success=false skips the final Ok/"shot finished" signaling -
+        // the caller already set its own Error state right before
+        // calling this on a failure path, and finishSingle() used to
+        // unconditionally stomp it with a false "shot finished" right
+        // after (issue #276, found while testing the capture watchdog
+        // against a nonexistent device: the error never reached the
+        // frontend because of this).
+        void finishSingle(bool success = true);
 
         // inspector analysis (focused frame, StellarSolver) -- see OnSucessSEP()
         void runInspection(void);

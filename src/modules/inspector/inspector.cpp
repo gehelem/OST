@@ -371,7 +371,7 @@ void Inspector::initIndi(void)
     setBLOBMode(B_ALSO, getString("devices", "camera").toStdString().c_str(), nullptr);
     if (getString("devices", "camera") == "CCD Simulator")
     {
-        sendModNewNumber(getString("devices", "camera"), "SIMULATOR_SETTINGS", "SIM_TIME_FACTOR", 0.01 );
+        //sendModNewNumber(getString("devices", "camera"), "SIMULATOR_SETTINGS", "SIM_TIME_FACTOR", 0.01 );
     }
     enableDirectBlobAccess(getString("devices", "camera").toStdString().c_str(), nullptr);
 }
@@ -381,21 +381,21 @@ void Inspector::Shoot(void)
     if (!setFocalLengthAndDiameter())
     {
         getProperty("actions")->setState(OST::Error, true);
-        finishSingle();
+        finishSingle(false);
         return;
     }
     if (!requestCapture(getString("devices", "camera"), getFloat("parms", "exposure"), getInt("parms", "gain"),
                         getInt("parms", "offset")))
     {
         getProperty("actions")->setState(OST::Error, true);
-        finishSingle();
+        finishSingle(false);
         return;
     }
     getEltLight("states", "shooting")->setValue(OST::Busy, true);
     getProperty("actions")->setState(OST::Busy, true);
 }
 
-void Inspector::finishSingle(void)
+void Inspector::finishSingle(bool success)
 {
     getEltBool("actions", "shoot")->setValue(false, true);
     getEltBool("actions", "stop")->setValue(false, true);
@@ -403,9 +403,12 @@ void Inspector::finishSingle(void)
     getEltBool("actions", "reload")->setValue(false, true);
     getEltLight("states", "shooting")->setValue(OST::Idle, false);
     getEltLight("states", "analyzing")->setValue(OST::Idle, false);
-    getEltLight("states", "idle")->setValue(OST::Ok, true);
-    getProperty("actions")->setState(OST::Ok, true);
-    setStateEvent(OST::Ok, "ready", "shootdone", "shot finished");
+    if (success)
+    {
+        getEltLight("states", "idle")->setValue(OST::Ok, true);
+        getProperty("actions")->setState(OST::Ok, true);
+        setStateEvent(OST::Ok, "ready", "shootdone", "shot finished");
+    }
     mState = "idle";
 }
 
@@ -1209,7 +1212,7 @@ void Inspector::computeSharpness(void)
         return;
 
     double variance = OST::laplacianVarianceSharpness(buffer, localStats.width, localStats.height,
-                       localStats.bytesPerPixel, localStats.min[0], localStats.max[0]);
+                      localStats.bytesPerPixel, localStats.min[0], localStats.max[0]);
     // Same 100/variance scaling as Focus's own sharpness metric (lower is
     // sharper, consistent with how the rest of OST reads a focus-quality
     // number), not the raw variance.
