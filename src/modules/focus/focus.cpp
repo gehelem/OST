@@ -376,24 +376,30 @@ void Focus::measureLoopFrame()
     mAnalysisImage = currentImage();
     if (!mAnalysisImage)
         return;
-    stats = mAnalysisImage->getStats();
 
     if (getBool("parameters", "usesharpness"))
     {
-        double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), stats.width, stats.height,
-                           stats.bytesPerPixel, stats.min[0], stats.max[0], getFloat("parameters", "sharpnessroi"));
+        FITSImage::Statistic s = mAnalysisImage->getStats();
+        double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), s.width, s.height,
+                           s.bytesPerPixel, s.min[0], s.max[0], getFloat("parameters", "sharpnessroi"));
         onLoopFrameMeasured((variance > 0) ? (100.0 / variance) : 99);
         return;
     }
 
-    _solver.ResetSolver(stats, mAnalysisImage->getImageBuffer(), getInt("parameters", "zoning"));
-    connect(&_solver, &Solver::successSEP, this, &Focus::OnLoopSucessSEP);
-    _solver.FindStars(buildStarDetectionParameters());
+    // Focus has two distinct findStars() call sites (this one and
+    // SMFindStars() below) with their own result handler - connect/
+    // disconnect per call to IndiModule's generic starsFound(), same
+    // spirit as the old per-call connect to _solver's own successSEP.
+    connect(this, &IndiModule::starsFound, this, &Focus::OnLoopSucessSEP, Qt::UniqueConnection);
+    findStars([this]()
+    {
+        return buildStarDetectionParameters();
+    }, getInt("parameters", "zoning"));
 }
 
 void Focus::OnLoopSucessSEP()
 {
-    disconnect(&_solver, &Solver::successSEP, this, &Focus::OnLoopSucessSEP);
+    disconnect(this, &IndiModule::starsFound, this, &Focus::OnLoopSucessSEP);
     if (!_loopRunning)
         return;
 
@@ -529,30 +535,32 @@ void Focus::SMFindStars()
         pMachine->submitEvent("abort");
         return;
     }
-    stats = mAnalysisImage->getStats();
 
     // Star-independent alternative (Moon/planets, or just no visible stars
     // in frame): skip StellarSolver entirely, score the frame with the
     // Laplacian-variance metric instead - synchronous, so FindStarsDone can
-    // be submitted right away instead of waiting on Solver::successSEP.
+    // be submitted right away instead of waiting on starsFound().
     if (getBool("parameters", "usesharpness"))
     {
-        double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), stats.width, stats.height,
-                           stats.bytesPerPixel, stats.min[0], stats.max[0], getFloat("parameters", "sharpnessroi"));
+        FITSImage::Statistic s = mAnalysisImage->getStats();
+        double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), s.width, s.height,
+                           s.bytesPerPixel, s.min[0], s.max[0], getFloat("parameters", "sharpnessroi"));
         _sharpnessQuality = (variance > 0) ? (100.0 / variance) : 99;
         logInfo("Sharpness variance: %1 (quality score %2)", {variance, _sharpnessQuality});
         pMachine->submitEvent("FindStarsDone");
         return;
     }
 
-    _solver.ResetSolver(stats, mAnalysisImage->getImageBuffer(), getInt("parameters", "zoning"));
-    connect(&_solver, &Solver::successSEP, this, &Focus::OnSucessSEP);
-    _solver.FindStars(buildStarDetectionParameters());
+    connect(this, &IndiModule::starsFound, this, &Focus::OnSucessSEP, Qt::UniqueConnection);
+    findStars([this]()
+    {
+        return buildStarDetectionParameters();
+    }, getInt("parameters", "zoning"));
 }
 
 void Focus::OnSucessSEP()
 {
-    disconnect(&_solver, &Solver::successSEP, this, &Focus::OnSucessSEP);
+    disconnect(this, &IndiModule::starsFound, this, &Focus::OnSucessSEP);
     OST::ImgData dta = getEltImg("image", "image")->value();
     double ech = getSampling();
     dta.HFRavg = _solver.HFRavg * ech;
@@ -812,8 +820,9 @@ void Focus::SMComputeResult()
 
         // Cell size preserving sensor aspect ratio
         // Target: long side ~480px, but ensure short side >= 40px/cell
-        int imgW      = (stats.width  > 0) ? stats.width  : mZoning;
-        int imgH      = (stats.height > 0) ? stats.height : mZoning;
+        FITSImage::Statistic lastStats = mAnalysisImage ? mAnalysisImage->getStats() : FITSImage::Statistic();
+        int imgW      = (lastStats.width  > 0) ? lastStats.width  : mZoning;
+        int imgH      = (lastStats.height > 0) ? lastStats.height : mZoning;
         double scl    = 480.0 / std::max(imgW, imgH);
         double minScl = 40.0  * mZoning / std::min(imgW, imgH);
         scl           = std::max(scl, minScl);

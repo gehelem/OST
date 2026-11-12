@@ -116,15 +116,9 @@ class MODULE_INIT Focus : public IndiModule
         QList<std::vector<double>> _zoneHfdvector;
         QList<std::vector<double>> _zoneCoefficients;
 
-        Solver _solver;
-        FITSImage::Statistic stats;
-
-        // Snapshot of the frame handed to _solver.ResetSolver(), kept
-        // alive until the matching successSEP callback - _image itself
-        // may already have been reassigned to the next frame by the time
-        // StellarSolver's own worker thread is done with the buffer, see
-        // IndiModule::currentImage().
-        QSharedPointer<fileio> mAnalysisImage;
+        // _solver and mAnalysisImage are inherited from IndiModule (issue
+        // #277) - SMFindStars()/measureLoopFrame() use findStars(), their
+        // OnSucessSEP()/OnLoopSucessSEP() handlers read mAnalysisImage.
 
         // Set by SMFindStars() when "parameters.usesharpness" is on, as the
         // star-independent alternative to _solver.HFRavg (see imagequality.h).
