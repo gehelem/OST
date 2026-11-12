@@ -359,10 +359,7 @@ void Guider::newBLOB(INDI::PropertyBlob pblob)
 
     _expectingFrame = false;
 
-    loadImageFromBlob(pblob, 64, [this]()
-    {
-        stats = _image->getStats();
-    });
+    loadImageFromBlob(pblob, 64);
 
     emit ExposureDone();
 }
@@ -1210,7 +1207,7 @@ void Guider::SMComputeCal()
         // still trackable rather than losing it mid-pass.
         double excursion = sqrt(square(_dxFirst) + square(_dyFirst));
         double maxExc = getFloat("calParams", "calmaxexcursion")
-                        * qMin<double>(stats.width, stats.height);
+                        * qMin<double>(mAnalysisImage->getStats().width, mAnalysisImage->getStats().height);
         if (maxExc > 0 && excursion > maxExc)
         {
             logError("Calibration: star has drifted %1 px from start (limit %2) - Abort. Reduce the calibration pulse or check tracking.",
@@ -1943,15 +1940,13 @@ void Guider::SMFindStars()
 {
 
     //logInfo("SMFindStars");
-    mAnalysisImage = currentImage();
-    if (!mAnalysisImage)
-        return;
-    stats = mAnalysisImage->getStats();
-    _solver.ResetSolver(stats, mAnalysisImage->getImageBuffer());
-    connect(&_solver, &Solver::successSEP, this, &Guider::OnSucessSEP);
+    connect(this, &IndiModule::starsFound, this, &Guider::OnSucessSEP, Qt::UniqueConnection);
     _solver.stars.clear();
     armWatchdog();   // waiting for the SEP extraction to finish
-    _solver.FindStars(_solver.stellarSolverProfiles[0]);
+    findStars([this]()
+    {
+        return _solver.stellarSolverProfiles[0];
+    });
 }
 
 void Guider::refreshPreview()
@@ -1994,6 +1989,7 @@ void Guider::refreshPreview()
 
 void Guider::OnSucessSEP()
 {
+    disconnect(this, &IndiModule::starsFound, this, &Guider::OnSucessSEP);
     refreshPreview();
 
     if (_solver.stars.size() < 3 )
@@ -2005,7 +2001,6 @@ void Guider::OnSucessSEP()
     }
 
     //logInfo("SEP finished");
-    disconnect(&_solver, &Solver::successSEP, this, &Guider::OnSucessSEP);
     emit FindStarsDone();
 }
 

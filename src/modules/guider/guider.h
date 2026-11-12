@@ -71,15 +71,8 @@ class MODULE_INIT Guider  : public IndiModule
         void newBLOB(INDI::PropertyBlob pblob);          ///< Handle incoming CCD images
 
         // ==================== Image Processing ====================
-        Solver _solver;                ///< Star detection and centroid solver
-        FITSImage::Statistic stats;    ///< Image statistics
-
-        // Snapshot of the frame handed to _solver.ResetSolver(), kept
-        // alive until the matching successSEP callback - _image itself
-        // may already have been reassigned to the next frame by the time
-        // StellarSolver's own worker thread is done with the buffer, see
-        // IndiModule::currentImage().
-        QSharedPointer<fileio> mAnalysisImage;
+        // _solver and mAnalysisImage are inherited from IndiModule (issue
+        // #277) - SMFindStars() uses findStars(), OnSucessSEP() reads them.
         QList<FITSImage::Star> starsFirst;  ///< fixed reference star field (also the green overlay)
         QList<FITSImage::Star> _prevStars;  ///< previous calibration frame (for the per-pulse increment)
         int _consecutiveMatchFail = 0;      ///< consecutive lost-correlation frames during guiding
