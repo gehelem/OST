@@ -687,6 +687,29 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     double wgain = gain;
     double woffset = offset;
     double wexpose = exposure;
+
+    // Issue #276 - armed before any of the checks below, not just once
+    // the exposure actually gets sent: a device/connect failure further
+    // down used to only get whatever one-off logError/logWarning that
+    // specific path printed, and some callers (e.g. Sequencer::
+    // SMEvalShot()) don't even look at this function's return value -
+    // left stuck "Exposing" forever on a failure that never flagged
+    // anything. Now every failure path homogeneously ends up logged and
+    // flagged as error once the timeout fires, regardless of module or
+    // of which check actually failed.
+    if (mIsImager)
+    {
+        mCaptureDeviceName = deviceName;
+        mCaptureExposureSeconds = wexpose;
+        getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
+        getEltPrg("image", "exposureprogress")->setDynLabel(
+            formatCaptureDuration(0) + " / " + formatCaptureDuration(wexpose), true);
+        // +5s: margin over the exposure itself, not a guess at transfer
+        // time on top of it - a real BLOB transfer is seconds at most
+        // even on a slow link, nowhere near worth padding further.
+        mCaptureTimeoutTimer->start(qRound((wexpose + 5.0) * 1000.0));
+    }
+
     INDI::BaseDevice dp = getDevice(deviceName.toStdString().c_str());
     if (!dp.isValid())
     {
@@ -761,20 +784,6 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     }
 
     if (!sendModNewNumber(deviceName, "CCD_EXPOSURE", "CCD_EXPOSURE_VALUE", wexpose)) return false;
-
-    if (mIsImager)
-    {
-        mCaptureDeviceName = deviceName;
-        mCaptureExposureSeconds = wexpose;
-        getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
-        getEltPrg("image", "exposureprogress")->setDynLabel(
-            formatCaptureDuration(0) + " / " + formatCaptureDuration(wexpose), true);
-        // +5s: margin over the exposure itself, not a guess at transfer
-        // time on top of it - a real BLOB transfer is seconds at most
-        // even on a slow link, nowhere near worth padding further.
-        mCaptureTimeoutTimer->start(qRound((wexpose + 5.0) * 1000.0));
-    }
-
     emit requestCaptureDone();
     return true;
 
