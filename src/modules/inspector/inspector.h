@@ -107,15 +107,9 @@ class MODULE_INIT Inspector : public IndiModule
         // Reset an image element to a blank URL so the frontend stops showing it.
         void blankImage(const QString &prop);
 
-        Solver _solver;
-        FITSImage::Statistic stats;
-
-        // Snapshot of the frame being analyzed by StellarSolver, taken by
-        // runInspection() right before starting the (asynchronous) solve
-        // and used throughout OnSucessSEP() - not _image, which newBLOB()
-        // may have already reassigned to the next frame by the time the
-        // solver's successSEP signal actually fires.
-        QSharedPointer<fileio> mAnalysisImage;
+        // _solver and mAnalysisImage are inherited from IndiModule (issue
+        // #277) - runInspection() uses findStars(), OnSucessSEP() reads
+        // mAnalysisImage, both set up there.
 
         QString mState = "idle";
         // Previous frame's analysis selection, to detect a mid-loop change and

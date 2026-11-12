@@ -200,6 +200,10 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     // ModuleWorker::start()).
 
     connect(this, &Inspector::newImage, this, &Inspector::OnNewImage);
+    // Issue #277: IndiModule::findStars() owns _solver's connect/disconnect
+    // internally and re-emits this once its asynchronous SEP extraction
+    // settles - connected once here instead of per-call like before.
+    connect(this, &IndiModule::starsFound, this, &Inspector::OnSucessSEP);
 }
 
 Inspector::~Inspector()
@@ -295,7 +299,6 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
         logDebug(" file = %1", {getString("fileselect", "name")});
         loadImageFromFits(getString("fileselect", "name"), [this]()
         {
-            stats = _image->getStats();
             mState = "single";
         });
         emit newImage();
@@ -354,10 +357,7 @@ void Inspector::newBLOB(INDI::PropertyBlob pblob)
     )
     {
         getProperty("actions")->setState(OST::Ok, true);
-        loadImageFromBlob(pblob, 64, [this]()
-        {
-            stats = _image->getStats();
-        });
+        loadImageFromBlob(pblob, 64);
         emit newImage();
     }
 }
@@ -488,16 +488,14 @@ void Inspector::OnNewImage()
 
 void Inspector::runInspection(void)
 {
-    // Snapshot taken now, before the asynchronous solve starts - _image
-    // itself may already point to a different (even unloaded) frame by
-    // the time successSEP actually fires, see mAnalysisImage's own
-    // comment in inspector.h.
-    mAnalysisImage = currentImage();
-    if (!mAnalysisImage)
-        return;
-    _solver.ResetSolver(stats, mAnalysisImage->getImageBuffer(), getInt("parameters", "zoning"));
-    connect(&_solver, &Solver::successSEP, this, &Inspector::OnSucessSEP);
-    _solver.FindStars(_solver.stellarSolverProfiles[0]);
+    // IndiModule::findStars() takes its own currentImage() snapshot (into
+    // mAnalysisImage, read back below) and owns _solver's connect/
+    // disconnect - starsFound() fires OnSucessSEP() once StellarSolver's
+    // own asynchronous extraction settles.
+    findStars([this]()
+    {
+        return _solver.stellarSolverProfiles[0];
+    }, getInt("parameters", "zoning"));
 }
 
 void Inspector::OnSucessSEP()
@@ -505,8 +503,6 @@ void Inspector::OnSucessSEP()
     //qDebug() << "OnSucessSEP";
 
     getProperty("actions")->setState(OST::Ok, true);
-
-    disconnect(&_solver, &Solver::successSEP, this, &Inspector::OnSucessSEP);
 
     QSharedPointer<fileio> img = mAnalysisImage;
 

@@ -4,6 +4,7 @@
 #include <baseclient.h>
 #include <basedevice.h>
 #include <fileio.h>
+#include <solver.h>
 #include <QMutex>
 #include <QSharedPointer>
 #include <QTimer>
@@ -137,6 +138,53 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // action).
         bool loadImageFromFits(const QString &path, const std::function<void()> &afterLoad = nullptr);
 
+        // Issue #277: StellarSolver's own star-extraction/solve instance,
+        // for any mIsImager module. Centralized here because the
+        // snapshot/connect/disconnect dance around it used to be
+        // duplicated nearly identically in six modules - exactly the kind
+        // of duplication that caused tonight's SIGFPE/SIGSEGV (see
+        // _image above) to require touching every one of those copies.
+        // Read its result fields (stars, HFRavg, HFRavgZone, ...) from a
+        // starsFound()/fieldSolved() handler - findStars()/solveField()
+        // below own the connect/disconnect, nothing else should touch
+        // _solver's successSEP/successSolve/failSolve signals directly.
+        Solver _solver;
+
+        // Snapshot of the frame _solver is currently working on, taken by
+        // findStars()/solveField() right before kicking off StellarSolver's
+        // own asynchronous work. Read this instead of currentImage() from a
+        // starsFound()/fieldSolved()/fieldSolveFailed() handler - _image may
+        // already have moved on to a newer frame by the time the signal
+        // actually fires.
+        QSharedPointer<fileio> mAnalysisImage;
+
+        // Runs SEP star extraction on the frame currently held by
+        // currentImage(): snapshots it into mAnalysisImage, resets _solver
+        // with its stats/buffer, and starts FindStars() - starsFound() is
+        // emitted once StellarSolver's own asynchronous extraction settles
+        // (always, whether or not any star was actually found - check
+        // _solver.stars.size() same as before). Returns false without
+        // starting anything if there's no current frame. zones matches
+        // Solver::ResetSolver's own zoning overload (1 = no zoning).
+        //
+        // buildParams is called AFTER ResetSolver(), not before: a plain
+        // Parameters argument would be evaluated at the call site, too
+        // early for a caller using _solver.stellarSolverProfiles - that
+        // list is itself only (re)populated as ResetSolver()'s own side
+        // effect (see Solver::ResetSolver in solver.cpp), empty before the
+        // first call - confirmed live (QList::operator[] out-of-range
+        // abort on Inspector's very first shot).
+        bool findStars(const std::function<Parameters()> &buildParams, int zones = 1);
+
+        // Same dance for the astrometry solve path (SolveStars), used by
+        // Polar/Navigator. Set any search hint (setSearchPositionInDegrees,
+        // setIndexFolderPaths, ...) on _solver.stellarSolver yourself right
+        // before calling this - it only owns the snapshot/connect/disconnect
+        // cycle, not solver configuration. Emits fieldSolved() on
+        // Solver::successSolve, fieldSolveFailed() on Solver::failSolve.
+        // buildParams: same deferred-evaluation reasoning as findStars().
+        bool solveField(const std::function<Parameters()> &buildParams);
+
     protected:
 
         /* Indi helpers */
@@ -216,6 +264,15 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // #231) still runs for them too.
         void updateProperty (INDI::Property property) override;
 
+    private slots:
+        // Intercepts _solver's own successSEP/successSolve/failSolve
+        // signals, disconnects them, then re-emits the clean starsFound()/
+        // fieldSolved()/fieldSolveFailed() pair below - see findStars()/
+        // solveField() above.
+        void onFindStarsDone();
+        void onSolveFieldDone();
+        void onSolveFieldFailed();
+
     private:
         void newDevice      (INDI::BaseDevice dp) override;
         void removeDevice   (INDI::BaseDevice dp) override;
@@ -278,6 +335,12 @@ class IndiModule : public Basemodule, public INDI::BaseClient
     signals:
         void askedFrameReset(QString devicename);
         void requestCaptureDone();
+        // Issue #277: fired once findStars()/solveField()'s asynchronous
+        // StellarSolver work settles - read results from _solver and
+        // mAnalysisImage, not _image (see their own comments above).
+        void starsFound();
+        void fieldSolved();
+        void fieldSolveFailed();
 }
 ;
 #endif

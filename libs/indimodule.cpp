@@ -1393,6 +1393,51 @@ bool IndiModule::loadImageFromFits(const QString &path, const std::function<void
     return ok;
 }
 
+bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int zones)
+{
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+        return false;
+    FITSImage::Statistic imgStats = mAnalysisImage->getStats();
+    _solver.ResetSolver(imgStats, mAnalysisImage->getImageBuffer(), zones);
+    connect(&_solver, &Solver::successSEP, this, &IndiModule::onFindStarsDone, Qt::UniqueConnection);
+    _solver.FindStars(buildParams());
+    return true;
+}
+
+void IndiModule::onFindStarsDone()
+{
+    disconnect(&_solver, &Solver::successSEP, this, &IndiModule::onFindStarsDone);
+    emit starsFound();
+}
+
+bool IndiModule::solveField(const std::function<Parameters()> &buildParams)
+{
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+        return false;
+    FITSImage::Statistic imgStats = mAnalysisImage->getStats();
+    _solver.ResetSolver(imgStats, mAnalysisImage->getImageBuffer());
+    connect(&_solver, &Solver::successSolve, this, &IndiModule::onSolveFieldDone, Qt::UniqueConnection);
+    connect(&_solver, &Solver::failSolve, this, &IndiModule::onSolveFieldFailed, Qt::UniqueConnection);
+    _solver.SolveStars(buildParams());
+    return true;
+}
+
+void IndiModule::onSolveFieldDone()
+{
+    disconnect(&_solver, &Solver::successSolve, this, &IndiModule::onSolveFieldDone);
+    disconnect(&_solver, &Solver::failSolve, this, &IndiModule::onSolveFieldFailed);
+    emit fieldSolved();
+}
+
+void IndiModule::onSolveFieldFailed()
+{
+    disconnect(&_solver, &Solver::successSolve, this, &IndiModule::onSolveFieldDone);
+    disconnect(&_solver, &Solver::failSolve, this, &IndiModule::onSolveFieldFailed);
+    emit fieldSolveFailed();
+}
+
 bool IndiModule::giveMeAnImage()
 {
     // "image" is the live frame itself - read-only, no profile (it's
