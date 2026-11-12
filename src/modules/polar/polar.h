@@ -77,7 +77,6 @@ class MODULE_INIT Polar : public IndiModule
 
 
         //std::unique_ptr<Image> _image =nullptr;
-        FITSImage::Statistic mStats;
 
         double _exposure = 2;
         double _mountDEC;
@@ -118,13 +117,10 @@ class MODULE_INIT Polar : public IndiModule
         QString _camera  = "CCD Simulator";
         QString _mount  = "Telescope Simulator";
         QStateMachine _machine;
-        Solver _solver;
 
-        // Snapshot of the frame handed to _solver.ResetSolver(), kept
-        // alive until the matching successSolve/failSolve callback -
-        // _image itself may already have been reassigned to the next
-        // frame by then, see IndiModule::currentImage().
-        QSharedPointer<fileio> mAnalysisImage;
+        // _solver and mAnalysisImage are inherited from IndiModule (issue
+        // #277) - SMFindStars() uses solveField(), OnSucessSolve() reads
+        // them.
         double square(double value)
         {
             return value * value;

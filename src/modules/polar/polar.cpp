@@ -43,6 +43,9 @@ Polar::Polar(QString name, QString label, QString profile, QVariantMap available
 
     buildStateMachine();
 
+    // Pure logging passthrough, not part of the success/fail lifecycle
+    // IndiModule::solveField() owns - connected once instead of per call.
+    connect(&_solver, &Solver::solverLog, this, &Polar::OnSolverLog, Qt::UniqueConnection);
 }
 Polar::~Polar()
 {
@@ -809,29 +812,14 @@ void Polar::SMFindStars()
         return;
     }
 
-    mAnalysisImage = currentImage();
-    if (!mAnalysisImage)
-    {
-        emit Abort();
-        return;
-    }
-    mStats = mAnalysisImage->getStats();
-    _solver.ResetSolver(mStats, mAnalysisImage->getImageBuffer());
+    // Index folders and the search-position hint are StellarSolver's own
+    // settings, untouched by ResetSolver() - safe to set before calling
+    // solveField(), which owns ResetSolver()/connect/SolveStars internally.
     QStringList folders;
     folders.append("/usr/share/astrometry");
     _solver.stellarSolver.setIndexFolderPaths(folders);
-    connect(&_solver, &Solver::successSolve, this, &Polar::OnSucessSolve, Qt::UniqueConnection);
-    connect(&_solver, &Solver::failSolve,    this, &Polar::OnFailSolve,    Qt::UniqueConnection);
-    connect(&_solver, &Solver::solverLog,    this, &Polar::OnSolverLog,    Qt::UniqueConnection);
     _solver.stars.clear();
-    SSolver::Parameters params = _solver.stellarSolverProfiles[0];
-    double fovWidthDeg = _ccdX * _ccdSampling / 3600.0;  // actual horizontal FOV, not diagonal
-    params.minwidth = 0.5 * fovWidthDeg;
-    params.maxwidth = 1.1 * fovWidthDeg;
-    params.search_radius = 3;
-    //BOOST_LOG_TRIVIAL(debug) << "minwidth " << params.minwidth;
-    //BOOST_LOG_TRIVIAL(debug) << "maxidth " << params.maxwidth;
-    //_solver.setSearchScale(0.1*_ccdFov/3600,1.1*_ccdFov/3600,ScaleUnits::DEG_WIDTH);
+
     // Convert mount hint from EOD (EQUATORIAL_EOD_COORD) to J2000 — solver expects J2000
     INDI::IEquatorialCoordinates mountEod, mountJ2000;
     mountEod.rightascension = _mountRA;
@@ -839,10 +827,32 @@ void Polar::SMFindStars()
     double jdHint = 2440587.5 + QDateTime::currentMSecsSinceEpoch() / (86400.0 * 1000.0);
     INDI::ObservedToJ2000(&mountEod, jdHint, &mountJ2000);
     _solver.stellarSolver.setSearchPositionInDegrees(mountJ2000.rightascension * 360.0 / 24.0, mountJ2000.declination);
-    _solver.SolveStars(params);
+
+    connect(this, &IndiModule::fieldSolved,      this, &Polar::OnSucessSolve, Qt::UniqueConnection);
+    connect(this, &IndiModule::fieldSolveFailed, this, &Polar::OnFailSolve,   Qt::UniqueConnection);
+
+    bool started = solveField([this]()
+    {
+        // buildParams is called after ResetSolver() has (re)populated
+        // stellarSolverProfiles - see IndiModule::findStars()'s own comment.
+        SSolver::Parameters params = _solver.stellarSolverProfiles[0];
+        double fovWidthDeg = _ccdX * _ccdSampling / 3600.0;  // actual horizontal FOV, not diagonal
+        params.minwidth = 0.5 * fovWidthDeg;
+        params.maxwidth = 1.1 * fovWidthDeg;
+        params.search_radius = 3;
+        return params;
+    });
+    if (!started)
+    {
+        disconnect(this, &IndiModule::fieldSolved,      this, &Polar::OnSucessSolve);
+        disconnect(this, &IndiModule::fieldSolveFailed, this, &Polar::OnFailSolve);
+        emit Abort();
+    }
 }
 void Polar::OnSucessSolve()
 {
+    disconnect(this, &IndiModule::fieldSolved,      this, &Polar::OnSucessSolve);
+    disconnect(this, &IndiModule::fieldSolveFailed, this, &Polar::OnFailSolve);
 
     logInfo("SEP finished");
     OST::ImgData dta = mAnalysisImage->ImgStats();
@@ -854,17 +864,13 @@ void Polar::OnSucessSolve()
     dta.isSolved = true;
     getEltImg("image", "image")->setValue(dta, true);
 
-    disconnect(&_solver, &Solver::successSolve, this, &Polar::OnSucessSolve);
-    disconnect(&_solver, &Solver::failSolve,    this, &Polar::OnFailSolve);
-    disconnect(&_solver, &Solver::solverLog,    this, &Polar::OnSolverLog);
     emit FindStarsDone();
 }
 void Polar::OnFailSolve()
 {
+    disconnect(this, &IndiModule::fieldSolved,      this, &Polar::OnSucessSolve);
+    disconnect(this, &IndiModule::fieldSolveFailed, this, &Polar::OnFailSolve);
     logWarning("Solver failed to find a solution");
-    disconnect(&_solver, &Solver::successSolve, this, &Polar::OnSucessSolve);
-    disconnect(&_solver, &Solver::failSolve,    this, &Polar::OnFailSolve);
-    disconnect(&_solver, &Solver::solverLog,    this, &Polar::OnSolverLog);
     emit FindStarsFailed();
 }
 void Polar::OnSolverLog(QString &text)
