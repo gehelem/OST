@@ -11,6 +11,10 @@ IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap
     //_moduletype = "IndiModule";
     loadOstPropertiesFromFile(":indimodule.json");
 
+    mCaptureTimeoutTimer = new QTimer(this);
+    mCaptureTimeoutTimer->setSingleShot(true);
+    connect(mCaptureTimeoutTimer, &QTimer::timeout, this, &IndiModule::onCaptureTimeout);
+
     setMetadata("baseindiGithash", QString::fromStdString(Version::GIT_SHA1));
     setMetadata("baseindiGitdate", QString::fromStdString(Version::GIT_DATE));
     setMetadata("baseindiGitmessage", QString::fromStdString(Version::GIT_COMMIT_SUBJECT));
@@ -325,12 +329,58 @@ void IndiModule::updateProperty (INDI::Property property)
         refreshDeviceslovs();
     }
 
+    // Issue #276 - generic exposure progress + capture timeout watchdog,
+    // only while requestCapture() has one actually outstanding.
+    if (mIsImager && mCaptureTimeoutTimer->isActive()
+            && QString(property.getDeviceName()) == mCaptureDeviceName)
+    {
+        if (strcmp(property.getName(), "CCD_EXPOSURE") == 0)
+        {
+            INDI::PropertyNumber exp = property;
+            auto *expW = exp.findWidgetByName("CCD_EXPOSURE_VALUE");
+            if (expW && mCaptureExposureSeconds > 0.0)
+            {
+                double elapsed = mCaptureExposureSeconds - expW->value;
+                getEltPrg("image", "exposureprogress")->setPrgValue(
+                    100.0 * elapsed / mCaptureExposureSeconds, true);
+                getEltPrg("image", "exposureprogress")->setDynLabel(
+                    formatCaptureDuration(elapsed) + " / " + formatCaptureDuration(mCaptureExposureSeconds), true);
+            }
+        }
+        // CCD1: the standard CCD image BLOB property - same detection
+        // already done ad hoc per-module against newBLOB() (issue #271),
+        // here as the generic "image actually arrived" signal rather
+        // than CCD_EXPOSURE reaching IPS_OK, which a hung/failed BLOB
+        // transfer could still report without ever delivering anything.
+        else if (strcmp(property.getName(), "CCD1") == 0)
+        {
+            mCaptureTimeoutTimer->stop();
+            getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
+            getEltPrg("image", "exposureprogress")->setDynLabel("Idle", true);
+        }
+    }
+
     onUpdateProperty(property);
 }
 void IndiModule::removeProperty(INDI::Property property)
 {
     //logDebug("IndiModule::removeProperty %1 %2", {property.getDeviceName(), property.getName()});
     onRemoveProperty(property);
+}
+// Issue #276 - CCD1 never arrived within exposure duration + 5s margin.
+void IndiModule::onCaptureTimeout()
+{
+    logError("%1 - exposure timeout on %2", {QString("requestCapture"), mCaptureDeviceName});
+    getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
+    getEltPrg("image", "exposureprogress")->setDynLabel("Timeout", true);
+    setStateEvent(OST::Error, "timeout", "capturetimeout", "exposure timeout");
+}
+QString IndiModule::formatCaptureDuration(double seconds)
+{
+    int total = qRound(seconds);
+    int m = total / 60;
+    int s = total % 60;
+    return QString("%1:%2").arg(m).arg(s, 2, 10, QChar('0'));
 }
 
 void IndiModule::onNewDevice      (INDI::BaseDevice dp)    {} ;
@@ -711,6 +761,20 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     }
 
     if (!sendModNewNumber(deviceName, "CCD_EXPOSURE", "CCD_EXPOSURE_VALUE", wexpose)) return false;
+
+    if (mIsImager)
+    {
+        mCaptureDeviceName = deviceName;
+        mCaptureExposureSeconds = wexpose;
+        getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
+        getEltPrg("image", "exposureprogress")->setDynLabel(
+            formatCaptureDuration(0) + " / " + formatCaptureDuration(wexpose), true);
+        // +5s: margin over the exposure itself, not a guess at transfer
+        // time on top of it - a real BLOB transfer is seconds at most
+        // even on a slow link, nowhere near worth padding further.
+        mCaptureTimeoutTimer->start(qRound((wexpose + 5.0) * 1000.0));
+    }
+
     emit requestCaptureDone();
     return true;
 
@@ -1298,6 +1362,18 @@ bool IndiModule::giveMeAnImage()
     {
         OST::ElementImg* img = new OST::ElementImg("image", "", "00", "");
         pmImage->addElt(img);
+    }
+
+    // Issue #276: shared exposure progress, generic across every imager
+    // module instead of each one hand-rolling its own (Sequencer still
+    // keeps its own sequence-wide one on top of this, see newExp()).
+    if (!pmImage->getElts()->contains("exposureprogress"))
+    {
+        OST::ElementPrg* p = new OST::ElementPrg("exposureprogress", "Exposure progress", "01", "");
+        p->setPrgType(OST::bar);
+        p->setPrgValue(0.0, false);
+        p->setDynLabel("Idle", false);
+        pmImage->addElt(p);
     }
 
     if (!getStore().contains("imgparms"))

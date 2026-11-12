@@ -5,6 +5,7 @@
 #include <basedevice.h>
 #include <fileio.h>
 #include <QMutex>
+#include <QTimer>
 #include <functional>
 
 
@@ -202,6 +203,19 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // same, truthful switch state instead of each guessing it from
         // whichever action was requested.
         void updateServerActionSwitches();
+
+        // Issue #276: generic exposure progress + capture timeout
+        // watchdog for every imager module, driven entirely from
+        // updateProperty() - CCD_EXPOSURE.CCD_EXPOSURE_VALUE for the
+        // progress bar, CCD1 (the standard CCD image BLOB property,
+        // same detection already used ad hoc per-module, issue #271)
+        // as the "image actually arrived" signal. Device/exposure set
+        // by requestCapture(), read back here - no per-module wiring.
+        void onCaptureTimeout();
+        static QString formatCaptureDuration(double seconds);
+        QTimer *mCaptureTimeoutTimer = nullptr;
+        QString mCaptureDeviceName;
+        double mCaptureExposureSeconds = 0.0;
 
         bool mIsFocuser = false;
         bool mIsGuider = false;
