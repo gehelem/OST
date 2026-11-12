@@ -156,16 +156,8 @@ class MODULE_INIT Sequencer: public IndiModule
         double  mLineRMSSum           = 0.0;
         int     mLineMetricSamples    = 0;
 
-        // ── Image processing ────────────────────────────────────────────────
-        Solver               _solver;
-        FITSImage::Statistic stats;
-
-        // Snapshot of the frame handed to _solver.ResetSolver(), kept
-        // alive until the matching successSEP callback - _image itself
-        // may already have been reassigned to the next frame by the time
-        // StellarSolver's own worker thread is done with the buffer, see
-        // IndiModule::currentImage().
-        QSharedPointer<fileio> mAnalysisImage;
+        // _solver and mAnalysisImage are inherited from IndiModule (issue
+        // #277) - SMFindStars() uses findStars(), OnSucessSEP() reads them.
 };
 
 extern "C" MODULE_INIT Sequencer *initialize(QString name, QString label, QString profile,

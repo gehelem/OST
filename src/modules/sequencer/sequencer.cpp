@@ -817,8 +817,6 @@ void Sequencer::newBLOB(INDI::PropertyBlob pblob)
 
     loadImageFromBlob(pblob, 64, [this]()
     {
-        stats = _image->getStats();
-
         refreshPreview();
 
         QString tt = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss_zzz");
@@ -866,20 +864,21 @@ void Sequencer::SMFindStars()
         return;
     }
 
-    mAnalysisImage = currentImage();
-    if (!mAnalysisImage)
+    connect(this, &IndiModule::starsFound, this, &Sequencer::OnSucessSEP, Qt::UniqueConnection);
+    bool started = findStars([this]()
     {
+        return _solver.stellarSolverProfiles[0];
+    });
+    if (!started)
+    {
+        disconnect(this, &IndiModule::starsFound, this, &Sequencer::OnSucessSEP);
         pMachine->submitEvent("FindStarsDone");
-        return;
     }
-    _solver.ResetSolver(stats, mAnalysisImage->getImageBuffer());
-    connect(&_solver, &Solver::successSEP, this, &Sequencer::OnSucessSEP);
-    _solver.FindStars(_solver.stellarSolverProfiles[0]);
 }
 
 void Sequencer::OnSucessSEP()
 {
-    disconnect(&_solver, &Solver::successSEP, this, &Sequencer::OnSucessSEP);
+    disconnect(this, &IndiModule::starsFound, this, &Sequencer::OnSucessSEP);
 
     OST::ImgData dta = getEltImg("image", "image")->value();
     double ech       = getSampling();
