@@ -812,27 +812,32 @@ void Polar::SMFindStars()
         return;
     }
 
-    // Index folders and the search-position hint are StellarSolver's own
-    // settings, untouched by ResetSolver() - safe to set before calling
-    // solveField(), which owns ResetSolver()/connect/SolveStars internally.
+    // Index folders are a persistent StellarSolver setting, untouched by
+    // ResetSolver() - safe to set before calling solveField(). The search-
+    // position hint is NOT: StellarSolver::loadNewImageBuffer() (called
+    // from inside ResetSolver()) unconditionally resets m_UsePosition/
+    // m_SearchRA/m_SearchDE to off, so setSearchPositionInDegrees() has to
+    // run after that, inside buildParams() below - confirmed by reading
+    // loadNewImageBuffer() after Navigator's own migration needed the same
+    // hint and seemed to silently lose it with the naive ordering.
     QStringList folders;
     folders.append("/usr/share/astrometry");
     _solver.stellarSolver.setIndexFolderPaths(folders);
     _solver.stars.clear();
-
-    // Convert mount hint from EOD (EQUATORIAL_EOD_COORD) to J2000 — solver expects J2000
-    INDI::IEquatorialCoordinates mountEod, mountJ2000;
-    mountEod.rightascension = _mountRA;
-    mountEod.declination    = _mountDEC;
-    double jdHint = 2440587.5 + QDateTime::currentMSecsSinceEpoch() / (86400.0 * 1000.0);
-    INDI::ObservedToJ2000(&mountEod, jdHint, &mountJ2000);
-    _solver.stellarSolver.setSearchPositionInDegrees(mountJ2000.rightascension * 360.0 / 24.0, mountJ2000.declination);
 
     connect(this, &IndiModule::fieldSolved,      this, &Polar::OnSucessSolve, Qt::UniqueConnection);
     connect(this, &IndiModule::fieldSolveFailed, this, &Polar::OnFailSolve,   Qt::UniqueConnection);
 
     bool started = solveField([this]()
     {
+        // Convert mount hint from EOD (EQUATORIAL_EOD_COORD) to J2000 — solver expects J2000
+        INDI::IEquatorialCoordinates mountEod, mountJ2000;
+        mountEod.rightascension = _mountRA;
+        mountEod.declination    = _mountDEC;
+        double jdHint = 2440587.5 + QDateTime::currentMSecsSinceEpoch() / (86400.0 * 1000.0);
+        INDI::ObservedToJ2000(&mountEod, jdHint, &mountJ2000);
+        _solver.stellarSolver.setSearchPositionInDegrees(mountJ2000.rightascension * 360.0 / 24.0, mountJ2000.declination);
+
         // buildParams is called after ResetSolver() has (re)populated
         // stellarSolverProfiles - see IndiModule::findStars()'s own comment.
         SSolver::Parameters params = _solver.stellarSolverProfiles[0];
