@@ -78,6 +78,12 @@ class MODULE_INIT Navigator : public IndiModule
         StellarSolver stellarSolver;
         QList<FITSImage::Star> stars;
 
+        // Snapshot of the frame handed to stellarSolver.loadNewImageBuffer(),
+        // kept alive until the matching ready (OnSucessSolve) callback -
+        // _image itself may already have been reassigned to the next frame
+        // by then, see IndiModule::currentImage().
+        QSharedPointer<fileio> mAnalysisImage;
+
         /**
          * @brief Add current target to planner
          */

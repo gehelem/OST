@@ -119,6 +119,12 @@ class MODULE_INIT Polar : public IndiModule
         QString _mount  = "Telescope Simulator";
         QStateMachine _machine;
         Solver _solver;
+
+        // Snapshot of the frame handed to _solver.ResetSolver(), kept
+        // alive until the matching successSolve/failSolve callback -
+        // _image itself may already have been reassigned to the next
+        // frame by then, see IndiModule::currentImage().
+        QSharedPointer<fileio> mAnalysisImage;
         double square(double value)
         {
             return value * value;

@@ -1340,24 +1340,42 @@ bool IndiModule::defineMeAsPlanner()
     return true;
 
 }
-void IndiModule::onStretchModeChanged()
+QSharedPointer<fileio> IndiModule::currentImage()
 {
     QMutexLocker locker(&mImageMutex);
-    if (!_image)
+    return _image;
+}
+
+void IndiModule::onStretchModeChanged()
+{
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
-    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-    _image->generateQImage();
+    img->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
+    img->generateQImage();
     refreshPreview();
 }
 
 bool IndiModule::loadImageFromBlob(INDI::PropertyBlob pblob, int histoSize, const std::function<void()> &afterLoad)
 {
+    // _image is reassigned to a brand new object (never mutated in
+    // place), so afterLoad() below can only ever race against a
+    // concurrent onStretchModeChanged() touching this same new object -
+    // held off by keeping mImageMutex for the whole call, same as
+    // before. It does NOT protect against the separate, longer-lived
+    // async race (StellarSolver's own successSEP callback, well after
+    // this function has returned) - that one is why _image is a
+    // QSharedPointer and why analysis code spanning that gap must use
+    // currentImage()'s own snapshot instead of _image.
     QMutexLocker locker(&mImageMutex);
-    delete _image;
-    _image = new fileio();
+    _image = QSharedPointer<fileio>::create();
     _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
     bool ok = _image->loadBlob(pblob, histoSize);
-    if (afterLoad)
+    // A malformed/truncated BLOB fails loadBlob() before CalcStats() ever
+    // runs - afterLoad() used to fire anyway, treating a half-loaded
+    // _image (sane dimensions, empty histogram) as a real new frame and
+    // handing it straight to the analysis pipeline.
+    if (ok && afterLoad)
         afterLoad();
     return ok;
 }
@@ -1365,8 +1383,7 @@ bool IndiModule::loadImageFromBlob(INDI::PropertyBlob pblob, int histoSize, cons
 bool IndiModule::loadImageFromFits(const QString &path, const std::function<void()> &afterLoad)
 {
     QMutexLocker locker(&mImageMutex);
-    delete _image;
-    _image = new fileio();
+    _image = QSharedPointer<fileio>::create();
     _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
     bool ok = _image->loadFits(path);
     if (ok)

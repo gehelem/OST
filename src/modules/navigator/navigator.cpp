@@ -248,15 +248,16 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
 
 void Navigator::refreshPreview()
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.isSolved = false;
     getEltImg("image", "image")->setValue(dta, true);
@@ -300,7 +301,10 @@ void Navigator::OnNewImage()
     {
         double wra = ra * 360 / 24;
         double wde = dec;
-        stellarSolver.loadNewImageBuffer(_image->getStats(), _image->getImageBuffer());
+        mAnalysisImage = currentImage();
+        if (!mAnalysisImage)
+            return;
+        stellarSolver.loadNewImageBuffer(mAnalysisImage->getStats(), mAnalysisImage->getImageBuffer());
         QStringList folders;
         folders.append("/usr/share/astrometry/");
         stellarSolver.setIndexFolderPaths(folders);
@@ -569,7 +573,7 @@ void Navigator::OnSucessSolve()
     double solvedRA = solution.ra * 24 / 360;
     double solvedDEC = solution.dec;
     // Update image with solve data
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = mAnalysisImage->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.solverRA = solvedRA;
     dta.solverDE = solvedDEC;

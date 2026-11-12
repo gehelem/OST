@@ -793,16 +793,17 @@ void Sequencer::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QSt
 
 void Sequencer::refreshPreview()
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
 
-    OST::ImgData dta  = _image->ImgStats();
+    OST::ImgData dta  = img->ImgStats();
     dta.mUrlJpeg      = getModuleName() + ".jpeg";
     getEltImg("image", "image")->setValue(dta, true);
 }
@@ -865,7 +866,13 @@ void Sequencer::SMFindStars()
         return;
     }
 
-    _solver.ResetSolver(stats, _image->getImageBuffer());
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+    {
+        pMachine->submitEvent("FindStarsDone");
+        return;
+    }
+    _solver.ResetSolver(stats, mAnalysisImage->getImageBuffer());
     connect(&_solver, &Solver::successSEP, this, &Sequencer::OnSucessSEP);
     _solver.FindStars(_solver.stellarSolverProfiles[0]);
 }

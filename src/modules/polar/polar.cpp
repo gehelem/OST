@@ -135,16 +135,17 @@ void Polar::updateProperty(INDI::Property property)
 }
 void Polar::refreshPreview()
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     _lastRawImage = im;  // keep a copy for error overlay
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     getEltImg("image", "image")->setValue(dta, true);
 }
@@ -808,8 +809,14 @@ void Polar::SMFindStars()
         return;
     }
 
-    mStats = _image->getStats();
-    _solver.ResetSolver(mStats, _image->getImageBuffer());
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+    {
+        emit Abort();
+        return;
+    }
+    mStats = mAnalysisImage->getStats();
+    _solver.ResetSolver(mStats, mAnalysisImage->getImageBuffer());
     QStringList folders;
     folders.append("/usr/share/astrometry");
     _solver.stellarSolver.setIndexFolderPaths(folders);
@@ -838,7 +845,7 @@ void Polar::OnSucessSolve()
 {
 
     logInfo("SEP finished");
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = mAnalysisImage->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.starsCount = _solver.stars.size();
     dta.solverRA = _solver.stellarSolver.getSolution().ra;

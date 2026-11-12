@@ -161,12 +161,13 @@ void Focus::updateProperty(INDI::Property p)
 
 void Focus::refreshPreview()
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
     QString camera = getString("devices", "camera");
     int quality = getInt("imgparms", "jpegquality");
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
 
     // Sharpness ROI frame, drawn on the preview only (never on the
     // buffer the analysis itself reads) - see imagequality.h's own doc
@@ -190,7 +191,7 @@ void Focus::refreshPreview()
     }
 
     atomicSaveJpeg(rawImage, getWebroot() + "/" + getModuleName() + camera + ".jpeg", quality);
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + camera + ".jpeg";
     dta.mUrlFits = getModuleName() + camera + ".FITS";
     getEltImg("image", "image")->setValue(dta, false);
@@ -372,17 +373,20 @@ void Focus::requestLoopExposure()
 // SCXML machine entirely - see newBLOB()'s own _loopRunning branch.
 void Focus::measureLoopFrame()
 {
-    stats = _image->getStats();
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+        return;
+    stats = mAnalysisImage->getStats();
 
     if (getBool("parameters", "usesharpness"))
     {
-        double variance = OST::laplacianVarianceSharpness(_image->getImageBuffer(), stats.width, stats.height,
+        double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), stats.width, stats.height,
                            stats.bytesPerPixel, stats.min[0], stats.max[0], getFloat("parameters", "sharpnessroi"));
         onLoopFrameMeasured((variance > 0) ? (100.0 / variance) : 99);
         return;
     }
 
-    _solver.ResetSolver(stats, _image->getImageBuffer(), getInt("parameters", "zoning"));
+    _solver.ResetSolver(stats, mAnalysisImage->getImageBuffer(), getInt("parameters", "zoning"));
     connect(&_solver, &Solver::successSEP, this, &Focus::OnLoopSucessSEP);
     _solver.FindStars(buildStarDetectionParameters());
 }
@@ -519,7 +523,13 @@ Parameters Focus::buildStarDetectionParameters()
 
 void Focus::SMFindStars()
 {
-    stats = _image->getStats();
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+    {
+        pMachine->submitEvent("abort");
+        return;
+    }
+    stats = mAnalysisImage->getStats();
 
     // Star-independent alternative (Moon/planets, or just no visible stars
     // in frame): skip StellarSolver entirely, score the frame with the
@@ -527,7 +537,7 @@ void Focus::SMFindStars()
     // be submitted right away instead of waiting on Solver::successSEP.
     if (getBool("parameters", "usesharpness"))
     {
-        double variance = OST::laplacianVarianceSharpness(_image->getImageBuffer(), stats.width, stats.height,
+        double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), stats.width, stats.height,
                            stats.bytesPerPixel, stats.min[0], stats.max[0], getFloat("parameters", "sharpnessroi"));
         _sharpnessQuality = (variance > 0) ? (100.0 / variance) : 99;
         logInfo("Sharpness variance: %1 (quality score %2)", {variance, _sharpnessQuality});
@@ -535,7 +545,7 @@ void Focus::SMFindStars()
         return;
     }
 
-    _solver.ResetSolver(stats, _image->getImageBuffer(), getInt("parameters", "zoning"));
+    _solver.ResetSolver(stats, mAnalysisImage->getImageBuffer(), getInt("parameters", "zoning"));
     connect(&_solver, &Solver::successSEP, this, &Focus::OnSucessSEP);
     _solver.FindStars(buildStarDetectionParameters());
 }

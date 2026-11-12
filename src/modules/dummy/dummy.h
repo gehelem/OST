@@ -35,7 +35,7 @@ class MODULE_INIT Dummy : public IndiModule
         void newDevice(INDI::BaseDevice bd) override;
 
         QString _camera;
-        QPointer<fileio> _image;
+        QSharedPointer<fileio> _image;
         Solver _solver;
         FITSImage::Statistic stats;
         void updateProperty(INDI::Property property) override;

@@ -92,7 +92,7 @@ class MODULE_INIT Inspector : public IndiModule
                              double sx, double sy);
         void drawConvergenceOverlay(QPainter &painter, double cx0, double cy0, double convX, double convY,
                                     bool hasConvergence, double scale, double sx, double sy);
-        void publishCollimationImages(const QImage &overlay);
+        void publishCollimationImages(const QSharedPointer<fileio> &img, const QImage &overlay);
 
         // focuser helpers (manual defocus for the collimation workflow).
         // goHome/goIntra/goExtra return true when a move command was actually
@@ -109,6 +109,13 @@ class MODULE_INIT Inspector : public IndiModule
 
         Solver _solver;
         FITSImage::Statistic stats;
+
+        // Snapshot of the frame being analyzed by StellarSolver, taken by
+        // runInspection() right before starting the (asynchronous) solve
+        // and used throughout OnSucessSEP() - not _image, which newBLOB()
+        // may have already reassigned to the next frame by the time the
+        // solver's successSEP signal actually fires.
+        QSharedPointer<fileio> mAnalysisImage;
 
         QString mState = "idle";
         // Previous frame's analysis selection, to detect a mid-loop change and

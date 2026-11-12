@@ -5,6 +5,7 @@
 #include <basedevice.h>
 #include <fileio.h>
 #include <QMutex>
+#include <QSharedPointer>
 #include <QTimer>
 #include <functional>
 
@@ -82,26 +83,52 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // retroactively re-stretched, never overrides this).
         virtual void refreshPreview() {}
 
-        // The module's single resident working/preview frame. The only
-        // sanctioned way to assign it is through loadImageFromBlob()/
-        // loadImageFromFits() below - both apply "imgparms.stretch"
-        // automatically and hold mImageMutex for the whole load (plus
-        // afterLoad(), which runs while still holding it), so a module
-        // never has to touch stretch mode or locking itself.
-        QPointer<fileio> _image;
+        // The module's single resident working/preview frame - the latest
+        // one received, not necessarily the one still being analyzed. The
+        // only sanctioned way to assign it is through loadImageFromBlob()/
+        // loadImageFromFits() below, which apply "imgparms.stretch"
+        // automatically. Never read _image directly from code that
+        // outlives a single synchronous call (in particular anything that
+        // resumes later in an async callback, e.g. after StellarSolver's
+        // own successSEP signal) - call currentImage() instead and keep
+        // its returned snapshot for as long as the frame is needed. Doing
+        // otherwise raced a concurrent loadImageFromBlob() (new BLOB on
+        // the module's INDI client thread) reassigning _image to a brand
+        // new, still-empty frame mid-analysis - confirmed live (SIGFPE on
+        // a 0x0 image in Inspector::OnSucessSEP(), SIGSEGV in
+        // StellarSolver's own worker thread reading a buffer _image no
+        // longer owned).
+        QSharedPointer<fileio> _image;
 
-        // Guards _image against loadImageFromBlob()/loadImageFromFits()
-        // (called from newBLOB(), which runs on the INDI client thread)
-        // racing with onStretchModeChanged() (module's own thread,
-        // triggered by a frontend "imgparms.stretch" edit).
-        QMutex mImageMutex;
+        // Guards only the swap of the _image member itself (a plain
+        // pointer-sized reference-counted handle) - not the frame's
+        // contents, and not whatever a caller goes on to do with a
+        // snapshot afterwards. Needed because QSharedPointer's own
+        // thread-safety guarantee covers two different instances
+        // referring to the same object, not concurrent reads/writes of
+        // the one instance (_image itself) shared by every module thread.
+        // Recursive: loadImageFromBlob()/loadImageFromFits() hold it
+        // across their own afterLoad() call, which routinely calls back
+        // into refreshPreview() -> currentImage() on the very same
+        // thread - a plain QMutex deadlocked there (confirmed live:
+        // Focus/Navigator/Polar/Sequencer all hung mid-newBLOB()).
+        QRecursiveMutex mImageMutex;
+
+        // Thread-safe snapshot of the current frame: locks mImageMutex
+        // just long enough to copy the shared pointer, then returns it
+        // unlocked. The returned QSharedPointer keeps the frame alive for
+        // as long as it's held, independently of whatever _image gets
+        // reassigned to next - this is what makes it safe to carry across
+        // an async gap (store it in a member, use it in a later callback)
+        // instead of re-reading _image once execution resumes.
+        QSharedPointer<fileio> currentImage();
 
         // Replaces _image with a freshly loaded BLOB frame, current
         // "imgparms.stretch" already applied, then runs afterLoad()
         // (e.g. to compute stats or call refreshPreview()) before
         // releasing mImageMutex - call from newBLOB() instead of
-        // manually deleting/reassigning _image. Returns loadBlob()'s
-        // own success/failure.
+        // manually reassigning _image. Returns loadBlob()'s own
+        // success/failure.
         bool loadImageFromBlob(INDI::PropertyBlob pblob, int histoSize = 64,
                                 const std::function<void()> &afterLoad = nullptr);
 

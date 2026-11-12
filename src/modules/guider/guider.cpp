@@ -1943,8 +1943,11 @@ void Guider::SMFindStars()
 {
 
     //logInfo("SMFindStars");
-    stats = _image->getStats();
-    _solver.ResetSolver(stats, _image->getImageBuffer());
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+        return;
+    stats = mAnalysisImage->getStats();
+    _solver.ResetSolver(stats, mAnalysisImage->getImageBuffer());
     connect(&_solver, &Solver::successSEP, this, &Guider::OnSucessSEP);
     _solver.stars.clear();
     armWatchdog();   // waiting for the SEP extraction to finish
@@ -1953,17 +1956,18 @@ void Guider::SMFindStars()
 
 void Guider::refreshPreview()
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
 
     double ech = getSampling();
     dta.HFRavg = _solver.HFRavg * ech;
     dta.starsCount = _solver.stars.size();
 
     // Draw star circles (radius = 2 × HFR) on the image and refresh the JPEG
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     {
