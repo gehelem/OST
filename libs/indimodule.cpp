@@ -344,7 +344,7 @@ void IndiModule::updateProperty (INDI::Property property)
                 getEltPrg("image", "exposureprogress")->setPrgValue(
                     100.0 * elapsed / mCaptureExposureSeconds, true);
                 getEltPrg("image", "exposureprogress")->setDynLabel(
-                    formatCaptureDuration(elapsed) + " / " + formatCaptureDuration(mCaptureExposureSeconds), true);
+                    "Exposing " + formatCaptureDuration(elapsed) + " / " + formatCaptureDuration(mCaptureExposureSeconds), true);
             }
         }
         // CCD1: the standard CCD image BLOB property - same detection
@@ -354,7 +354,13 @@ void IndiModule::updateProperty (INDI::Property property)
         // transfer could still report without ever delivering anything.
         else if (strcmp(property.getName(), "CCD1") == 0)
         {
-            mCaptureTimeoutTimer->stop();
+            // This callback runs on the module's own INDI client thread
+            // (same as newBLOB(), per its own doc comment), but the timer
+            // lives on the module's main thread - stop() is a plain
+            // method call, not a queued signal, so it must be marshalled
+            // explicitly (QObject::killTimer: Timers cannot be stopped
+            // from another thread).
+            QMetaObject::invokeMethod(mCaptureTimeoutTimer, &QTimer::stop, Qt::QueuedConnection);
             getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
             getEltPrg("image", "exposureprogress")->setDynLabel("Idle", true);
         }
@@ -374,6 +380,14 @@ void IndiModule::onCaptureTimeout()
     getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
     getEltPrg("image", "exposureprogress")->setDynLabel("Timeout", true);
     setStateEvent(OST::Error, "timeout", "capturetimeout", "exposure timeout");
+}
+void IndiModule::abortCapture(const QString &reason)
+{
+    if (!mIsImager) return;
+    mCaptureTimeoutTimer->stop();
+    getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
+    getEltPrg("image", "exposureprogress")->setDynLabel(reason, true);
+    setStateEvent(OST::Error, "capturefailed", "capturefailed", reason);
 }
 QString IndiModule::formatCaptureDuration(double seconds)
 {
@@ -702,8 +716,7 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
         mCaptureDeviceName = deviceName;
         mCaptureExposureSeconds = wexpose;
         getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
-        getEltPrg("image", "exposureprogress")->setDynLabel(
-            formatCaptureDuration(0) + " / " + formatCaptureDuration(wexpose), true);
+        getEltPrg("image", "exposureprogress")->setDynLabel("Preparing", true);
         // +5s: margin over the exposure itself, not a guess at transfer
         // time on top of it - a real BLOB transfer is seconds at most
         // even on a slow link, nowhere near worth padding further.
@@ -714,12 +727,17 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     if (!dp.isValid())
     {
         logError("%1 - Unable to find %2 device. Aborting.", {QString("requestCapture"), deviceName});
+        abortCapture("Device not found");
         return false;
     }
     if (dp == false)
     {
         logWarning("%1 - %2 not connected, trying to connect", {QString("requestCapture"), deviceName});
-        if (!connectDevice(deviceName)) return false;
+        if (!connectDevice(deviceName))
+        {
+            abortCapture("Device not connected");
+            return false;
+        }
     }
     setBLOBMode(B_ALSO, deviceName.toStdString().c_str(), nullptr);
     setCaptureFormat(deviceName);
@@ -783,7 +801,16 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
         sendNewNumber(prop);
     }
 
-    if (!sendModNewNumber(deviceName, "CCD_EXPOSURE", "CCD_EXPOSURE_VALUE", wexpose)) return false;
+    if (!sendModNewNumber(deviceName, "CCD_EXPOSURE", "CCD_EXPOSURE_VALUE", wexpose))
+    {
+        abortCapture("Exposure request failed");
+        return false;
+    }
+
+    if (mIsImager)
+        getEltPrg("image", "exposureprogress")->setDynLabel(
+            "Exposing " + formatCaptureDuration(0) + " / " + formatCaptureDuration(wexpose), true);
+
     emit requestCaptureDone();
     return true;
 
@@ -1686,14 +1713,24 @@ bool IndiModule::setFocalLengthAndDiameter(QString device, double fl, double dia
         logWarning("SetFocalLength failed, invalid diameter %1", {diam});
         return false;
     }
+    // Issue #276 - a missing/unreachable device here used to only get
+    // this one logWarning, with no module-level signal at all: a shoot
+    // gated behind this call (Inspector/Navigator/Allsky) never even
+    // reached requestCapture()'s own watchdog for the exact same
+    // device. Flagged generically here instead of duplicating the same
+    // check in each of those modules - safe outside a shoot context
+    // too (e.g. an optic change), since it only touches the module's
+    // own error state, never the capture progress bar/timer.
     if (!sendModNewNumber(device, "SCOPE_INFO", "APERTURE", diam))
     {
         logWarning("SetFocalLength failed %1 %2 %3", {"SCOPE_INFO", "APERTURE", diam});
+        setStateEvent(OST::Error, "opticsfailed", "opticsfailed", "Could not reach " + device);
         return false;
     }
     if (!sendModNewNumber(device, "SCOPE_INFO", "FOCAL_LENGTH", fl))
     {
         logWarning("SetFocalLength failed %1 %2 %3", {"SCOPE_INFO", "FOCAL_LENGTH", fl});
+        setStateEvent(OST::Error, "opticsfailed", "opticsfailed", "Could not reach " + device);
         return false;
     }
     return true;

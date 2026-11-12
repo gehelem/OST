@@ -212,6 +212,14 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // as the "image actually arrived" signal. Device/exposure set
         // by requestCapture(), read back here - no per-module wiring.
         void onCaptureTimeout();
+        // requestCapture()'s own early-return paths (device not found,
+        // can't connect, exposure request rejected) used to just leave
+        // the watchdog to time out naturally several seconds later for
+        // a failure already known synchronously - resolves it right
+        // away instead. Always called from requestCapture()'s own
+        // thread, so stop() here needs no cross-thread marshalling
+        // (unlike the CCD1 branch of updateProperty() above).
+        void abortCapture(const QString &reason);
         static QString formatCaptureDuration(double seconds);
         QTimer *mCaptureTimeoutTimer = nullptr;
         QString mCaptureDeviceName;
