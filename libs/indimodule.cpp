@@ -243,14 +243,12 @@ void IndiModule::connectIndiTimer()
 void IndiModule::newDevice(INDI::BaseDevice dp)
 {
     //logDebug("IndiModule::newDevice %1", {dp.getDeviceName()});
-    // OnAfterIndiConnectIndiTimer() only connects devices once, 500ms
-    // after this module's own connectServer() succeeds - a device whose
-    // driver registers later than that (eg. a server-side driver restart
-    // landing after this module's reconnect window already closed) would
-    // otherwise never get connected. Retrying right here, on every actual
-    // device definition, closes that race instead of relying on timing.
-    if (!dp.isConnected())
-        connectDevice(QString(dp.getDeviceName()));
+    // A device is defined here before it has necessarily been sent any
+    // of its own properties yet - trying to connect it right away is too
+    // early almost every time (its CONNECTION switch doesn't exist on
+    // this object yet, logging a spurious error for every device on
+    // every connect). newProperty() below does the actual connect
+    // attempt, once CONNECTION itself is the property that just arrived.
     refreshDeviceslovs();
     onNewDevice(dp);
 }
@@ -291,6 +289,17 @@ void IndiModule::serverDisconnected(int exit_code)
 void IndiModule::newProperty(INDI::Property pProperty)
 {
     //logDebug("IndiModule::newProperty %1 %2", {pProperty.getDeviceName(), pProperty.getName()});
+    // The actual, reliable point to try connecting a device discovered
+    // via newDevice() - its CONNECTION switch is guaranteed to exist by
+    // the time this fires for it specifically, unlike at newDevice()
+    // time (see its own comment). Also covers a device that only gets
+    // its CONNECTION property (re)defined well after being first seen.
+    if (strcmp(pProperty.getName(), "CONNECTION") == 0)
+    {
+        INDI::BaseDevice dp = getDevice(pProperty.getDeviceName());
+        if (dp.isValid() && !dp.isConnected())
+            connectDevice(QString(pProperty.getDeviceName()));
+    }
     onNewProperty(pProperty);
 }
 
