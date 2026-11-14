@@ -246,6 +246,14 @@ void IndiModule::connectIndiTimer()
 void IndiModule::newDevice(INDI::BaseDevice dp)
 {
     //logDebug("IndiModule::newDevice %1", {dp.getDeviceName()});
+    // OnAfterIndiConnectIndiTimer() only connects devices once, 500ms
+    // after this module's own connectServer() succeeds - a device whose
+    // driver registers later than that (eg. a server-side driver restart
+    // landing after this module's reconnect window already closed) would
+    // otherwise never get connected. Retrying right here, on every actual
+    // device definition, closes that race instead of relying on timing.
+    if (!dp.isConnected())
+        connectDevice(QString(dp.getDeviceName()));
     refreshDeviceslovs();
     onNewDevice(dp);
 }
@@ -266,8 +274,22 @@ void IndiModule::removeDevice(INDI::BaseDevice dp)
 // entries up until the next unrelated device event, whenever that is.
 void IndiModule::serverDisconnected(int exit_code)
 {
-    Q_UNUSED(exit_code);
     refreshDeviceslovs();
+    // The underlying INDI client library's own socket-error path (an
+    // unexpected drop, exit_code -1) calls this and wipes its device list,
+    // but never clears its internal "connected" flag - isServerConnected()
+    // keeps reporting true forever after, so connectIndiTimer()'s own
+    // polling loop (which only acts while isServerConnected() is false)
+    // never retries connectServer() again on its own. Confirmed live: a
+    // module stayed permanently unable to find any device after indiserver
+    // was killed and restarted, with no further reconnect attempt ever
+    // logged. disconnectServer() is the only public call that actually
+    // resets that flag, so force it here, deferred to the next event loop
+    // iteration since calling it synchronously from inside this same
+    // callback (itself invoked from within the library's own error
+    // handler) would recurse back into this method before returning.
+    if (exit_code == -1)
+        QTimer::singleShot(0, this, [this]() { disconnectServer(); });
 }
 void IndiModule::newProperty(INDI::Property pProperty)
 {
