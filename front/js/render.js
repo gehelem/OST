@@ -299,12 +299,20 @@ function buildEditControl(client, moduleName, el_, elName, buffer, opts) {
     // typed or picked before the field is left, the blur handler below
     // puts the original text back rather than committing an empty value.
     let shownValue = input.value;
+    // Tracks whether the field was actually typed into since it was
+    // focused, as opposed to just focused then left alone - needed below
+    // to tell a deliberate clear (typed, then deleted back to empty) apart
+    // from an untouched field that merely got blanked by the focus handler
+    // to reveal the full suggestion list.
+    let edited = false;
     input.addEventListener("focus", () => {
       shownValue = input.value;
+      edited = false;
       input.value = "";
     });
+    input.addEventListener("input", () => { edited = true; });
     input.addEventListener("change", () => {
-      if (input.value === "") return; // restored on blur below, nothing picked/typed
+      if (input.value === "") return; // decided on blur below instead
       // Free-typed text still works for any value the LOV doesn't list
       // (e.g. zoning's 11, outside its suggested squares) - only a picked
       // suggestion's own numeric key goes through parseInt/parseFloat
@@ -315,7 +323,19 @@ function buildEditControl(client, moduleName, el_, elName, buffer, opts) {
       if (opts && opts.onChange) opts.onChange();
     });
     input.addEventListener("blur", () => {
-      if (input.value === "") input.value = shownValue;
+      if (input.value !== "") return;
+      // The browser only fires its own "change" event when the value at
+      // blur differs from the value at focus - since focus already blanked
+      // the field, typing something then deleting it all back to empty
+      // ends up equal to that blanked baseline and never fires "change" at
+      // all, so the actual clear/restore decision has to happen here
+      // instead, based on whether anything was typed in between.
+      if (edited) {
+        buffer[elName] = null;
+        if (opts && opts.onChange) opts.onChange();
+      } else {
+        input.value = shownValue;
+      }
     });
     const wrap = el("span", { class: "compound-input" });
     wrap.append(input, datalist);
