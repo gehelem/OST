@@ -75,19 +75,16 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
         if (event.prpkey == "serveractions" && event.eltkey == "conserv" && eltval["value"].toBool())
         {
             getProperty(event.prpkey)->setState(OST::Busy, true);
-            if (connectIndi()) getProperty(event.prpkey)->setState(OST::Ok, true);
-            else getProperty(event.prpkey)->setState(OST::Error, true);
-            getEltBool("serveractions", "conserv")->setValue(true, false);
-            getEltBool("serveractions", "disconserv" )->setValue(false, true);
+            // connectIndi()/disconnectIndi() already update the conserv/
+            // disconserv switches themselves, from the actual resulting
+            // connection state - not repeated here.
+            getProperty(event.prpkey)->setState(connectIndi() ? OST::Ok : OST::Error, true);
             return true;
         }
         if (event.prpkey == "serveractions" && event.eltkey == "disconserv" && eltval["value"].toBool())
         {
             getProperty(event.prpkey)->setState(OST::Busy, true);
-            if (disconnectIndi()) getProperty(event.prpkey)->setState(OST::Ok, true);
-            else getProperty(event.prpkey)->setState(OST::Error, true);
-            getEltBool("serveractions", "conserv")->setValue(false, false);
-            getEltBool("serveractions", "disconserv" )->setValue(true, true);
+            getProperty(event.prpkey)->setState(disconnectIndi() ? OST::Ok : OST::Error, true);
             return true;
         }
         if (event.prpkey == "optic")
@@ -236,7 +233,7 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
 }
 void IndiModule::connectIndiTimer()
 {
-    if (isServerConnected())
+    if (isServerConnected() || mIndiManualDisconnect)
     {
         return;
     }
@@ -374,58 +371,64 @@ void IndiModule::OnStartupConnectDevices()
  */
 bool IndiModule::connectIndi()
 {
+    // A connect request - from any source - always cancels a previous
+    // deliberate disconnect, otherwise connectIndiTimer() would never be
+    // allowed to take over again afterwards.
+    mIndiManualDisconnect = false;
+
     if (isServerConnected())
     {
         //sendWarning("Indi server already connected");
         newUniversalMessage("Indi server already connected");
-        if (!getBool("serveractions", "conserv"))
+    }
+    else
+    {
+        // Explicit, rather than trusting that whatever got us to
+        // isServerConnected()==false already cleared everything a clean
+        // disconnectServer() call promises to (issue #273: ghost devices
+        // surviving an indiserver kill+restart) - every reconnect starts
+        // from a known-clean slate. A no-op if already fully torn down.
+        disconnectServer();
+        setServer(getString("server", "host").toStdString().c_str(), getInt("server", "port"));
+        if (connectServer())
         {
-            getEltBool("serveractions", "conserv")->setValue(true, false);
-            getEltBool("serveractions", "disconserv" )->setValue(false, true);
+            newUniversalMessage("Indi server connected");
+            logInfo("Indi server connected");
+            mIndiConnectFailureLogged = false;
+            QTimer::singleShot(500, this, &IndiModule::OnAfterIndiConnectIndiTimer);
         }
-        return true;
+        else if (!mIndiConnectFailureLogged)
+        {
+            logError("%1 - Couldn't connect to Indi server", {QString("connectIndi")});
+            mIndiConnectFailureLogged = true;
+        }
     }
-    // Explicit, rather than trusting that whatever got us to
-    // isServerConnected()==false already cleared everything a clean
-    // disconnectServer() call promises to (issue #273: ghost devices
-    // surviving an indiserver kill+restart) - every reconnect starts
-    // from a known-clean slate. A no-op if already fully torn down.
-    disconnectServer();
-    setServer(getString("server", "host").toStdString().c_str(), getInt("server", "port"));
-    if (connectServer())
-    {
-        newUniversalMessage("Indi server connected");
-        logInfo("Indi server connected");
-        mIndiConnectFailureLogged = false;
-        QTimer::singleShot(500, this, &IndiModule::OnAfterIndiConnectIndiTimer);
-        getEltBool("serveractions", "conserv")->setValue(true, false);
-        getEltBool("serveractions", "disconserv" )->setValue(false, true);
-        return true;
-    }
-    if (!mIndiConnectFailureLogged)
-    {
-        logError("%1 - Couldn't connect to Indi server", {QString("connectIndi")});
-        mIndiConnectFailureLogged = true;
-    }
-    getEltBool("serveractions", "conserv")->setValue(false, false);
-    getEltBool("serveractions", "disconserv" )->setValue(true, true);
-    return false;
+    updateServerActionSwitches();
+    return isServerConnected();
 }
 bool IndiModule::disconnectIndi(void)
 {
     if (!isServerConnected())
     {
         logWarning("%1 - Indi server already disconnected", {QString("disconnectIndi")});
-        return true;
     }
-    if (!disconnectServer())
+    else if (!disconnectServer())
     {
         logError("%1 - Couldn't disconnect from Indi server", {QString("disconnectIndi")});
-        return false;
     }
-    logInfo("%1 - Indi server disconnected", {QString("disconnectIndi")});
-    return true;
-
+    else
+    {
+        logInfo("%1 - Indi server disconnected", {QString("disconnectIndi")});
+        mIndiManualDisconnect = true;
+    }
+    updateServerActionSwitches();
+    return !isServerConnected();
+}
+void IndiModule::updateServerActionSwitches()
+{
+    bool connected = isServerConnected();
+    getEltBool("serveractions", "conserv")->setValue(connected, false);
+    getEltBool("serveractions", "disconserv")->setValue(!connected, true);
 }
 /*!
  * Asks every device to connect
@@ -433,35 +436,21 @@ bool IndiModule::disconnectIndi(void)
 bool IndiModule::connectAllDevices()
 {
     int err = 0;
-    std::vector<INDI::BaseDevice> devs = getDevices();
-
-    for(std::size_t i = 0; i < devs.size(); i++)
+    for (INDI::BaseDevice dp : getDevices())
     {
-        INDI::BaseDevice dp = getDevice(devs[i].getDeviceName());
-        INDI::PropertySwitch prop = dp.getSwitch("CONNECTION");
-
-        if (!prop.isValid())
+        QString name = QString(dp.getDeviceName());
+        if (!connectDevice(name))
         {
-            logError("%1 - Couldn't find CONNECTION switch for %2", {QString("connectAllDevices"), QString(devs[i].getDeviceName())});
             err++;
+            continue;
         }
-        else
+        if (dp.getDriverInterface() & INDI::BaseDevice::CCD_INTERFACE)
         {
-            prop.findWidgetByName("CONNECT")->setState(ISS_ON);
-            prop.findWidgetByName("DISCONNECT")->setState(ISS_OFF);
-            sendNewSwitch(prop);
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::CCD_INTERFACE)
-            {
-                logDebug("Set blob mode %1", {QString(devs[i].getDeviceName())});
-                setBLOBMode(B_ALSO, devs[i].getDeviceName(), nullptr);
-            }
-
+            logDebug("Set blob mode %1", {name});
+            setBLOBMode(B_ALSO, dp.getDeviceName(), nullptr);
         }
-
     }
-    if (err == 0) return true;
-    else return false;
-
+    return err == 0;
 }
 /*!
  * Asks every device to disconnect
@@ -469,30 +458,12 @@ bool IndiModule::connectAllDevices()
 bool IndiModule::disconnectAllDevices()
 {
     int err = 0;
-    std::vector<INDI::BaseDevice> devs = getDevices();
-
-    for(std::size_t i = 0; i < devs.size(); i++)
+    for (INDI::BaseDevice dp : getDevices())
     {
-        INDI::BaseDevice dp = getDevice(devs[i].getDeviceName());
-        INDI::PropertySwitch prop = dp.getSwitch("CONNECTION");
-
-        if (!prop.isValid())
-        {
-            logError("%1 - Couldn't find CONNECTION switch for %2", {QString("disconnectAllDevices"), QString(devs[i].getDeviceName())});
+        if (!disconnectDevice(QString(dp.getDeviceName())))
             err++;
-        }
-        else
-        {
-            prop.findWidgetByName("CONNECT")->setState(ISS_OFF);
-            prop.findWidgetByName("DISCONNECT")->setState(ISS_ON);
-            sendNewSwitch(prop);
-
-        }
-
     }
-    if (err == 0) return true;
-    else return false;
-
+    return err == 0;
 }
 bool IndiModule::connectDevice(QString deviceName)
 {
@@ -501,18 +472,12 @@ bool IndiModule::connectDevice(QString deviceName)
         logWarning("%1 - Indi server is not connected", {QString("connectDevice")});
         return false;
     }
-    bool _checkdevice = false;
-    foreach (INDI::BaseDevice dd, getDevices())
-    {
-        if (strcmp(dd.getDeviceName(), deviceName.toStdString().c_str()) == 0) _checkdevice = true;
-    }
-    if (!_checkdevice)
+    INDI::BaseDevice dev = getDevice(deviceName.toStdString().c_str());
+    if (!dev.isValid())
     {
         logError("%1 - Unable to find %2 device", {QString("connectDevice"), deviceName});
         return false;
     }
-
-    INDI::BaseDevice dev = getDevice(deviceName.toStdString().c_str());
 
     INDI::PropertySwitch svp = dev.getSwitch("CONNECTION");
 
@@ -537,7 +502,17 @@ bool IndiModule::connectDevice(QString deviceName)
 }
 bool IndiModule::disconnectDevice(QString deviceName)
 {
+    if (!isServerConnected())
+    {
+        logWarning("%1 - Indi server is not connected", {QString("disconnectDevice")});
+        return false;
+    }
     INDI::BaseDevice dev = getDevice(deviceName.toStdString().c_str());
+    if (!dev.isValid())
+    {
+        logError("%1 - Unable to find %2 device", {QString("disconnectDevice"), deviceName});
+        return false;
+    }
 
     INDI::PropertySwitch svp = dev.getSwitch("CONNECTION");
 
