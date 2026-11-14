@@ -447,6 +447,11 @@ bool IndiModule::connectAllDevices()
     int err = 0;
     for (INDI::BaseDevice dp : getDevices())
     {
+        // getDevices() keeps an invalidated entry (empty name) per device
+        // ever seen, even well after it genuinely disappears - see
+        // OnAfterIndiConnectIndiTimer()'s own comment.
+        if (!dp.isValid())
+            continue;
         QString name = QString(dp.getDeviceName());
         if (!connectDevice(name))
         {
@@ -469,6 +474,8 @@ bool IndiModule::disconnectAllDevices()
     int err = 0;
     for (INDI::BaseDevice dp : getDevices())
     {
+        if (!dp.isValid())
+            continue;
         if (!disconnectDevice(QString(dp.getDeviceName())))
             err++;
     }
@@ -554,6 +561,8 @@ bool IndiModule::loadDevicesConfs()
     std::vector<INDI::BaseDevice> devs = getDevices();
     for(std::size_t i = 0; i < devs.size(); i++)
     {
+        if (!devs[i].isValid())
+            continue;
         logInfo("%1 - Loading device conf for %2", {QString("loadDevicesConfs"), QString(devs[i].getDeviceName())});
         if (devs[i].isConnected())
         {
@@ -1012,6 +1021,17 @@ void IndiModule::OnAfterIndiConnectIndiTimer()
     std::vector<INDI::BaseDevice> devs = getDevices();
     for(std::size_t i = 0; i < devs.size(); i++)
     {
+        // getDevices() keeps one entry per device name ever seen on this
+        // connection for its whole lifetime - a disconnect (clearDevices(),
+        // called by both the crash-recovery path and a plain reconnect)
+        // invalidates each entry in place rather than removing it, so a
+        // name that doesn't currently have a real device behind it still
+        // shows up here, with an empty getDeviceName(). Confirmed live:
+        // every reconnect logged one spurious "Unable to find device" per
+        // previously known device, until the server resends its defDevice
+        // for each (which revalidates the matching entry here).
+        if (!devs[i].isValid())
+            continue;
         QString d = devs[i].getDeviceName();
         if (!devs[i].isConnected())
         {
