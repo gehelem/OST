@@ -396,12 +396,17 @@ bool IndiModule::connectIndi()
     {
         newUniversalMessage("Indi server connected");
         logInfo("Indi server connected");
+        mIndiConnectFailureLogged = false;
         QTimer::singleShot(500, this, &IndiModule::OnAfterIndiConnectIndiTimer);
         getEltBool("serveractions", "conserv")->setValue(true, false);
         getEltBool("serveractions", "disconserv" )->setValue(false, true);
         return true;
     }
-    logError("%1 - Couldn't connect to Indi server", {QString("connectIndi")});
+    if (!mIndiConnectFailureLogged)
+    {
+        logError("%1 - Couldn't connect to Indi server", {QString("connectIndi")});
+        mIndiConnectFailureLogged = true;
+    }
     getEltBool("serveractions", "conserv")->setValue(false, false);
     getEltBool("serveractions", "disconserv" )->setValue(true, true);
     return false;

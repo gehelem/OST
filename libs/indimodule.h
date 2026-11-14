@@ -199,6 +199,10 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         bool mIsNavigator = false;
         bool mIsOptic = false;
         bool mIsPlanner = false;
+        // Logged once per outage, not on every connectIndiTimer() retry
+        // (every 2s) while the server stays unreachable - reset back to
+        // false as soon as a connect attempt succeeds again.
+        bool mIndiConnectFailureLogged = false;
         double mFocal;
         double mDiam;
         double mRed;
