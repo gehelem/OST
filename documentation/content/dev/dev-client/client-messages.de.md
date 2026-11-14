@@ -42,6 +42,9 @@ Alle Client-Befehlsschlüssel stehen in **GROSSBUCHSTABEN** (z. B. `DU`, `SV`, `
 | [`CS`](#cs) | Aktuelle Konfiguration speichern |
 | [`CD`](#cd) | Gespeicherte Konfiguration löschen |
 | [`FS`](#fs) | Überwachten Dateiordner wählen |
+| [`FA`](#fa) | Webroot-Element der Export-Auswahl hinzufügen/entfernen |
+| [`FC`](#fc) | Export-Auswahl leeren |
+| [`FZ`](#fz) | Aktuelle Export-Auswahl als neuen Auftrag zippen |
 | [`ML`](#ml) | Modul laden |
 | [`MK`](#mk) | Modul entladen |
 | [`MR`](#mr) | Installierte Modulbibliotheken neu einlesen |
@@ -629,6 +632,28 @@ Bestimmt den Ordner, dessen Dateiliste der Server veröffentlicht (siehe [Dateis
 ```
 
 Die Änderung gilt **global für den Server** (alle Clients sehen die neue Liste). Der Pfad wird nicht validiert: ein nicht existierender Ordner ergibt eine leere Liste.
+
+### `FA` — Ein Element der Export-Auswahl umschalten {#fa}
+
+Fügt einen Webroot-Pfad (Datei oder Ordner, gleiche Konvention wie `folders`/`files`) der serverweiten Export-Auswahl hinzu oder entfernt ihn daraus (siehe [Dateiexport]({{% relref "controller.de.md" %}}#file-export)).
+
+```json
+{ "FA": { "item": "/Sequencer/gam Cyg/LIGHT/Luminance", "selected": true } }
+```
+
+### `FC` — Export-Auswahl leeren {#fc}
+
+```json
+{ "FC": {} }
+```
+
+### `FZ` — Export-Auswahl zippen {#fz}
+
+Erstellt einen Schnappschuss der aktuellen Auswahl und startet einen neuen Zip-Auftrag. Die Auswahl selbst bleibt unverändert, sodass sofort ein weiteres `FZ` für einen zweiten, unabhängigen Auftrag aus derselben (oder inzwischen angepassten) Auswahl gesendet werden kann.
+
+```json
+{ "FZ": {} }
+```
 
 ---
 

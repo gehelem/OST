@@ -42,6 +42,9 @@ All client command keys are **UPPERCASE** (e.g. `DU`, `SV`, `SA`, `GC`).
 | [`CS`](#cs) | Save the current configuration |
 | [`CD`](#cd) | Delete a saved configuration |
 | [`FS`](#fs) | Select the watched file folder |
+| [`FA`](#fa) | Toggle a webroot item in/out of the export selection |
+| [`FC`](#fc) | Clear the export selection |
+| [`FZ`](#fz) | Zip the current export selection, as a new job |
 | [`ML`](#ml) | Load module |
 | [`MK`](#mk) | Kill (unload) module |
 | [`MR`](#mr) | Rescan the installed module libraries |
@@ -629,6 +632,28 @@ Selects the folder whose file list the server publishes (see [File system]({{% r
 ```
 
 The change is **server-wide** (all clients see the new list). The path is not validated: a non-existent folder yields an empty list.
+
+### `FA` — Toggle an item of the export selection {#fa}
+
+Adds or removes one webroot path (file or folder, same convention as `folders`/`files`) from the server-wide export selection (see [File export]({{% relref "controller.en.md" %}}#file-export)).
+
+```json
+{ "FA": { "item": "/Sequencer/gam Cyg/LIGHT/Luminance", "selected": true } }
+```
+
+### `FC` — Clear the export selection {#fc}
+
+```json
+{ "FC": {} }
+```
+
+### `FZ` — Zip the export selection {#fz}
+
+Snapshots the current selection and starts a new zip job. The selection itself is left untouched, so another `FZ` can be sent right away for a second, independent job from the same (or a since-adjusted) selection.
+
+```json
+{ "FZ": {} }
+```
 
 ---
 

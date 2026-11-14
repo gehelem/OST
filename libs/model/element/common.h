@@ -313,6 +313,9 @@ enum class ExtEvType
     LO,        /*!< login request */
     IL,        /*!< set client language request */
     FS,        /*!< folder select */
+    FA,        /*!< toggle a webroot item in/out of the export selection */
+    FC,        /*!< clear the export selection */
+    FZ,        /*!< zip the current export selection, as a new job */
     ML,        /*!< Load module */
     MK,        /*!< Kill module */
     PL,        /*!< Load profile */
@@ -365,6 +368,12 @@ inline QString ExtEvToString(ExtEvType ev)
             return "IL";
         case OST::ExtEvType::FS:
             return "FS";
+        case OST::ExtEvType::FA:
+            return "FA";
+        case OST::ExtEvType::FC:
+            return "FC";
+        case OST::ExtEvType::FZ:
+            return "FZ";
         case OST::ExtEvType::ML:
             return "ML";
         case OST::ExtEvType::MK:
@@ -455,6 +464,9 @@ inline ExtEvType StrToExtEvent(QString s)
     if (s == "LO") return  ExtEvType::LO;
     if (s == "IL") return  ExtEvType::IL;
     if (s == "FS") return  ExtEvType::FS;
+    if (s == "FA") return  ExtEvType::FA;
+    if (s == "FC") return  ExtEvType::FC;
+    if (s == "FZ") return  ExtEvType::FZ;
     if (s == "ML") return  ExtEvType::ML;
     if (s == "MK") return  ExtEvType::MK;
     if (s == "PL") return  ExtEvType::PL;

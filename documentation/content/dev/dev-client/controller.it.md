@@ -24,6 +24,8 @@ Il controller è il componente del server che carica i moduli e pilota il server
 | `indiconfigurations` | Configurazioni di driver INDI salvate: oggetto `nome della configurazione → elenco di etichette driver` |
 | `systemwatcher` | Carico del server, vedi più avanti |
 | `files`, `folders` | Copia di `d.files.files` e `d.files.folders`, vedi [File system](#fichiers) |
+| `selecteditems` | Percorsi del webroot attualmente scelti per l'esportazione, vedi [Esportazione di file](#file-export) |
+| `zipjobs` | Job di esportazione (in corso e terminati), vedi [Esportazione di file](#file-export) |
 
 {{% notice style="warning" title="Chiave di `profiles`: non il nome della libreria così com'è, non `infos.template`" %}}
 `profiles` è indicizzato dal **nome della libreria** del modulo (la stessa stringa passata come `lib` a [`ML`]({{% relref "client-messages.it.md" %}}#ml), cioè la chiave in `controllerdata.libraries` senza il prefisso `libost`) — ma trasformata: **prima lettera maiuscola, il resto minuscolo** (`"focus"` → `"Focus"`, non una semplice capitalizzazione — un nome di libreria con un'altra maiuscola verrebbe comunque appiattito, es. un ipotetico `"myFocus"` → `"Myfocus"`). Questa chiave non è né il nome/etichetta dell'istanza del modulo, né necessariamente identica a `infos.template` (di solito coincidono in pratica, ma i due sono impostati indipendentemente e nulla nel protocollo lo garantisce).
@@ -207,10 +209,46 @@ Ogni messaggio porta esattamente un percorso (N file = N messaggi) — vedi [`af
 
 Dopo i messaggi per percorso, il server invia [`uc`]({{% relref "server-messages.it.md" %}}#uc) `files` e/o `folders` con l'elenco completo aggiornato — ma solo per quello dei due che è realmente cambiato in questo passaggio, mai incondizionatamente. Un client può quindi applicare gli eventi per percorso in modo incrementale, oppure semplicemente sostituire il/i proprio/i elenco/i con il/i messaggio/i `uc` corrispondente/i.
 
-### Costruire l'URL di un file
+### Costruire l'URL di un file {#building-a-file-url}
 
 I percorsi di `files` sono relativi al webroot e iniziano con `/`. L'URL di un file è l'URL di base dei media del server (`http(s)://hostname/ostmedia/`, vedi la nota « URL media » del [Modello dati]({{% relref "structure.it.md" %}})) seguita dal percorso. Attenzione alla `/` iniziale: concatenarla a una base che termina già con `/` dà una doppia `//`.
 
 ### Ciò che l'evento non fa
 
 Il server rileva l'**aggiunta, l'eliminazione e la ridenominazione** di file, non la modifica del contenuto di un file esistente: un'immagine riscritta con lo stesso nome non produce alcun evento. È il caso delle immagini di anteprima dei moduli, il cui URL resta identico a ogni ripresa: un client deve aggiungere un parametro di cache-busting (`?t=` + marca temporale) quando ricarica un'immagine dopo un aggiornamento della sua proprietà.
+
+## Esportazione di file {#file-export}
+
+Una selezione globale per il server di percorsi del webroot (file e/o cartelle, stessa convenzione di `folders`/`files` sopra) che possono essere compressi in un archivio e scaricati - indipendente dalla navigazione di cartelle/file sopra, e da qualsiasi modulo.
+
+| Comando | Effetto |
+|---|---|
+| [`FA`]({{% relref "client-messages.it.md" %}}#fa) | Aggiungere/rimuovere un percorso dalla selezione |
+| [`FC`]({{% relref "client-messages.it.md" %}}#fc) | Svuotare la selezione |
+| [`FZ`]({{% relref "client-messages.it.md" %}}#fz) | Catturare un'istantanea della selezione e avviare un nuovo job di compressione |
+
+`controllerdata.selecteditems` (un semplice elenco di percorsi) traccia la selezione corrente, aggiornato a ogni `FA`/`FC`. Resta inalterato da `FZ`, quindi un secondo job indipendente può essere avviato subito dopo, a partire dalla stessa selezione o da una selezione modificata.
+
+`controllerdata.zipjobs` è l'elenco dei job di esportazione, in corso e terminati:
+
+```json
+"zipjobs": [
+  { "id": "3", "state": "running", "link": "", "createdat": 1731600000000 },
+  { "id": "2", "state": "done", "link": "/exports/export-2.zip", "createdat": 1731599000000 }
+]
+```
+
+| Campo | Contenuto |
+|---|---|
+| `id` | Identificatore del job, univoco per la durata di vita del server |
+| `state` | `running`, `done` oppure `error` |
+| `link` | Percorso relativo al webroot dell'archivio terminato, vedi [Costruire l'URL di un file](#building-a-file-url) - vuoto finché non è `done` |
+| `createdat` | Millisecondi epoch, quando il job è stato avviato |
+
+{{% notice style="tip" title="Nessun messaggio dedicato al completamento del job" %}}
+Come `YA`/`YZ` per il server INDI integrato, non esiste alcuna conferma del completamento di un job oltre all'aggiornamento `uc` di `zipjobs` che ne porta il nuovo `state` - un client che osserva un job deve riverificare `zipjobs` nel suo insieme a ogni cambiamento, non solo ciò che ha innescato l'aggiornamento.
+{{% /notice %}}
+
+{{% notice style="note" title="I job terminati non vengono ancora puliti" %}}
+La voce di un job e il suo archivio restano entrambi indefinitamente una volta `done` - non c'è ancora scadenza o rimozione manuale. Esportazioni grandi o ripetute si accumulano in `/exports` come qualsiasi altro contenuto del webroot.
+{{% /notice %}}

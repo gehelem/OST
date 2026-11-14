@@ -88,6 +88,7 @@ const STRINGS = {
   "chrome.toggleTheme": { en: "Toggle theme", fr: "Changer de thème", de: "Design umschalten", it: "Cambia tema", es: "Cambiar tema" },
   "chrome.login": { en: "Login", fr: "Connexion", de: "Anmelden", it: "Accedi", es: "Iniciar sesión" },
   "chrome.logs": { en: "Logs", fr: "Journaux", de: "Protokolle", it: "Log", es: "Registros" },
+  "chrome.files": { en: "File export", fr: "Export de fichiers", de: "Dateiexport", it: "Esportazione file", es: "Exportación de archivos" },
   "chrome.connect": { en: "Connect", fr: "Connecter", de: "Verbinden", it: "Connetti", es: "Conectar" },
   "chrome.resize": { en: "Resize", fr: "Redimensionner", de: "Größe ändern", it: "Ridimensiona", es: "Redimensionar" },
   "chrome.hide": { en: "Hide", fr: "Masquer", de: "Ausblenden", it: "Nascondi", es: "Ocultar" },
@@ -367,6 +368,21 @@ const STRINGS = {
   "wizard.location.intro": { en: "Pick an existing location or create a new one (latitude, longitude, altitude). At least one is needed to continue.", fr: "Choisissez un lieu existant ou créez-en un nouveau (latitude, longitude, altitude). Au moins un est nécessaire pour continuer.", de: "Wählen Sie einen vorhandenen Standort oder erstellen Sie einen neuen (Breite, Länge, Höhe). Mindestens einer ist erforderlich, um fortzufahren.", it: "Scegli un luogo esistente o creane uno nuovo (latitudine, longitudine, altitudine). È necessario almeno uno per continuare.", es: "Elija una ubicación existente o cree una nueva (latitud, longitud, altitud). Se necesita al menos una para continuar." },
   "wizard.location.add": { en: "New location", fr: "Nouveau lieu", de: "Neuer Standort", it: "Nuovo luogo", es: "Nueva ubicación" },
   "wizard.save.intro": { en: "Save this setup as a named configuration so it can be reloaded later.", fr: "Enregistrez cette configuration sous un nom pour pouvoir la recharger plus tard.", de: "Speichern Sie diese Einrichtung als benannte Konfiguration, um sie später erneut zu laden.", it: "Salva questa configurazione con un nome per poterla ricaricare in seguito.", es: "Guarde esta configuración con un nombre para poder volver a cargarla más tarde." },
+
+  // ---- fileexport.js: webroot selection + zip export dialog (controller.en.md#file-export) -
+  "fileexport.title": { en: "File export", fr: "Export de fichiers", de: "Dateiexport", it: "Esportazione file", es: "Exportación de archivos" },
+  "fileexport.foldersHeading": { en: "Folders", fr: "Dossiers", de: "Ordner", it: "Cartelle", es: "Carpetas" },
+  "fileexport.filesHeading": { en: "Files", fr: "Fichiers", de: "Dateien", it: "File", es: "Archivos" },
+  "fileexport.root": { en: "(root)", fr: "(racine)", de: "(Stamm)", it: "(radice)", es: "(raíz)" },
+  "fileexport.emptyFolder": { en: "No files in this folder", fr: "Aucun fichier dans ce dossier", de: "Keine Dateien in diesem Ordner", it: "Nessun file in questa cartella", es: "No hay archivos en esta carpeta" },
+  "fileexport.selectionCount": { en: "{count} selected", fr: "{count} sélectionné(s)", de: "{count} ausgewählt", it: "{count} selezionati", es: "{count} seleccionados" },
+  "fileexport.clearSelection": { en: "Clear selection", fr: "Vider la sélection", de: "Auswahl löschen", it: "Svuota selezione", es: "Vaciar selección" },
+  "fileexport.zipSelection": { en: "Zip selection", fr: "Zipper la sélection", de: "Auswahl zippen", it: "Comprimi selezione", es: "Comprimir selección" },
+  "fileexport.jobsHeading": { en: "Export jobs", fr: "Exports en cours", de: "Exportaufträge", it: "Esportazioni", es: "Exportaciones" },
+  "fileexport.noJobs": { en: "No export yet", fr: "Aucun export pour l'instant", de: "Noch kein Export", it: "Nessuna esportazione per ora", es: "Aún no hay ninguna exportación" },
+  "fileexport.jobRunning": { en: "Zipping…", fr: "Compression en cours…", de: "Wird gezippt…", it: "Compressione in corso…", es: "Comprimiendo…" },
+  "fileexport.jobDownload": { en: "Download", fr: "Télécharger", de: "Herunterladen", it: "Scarica", es: "Descargar" },
+  "fileexport.jobError": { en: "Failed", fr: "Échoué", de: "Fehlgeschlagen", it: "Non riuscito", es: "Fallido" },
 };
 
 /** Looks up `key` in the current language, falling back to English, then

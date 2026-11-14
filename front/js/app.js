@@ -10,6 +10,7 @@ import { createClient, deriveUrlsFromHost, cleanHost, normalizeMediaUrl } from "
 import { renderModuleView, buildParamsPanel, setDialogRoot, setQuickNavRoot, getDisableTemplates } from "./render.js";
 import { renderModbar, renderHome, renderLogin, renderLogPanel, tintHeader } from "./views.js";
 import { openCreditsDialog } from "./credits.js";
+import { openFileExportDialog } from "./fileexport.js";
 import { el, icon, iconButton } from "./dom.js";
 import * as Panels from "./panels.js";
 import { setBgLayer } from "./imagelayer.js";
@@ -72,6 +73,7 @@ const themeToggle = document.getElementById("theme-toggle");
 const loginToggleEl = document.getElementById("login-toggle");
 const logToggleEl = document.getElementById("log-toggle");
 const logBadgeDotEl = document.getElementById("log-badge-dot");
+const filesToggleEl = document.getElementById("files-toggle");
 const paramsToggleEl = document.getElementById("params-toggle");
 const hideAllToggleEl = document.getElementById("hide-all-toggle");
 const reorganizeToggleEl = document.getElementById("reorganize-toggle");
@@ -119,6 +121,7 @@ function applyStaticLabels() {
   themeToggle.title = t("chrome.toggleTheme");
   loginToggleEl.title = t("chrome.login");
   logToggleEl.title = t("chrome.logs");
+  filesToggleEl.title = t("chrome.files");
   connectBtnLabelEl.textContent = t("chrome.connect");
   clearCacheBtnLabelEl.textContent = t("chrome.clearCache");
   creditsBtnLabelEl.textContent = t("credits.title");
@@ -210,6 +213,10 @@ loginToggleEl.addEventListener("click", () => { const fc = focusedClient(); if (
 logToggleEl.addEventListener("click", () => {
   const fc = focusedClient() || (firstPoolEntry() && firstPoolEntry().client);
   if (fc) renderLogPanel(fc, isModuleView() ? activeView : null);
+});
+filesToggleEl.addEventListener("click", () => {
+  const fc = focusedClient() || (firstPoolEntry() && firstPoolEntry().client);
+  if (fc) openFileExportDialog(fc);
 });
 
 // ---- top-right collision collapse — Gilles, 2026-10-16: "sur smartphone

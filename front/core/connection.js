@@ -237,6 +237,15 @@ export class Connection {
   /** Server-wide: changes the watched folder for every connected client (controller.en.md). */
   selectFolder(folder) { this.send("FS", { folder }); }
 
+  // ---- file export (controller.en.md#file-export) --------------------------
+
+  /** Server-wide: adds/removes one webroot path from the export selection. */
+  toggleSelectedItem(item, selected) { this.send("FA", { item, selected }); }
+  /** Clears the whole export selection. */
+  clearSelection() { this.send("FC", {}); }
+  /** Snapshots the current selection and starts a new zip job; the selection itself is left untouched. */
+  startZipExport() { this.send("FZ", {}); }
+
   // ---- embedded INDI server control -----------------------------------------
 
   indiStart() { this.send("YA", {}); }

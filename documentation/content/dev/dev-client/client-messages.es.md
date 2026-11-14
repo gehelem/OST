@@ -42,6 +42,9 @@ Todas las claves de comandos de cliente están en **MAYÚSCULAS** (ej. `DU`, `SV
 | [`CS`](#cs) | Guardar la configuración actual |
 | [`CD`](#cd) | Eliminar una configuración guardada |
 | [`FS`](#fs) | Elegir la carpeta de archivos vigilada |
+| [`FA`](#fa) | Añadir o quitar un elemento del webroot de la selección de exportación |
+| [`FC`](#fc) | Vaciar la selección de exportación |
+| [`FZ`](#fz) | Comprimir la selección de exportación actual, como un nuevo trabajo |
 | [`ML`](#ml) | Cargar un módulo |
 | [`MK`](#mk) | Descargar un módulo |
 | [`MR`](#mr) | Releer las bibliotecas de módulos instaladas |
@@ -629,6 +632,28 @@ Designa la carpeta cuya lista de archivos publica el servidor (ver [Sistema de a
 ```
 
 El cambio es **global en el servidor** (todos los clientes ven la nueva lista). La ruta no se valida: una carpeta inexistente da una lista vacía.
+
+### `FA` — Añadir o quitar un elemento de la selección de exportación {#fa}
+
+Añade o quita una ruta del webroot (archivo o carpeta, misma convención que `folders`/`files`) de la selección de exportación global del servidor (ver [Exportación de archivos]({{% relref "controller.es.md" %}}#file-export)).
+
+```json
+{ "FA": { "item": "/Sequencer/gam Cyg/LIGHT/Luminance", "selected": true } }
+```
+
+### `FC` — Vaciar la selección de exportación {#fc}
+
+```json
+{ "FC": {} }
+```
+
+### `FZ` — Comprimir la selección de exportación {#fz}
+
+Toma una instantánea de la selección actual e inicia un nuevo trabajo de compresión. La selección en sí no se modifica, así que se puede enviar otro `FZ` inmediatamente para un segundo trabajo independiente, a partir de la misma selección o de una ya ajustada.
+
+```json
+{ "FZ": {} }
+```
 
 ---
 

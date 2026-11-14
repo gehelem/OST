@@ -42,6 +42,9 @@ Toutes les clés de commandes client sont en **MAJUSCULES** (ex. `DU`, `SV`, `SA
 | [`CS`](#cs) | Sauvegarder la configuration courante |
 | [`CD`](#cd) | Supprimer une configuration sauvegardée |
 | [`FS`](#fs) | Choisir le dossier de fichiers surveillé |
+| [`FA`](#fa) | Ajouter/retirer un élément du webroot à la sélection d'export |
+| [`FC`](#fc) | Vider la sélection d'export |
+| [`FZ`](#fz) | Zipper la sélection d'export courante, comme nouveau job |
 | [`ML`](#ml) | Charger un module |
 | [`MK`](#mk) | Décharger un module |
 | [`MR`](#mr) | Relire les bibliothèques de modules installées |
@@ -629,6 +632,28 @@ Désigne le dossier dont le serveur publie la liste de fichiers (voir [Système 
 ```
 
 Le changement est **global au serveur** (tous les clients voient la nouvelle liste). Le chemin n'est pas validé : un dossier inexistant donne une liste vide.
+
+### `FA` — Basculer un élément de la sélection d'export {#fa}
+
+Ajoute ou retire un chemin du webroot (fichier ou dossier, même convention que `folders`/`files`) de la sélection d'export, globale au serveur (voir [Export de fichiers]({{% relref "controller.fr.md" %}}#file-export)).
+
+```json
+{ "FA": { "item": "/Sequencer/gam Cyg/LIGHT/Luminance", "selected": true } }
+```
+
+### `FC` — Vider la sélection d'export {#fc}
+
+```json
+{ "FC": {} }
+```
+
+### `FZ` — Zipper la sélection d'export {#fz}
+
+Capture la sélection courante et démarre un nouveau job de zip. La sélection elle-même reste inchangée, donc un second `FZ` peut être envoyé immédiatement après pour un deuxième job, indépendant, à partir de la même sélection (ou d'une sélection ajustée depuis).
+
+```json
+{ "FZ": {} }
+```
 
 ---
 
