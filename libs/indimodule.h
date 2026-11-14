@@ -24,9 +24,13 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         void setProfile(QVariantMap profiledata);
         bool connectIndi(void);
         // Implements "startup" (indiatstart/devatstart/confsatstart,
-        // libs/indimodule.json) - declared and editable in the UI for a
-        // long time, but never actually read anywhere (Gilles, 2026-10-14:
-        // "j'ai l'impression que ce n'est tout simplement pas implemente").
+        // libs/indimodule.json), consulted only once, right after this
+        // module is instantiated (onAfterInit()/OnStartupConnectDevices()
+        // below) - never reconsidered on a later reconnect, deliberately
+        // separate from serveractions/devicesactions (same underlying
+        // connectIndi()/connectAllDevices()/loadDevicesConfs(), but
+        // callable any time from the UI, with no link back to these
+        // startup flags).
         // A concrete module overriding onAfterInit() itself (Allsky,
         // Parkmanager) MUST call IndiModule::onAfterInit() from its own
         // override, or this is skipped entirely for it.
@@ -191,6 +195,13 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         void removeProperty (INDI::Property property) override;
         void serverDisconnected(int exit_code) override;
 
+        // serveractions.conserv/disconserv only ever mean "is the server
+        // actually connected right now" - set from this single place so
+        // every caller of connectIndi()/disconnectIndi() (a button click,
+        // startup, connectIndiTimer()'s own retries) ends up with the
+        // same, truthful switch state instead of each guessing it from
+        // whichever action was requested.
+        void updateServerActionSwitches();
 
         bool mIsFocuser = false;
         bool mIsGuider = false;
@@ -199,6 +210,18 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         bool mIsNavigator = false;
         bool mIsOptic = false;
         bool mIsPlanner = false;
+        // Logged once per outage, not on every connectIndiTimer() retry
+        // (every 2s) while the server stays unreachable - reset back to
+        // false as soon as a connect attempt succeeds again.
+        bool mIndiConnectFailureLogged = false;
+        // Set when disconnectIndi() is the one that actually disconnected
+        // (a deliberate request, button or otherwise - never set by the
+        // crash-recovery path in serverDisconnected(), which calls
+        // disconnectServer() directly). While true, connectIndiTimer()'s
+        // own 2s polling leaves the server alone instead of reconnecting
+        // it right back within seconds of the request. Cleared by the
+        // next connectIndi() call, from any source.
+        bool mIndiManualDisconnect = false;
         double mFocal;
         double mDiam;
         double mRed;
