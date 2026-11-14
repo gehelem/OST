@@ -518,7 +518,7 @@ void Focus::SMRequestExposure()
 // really be found by testing against real frames, not guessed from here.
 Parameters Focus::buildStarDetectionParameters()
 {
-    Parameters params = _solver.stellarSolverProfiles[0];
+    Parameters params = StellarSolver::getBuiltInProfiles()[0];
     params.listName = "Focus (tuned)";
     params.threshold_bg_multiple = getFloat("parameters", "detthreshold");
     params.minarea               = getInt("parameters", "detminarea");

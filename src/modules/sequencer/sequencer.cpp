@@ -867,7 +867,7 @@ void Sequencer::SMFindStars()
     connect(this, &IndiModule::starsFound, this, &Sequencer::OnSucessSEP, Qt::UniqueConnection);
     bool started = findStars([this]()
     {
-        return _solver.stellarSolverProfiles[0];
+        return StellarSolver::getBuiltInProfiles()[0];
     });
     if (!started)
     {

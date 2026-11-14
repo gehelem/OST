@@ -265,6 +265,10 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
             getEltLight("states", "idle")->setValue(OST::Ok, true);
             getProperty("actions")->setState(OST::Ok, true);
             setStateEvent(OST::Ok, "idle", "stop", "inspector stopped");
+            // Going idle for a while, not between loop iterations - kill
+            // the solver child process now rather than leave it resident
+            // (see IndiModule::releaseSolver()).
+            releaseSolver();
         }
         if (event.eltkey == "sethome")
         {
@@ -410,6 +414,10 @@ void Inspector::finishSingle(bool success)
         setStateEvent(OST::Ok, "ready", "shootdone", "shot finished");
     }
     mState = "idle";
+    // Single shot, not a loop - kill the solver child process now rather
+    // than leave it resident until the next shot (see
+    // IndiModule::releaseSolver()).
+    releaseSolver();
 }
 
 void Inspector::refreshPreview()
@@ -494,7 +502,7 @@ void Inspector::runInspection(void)
     // own asynchronous extraction settles.
     findStars([this]()
     {
-        return _solver.stellarSolverProfiles[0];
+        return StellarSolver::getBuiltInProfiles()[0];
     }, getInt("parameters", "zoning"));
 }
 

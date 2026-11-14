@@ -1393,49 +1393,194 @@ bool IndiModule::loadImageFromFits(const QString &path, const std::function<void
     return ok;
 }
 
+using namespace SolverHostProtocol;
+
+QProcess *IndiModule::ensureSolverProcess()
+{
+    if (mSolverProc)
+        return mSolverProc;
+    mSolverProc = new QProcess(this);
+    mSolverProc->setProcessChannelMode(QProcess::SeparateChannels);
+    connect(mSolverProc, &QProcess::readyReadStandardOutput, this, &IndiModule::onSolverProcessOutput);
+    // A crash (or kill from outside releaseSolver(), e.g. an OOM kill)
+    // must not leave a caller waiting forever for a signal that will
+    // never come - same spirit as issue #276's capture-timeout watchdog.
+    connect(mSolverProc, &QProcess::finished, this,
+            [this](int, QProcess::ExitStatus status)
+    {
+        if (status == QProcess::CrashExit && mPendingSolverCallback)
+        {
+            auto cb = mPendingSolverCallback;
+            mPendingSolverCallback = nullptr;
+            QJsonObject err;
+            err["ok"] = false;
+            err["error"] = "solver process crashed";
+            cb(err);
+        }
+    });
+    QString logPath = getWebroot() + "/" + getModuleName() + "_solver.log";
+    mSolverProc->start(QCoreApplication::applicationDirPath() + "/ostsolverhost",
+                        QStringList() << "--logfile=" + logPath);
+    mSolverProc->waitForStarted(5000);
+    return mSolverProc;
+}
+
+QString IndiModule::writeAnalysisBuffer(const uint8_t *buffer, qint64 size)
+{
+    QString path = QString("/dev/shm/ostsolver-%1-%2.raw").arg(getModuleName()).arg(QCoreApplication::applicationPid());
+    QFile f(path);
+    f.open(QIODevice::WriteOnly);
+    f.write(reinterpret_cast<const char *>(buffer), size);
+    return path;
+}
+
+void IndiModule::onSolverProcessOutput()
+{
+    QProcess *proc = qobject_cast<QProcess *>(sender());
+    if (!proc)
+        return;
+    mSolverRecvBuf += proc->readAllStandardOutput();
+    int nl;
+    while ((nl = mSolverRecvBuf.indexOf('\n')) >= 0)
+    {
+        QByteArray line = mSolverRecvBuf.left(nl);
+        mSolverRecvBuf.remove(0, nl + 1);
+        if (line.trimmed().isEmpty())
+            continue;
+        if (mPendingSolverCallback)
+        {
+            auto cb = mPendingSolverCallback;
+            mPendingSolverCallback = nullptr;
+            cb(QJsonDocument::fromJson(line).object());
+        }
+    }
+}
+
 bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int zones)
 {
     mAnalysisImage = currentImage();
     if (!mAnalysisImage)
         return false;
-    FITSImage::Statistic imgStats = mAnalysisImage->getStats();
-    _solver.ResetSolver(imgStats, mAnalysisImage->getImageBuffer(), zones);
-    connect(&_solver, &Solver::successSEP, this, &IndiModule::onFindStarsDone, Qt::UniqueConnection);
-    _solver.FindStars(buildParams());
+
+    QProcess *proc = ensureSolverProcess();
+    FITSImage::Statistic stats = mAnalysisImage->getStats();
+    QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
+
+    QJsonObject req;
+    req["cmd"] = "findstars";
+    req["imagePath"] = shmPath;
+    req["stats"] = statisticToJson(stats);
+    req["zones"] = zones;
+    req["params"] = parametersToJson(buildParams());
+
+    mPendingSolverCallback = [this, shmPath](const QJsonObject &resp)
+    {
+        QFile::remove(shmPath);
+        if (resp["ok"].toBool())
+        {
+            _solver.stars.clear();
+            for (const auto &v : resp["stars"].toArray())
+                _solver.stars.append(starFromJson(v.toObject()));
+            _solver.HFRavg = resp["hfrAvg"].toDouble();
+            _solver.HFRavgDev = resp["hfrAvgDev"].toDouble();
+            _solver.HFRZones = resp["hfrZones"].toInt(1);
+            _solver.HFRavgZone = floatListFromJson(resp["hfrAvgZone"].toArray());
+            _solver.HFRavgDevZone = floatListFromJson(resp["hfrAvgDevZone"].toArray());
+            _solver.thetaAvgZone = floatListFromJson(resp["thetaAvgZone"].toArray());
+            _solver.thetaDevAvgZone = floatListFromJson(resp["thetaDevAvgZone"].toArray());
+            _solver.aAxeAvgZone = floatListFromJson(resp["aAxeAvgZone"].toArray());
+            _solver.bAxeAvgZone = floatListFromJson(resp["bAxeAvgZone"].toArray());
+            _solver.eAxeAvgZone = floatListFromJson(resp["eAxeAvgZone"].toArray());
+        }
+        // Always emitted, same contract as before - a lower-level failure
+        // (image load, timeout, crash) is treated the same as "no stars",
+        // there is no separate failure signal for findStars().
+        emit starsFound();
+        // Kill the child right after this one job - the whole point of
+        // running it out-of-process (issue #277) is that nothing stays
+        // resident between uses; leaving it alive "for reuse" would also
+        // mean a later rebuilt binary never takes effect until something
+        // happens to call releaseSolver() some other way (confirmed live:
+        // a rebuilt ostsolverhost kept being ignored by an already-running
+        // child that a prior call had left alive).
+        releaseSolver();
+    };
+
+    proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
     return true;
 }
 
-void IndiModule::onFindStarsDone()
-{
-    disconnect(&_solver, &Solver::successSEP, this, &IndiModule::onFindStarsDone);
-    emit starsFound();
-}
-
-bool IndiModule::solveField(const std::function<Parameters()> &buildParams)
+bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildRequest)
 {
     mAnalysisImage = currentImage();
     if (!mAnalysisImage)
         return false;
-    FITSImage::Statistic imgStats = mAnalysisImage->getStats();
-    _solver.ResetSolver(imgStats, mAnalysisImage->getImageBuffer());
-    connect(&_solver, &Solver::successSolve, this, &IndiModule::onSolveFieldDone, Qt::UniqueConnection);
-    connect(&_solver, &Solver::failSolve, this, &IndiModule::onSolveFieldFailed, Qt::UniqueConnection);
-    _solver.SolveStars(buildParams());
+
+    QProcess *proc = ensureSolverProcess();
+    FITSImage::Statistic stats = mAnalysisImage->getStats();
+    QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
+
+    SolveFieldRequest sreq = buildRequest();
+
+    QJsonObject req;
+    req["cmd"] = "solvefield";
+    req["imagePath"] = shmPath;
+    req["stats"] = statisticToJson(stats);
+    req["params"] = parametersToJson(sreq.params);
+    if (!sreq.indexFolders.isEmpty())
+    {
+        QJsonArray arr;
+        for (const auto &folder : sreq.indexFolders)
+            arr.append(folder);
+        req["indexFolders"] = arr;
+    }
+    if (sreq.useScale)
+    {
+        req["useScale"] = true;
+        req["scaleLow"] = sreq.scaleLow;
+        req["scaleHigh"] = sreq.scaleHigh;
+    }
+    if (sreq.usePosition)
+    {
+        req["searchRaDeg"] = sreq.searchRaDeg;
+        req["searchDecDeg"] = sreq.searchDecDeg;
+    }
+
+    mPendingSolverCallback = [this, shmPath](const QJsonObject &resp)
+    {
+        QFile::remove(shmPath);
+        if (resp["ok"].toBool())
+        {
+            _solver.solution = solutionFromJson(resp["solution"].toObject());
+            emit fieldSolved();
+        }
+        else
+        {
+            emit fieldSolveFailed();
+        }
+        // See findStars()'s own comment - kill right after this one job,
+        // never left alive "for reuse".
+        releaseSolver();
+    };
+
+    proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
     return true;
 }
 
-void IndiModule::onSolveFieldDone()
+void IndiModule::releaseSolver()
 {
-    disconnect(&_solver, &Solver::successSolve, this, &IndiModule::onSolveFieldDone);
-    disconnect(&_solver, &Solver::failSolve, this, &IndiModule::onSolveFieldFailed);
-    emit fieldSolved();
-}
-
-void IndiModule::onSolveFieldFailed()
-{
-    disconnect(&_solver, &Solver::successSolve, this, &IndiModule::onSolveFieldDone);
-    disconnect(&_solver, &Solver::failSolve, this, &IndiModule::onSolveFieldFailed);
-    emit fieldSolveFailed();
+    if (!mSolverProc)
+        return;
+    // Disconnect first: readyReadStandardOutput/finished could otherwise
+    // still fire once more (any already-queued event) with mSolverProc
+    // already nulled out below - confirmed worth guarding explicitly
+    // after tonight's earlier crash from a related ordering mistake.
+    disconnect(mSolverProc, nullptr, this, nullptr);
+    mPendingSolverCallback = nullptr;
+    QProcess *proc = mSolverProc;
+    mSolverProc = nullptr;
+    proc->kill();
+    proc->deleteLater();
 }
 
 bool IndiModule::giveMeAnImage()

@@ -1945,7 +1945,7 @@ void Guider::SMFindStars()
     armWatchdog();   // waiting for the SEP extraction to finish
     findStars([this]()
     {
-        return _solver.stellarSolverProfiles[0];
+        return StellarSolver::getBuiltInProfiles()[0];
     });
 }
 

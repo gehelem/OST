@@ -73,7 +73,9 @@ Navigator::Navigator(QString name, QString label, QString profile, QVariantMap a
     // internally and re-emits these once its asynchronous solve settles -
     // connected once here instead of per call, same as Polar. solverLog is
     // a pure logging passthrough, not part of that lifecycle.
-    connect(&_solver, &Solver::solverLog, this, &Navigator::OnSolverLog);
+    // No more live stellarSolver instance to log from since solveField()
+    // moved to a child process (issue #277 follow-up) - OnSolverLog() is
+    // kept as a no-op, nothing connects to it anymore.
     connect(this, &IndiModule::fieldSolved, this, &Navigator::OnSucessSolve);
     connect(this, &IndiModule::fieldSolveFailed, this, &Navigator::OnFailSolve);
 
@@ -122,7 +124,7 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
-                _solver.stellarSolver.abort();
+                releaseSolver();
                 mState = "idle";
                 mCurrentIteration = 0;
                 getProperty(event.prpkey)->setState(OST::Ok, true);
@@ -307,28 +309,18 @@ void Navigator::OnNewImage()
         double wra = ra * 360 / 24;
         double wde = dec;
 
-        // Index folders and logging are plain StellarSolver settings,
-        // untouched by ResetSolver() - safe to set before calling
-        // solveField(). The scale/position search hints are NOT: they're
-        // wiped by StellarSolver::loadNewImageBuffer() (called from inside
-        // ResetSolver()), so they have to be (re)applied inside
-        // buildParams() below, after that reset has already happened -
-        // see Polar::SMFindStars()'s own comment on the same pitfall.
-        QStringList folders;
-        folders.append("/usr/share/astrometry/");
-        _solver.stellarSolver.setIndexFolderPaths(folders);
-        _solver.stellarSolver.setLogLevel(LOG_MSG);
-        _solver.stellarSolver.setSSLogLevel(LOG_NORMAL);
-        _solver.stellarSolver.setProperty("LogToFile", true);
-        _solver.stellarSolver.setProperty("LogFileName", getWebroot() + "/navigator_solver.log");
-
         solveField([this, wra, wde, ech]()
         {
-            _solver.stellarSolver.setProperty("UseScale", true);
-            _solver.stellarSolver.setSearchScale(ech * 0.8, ech * 1.2, ScaleUnits::ARCSEC_PER_PIX);
-            _solver.stellarSolver.setProperty("UsePosition", true);
-            _solver.stellarSolver.setSearchPositionInDegrees(wra, wde);
-            return StellarSolver::getBuiltInProfiles()[SSolver::Parameters::DEFAULT];
+            SolveFieldRequest req;
+            req.indexFolders << "/usr/share/astrometry/";
+            req.useScale = true;
+            req.scaleLow = ech * 0.8;
+            req.scaleHigh = ech * 1.2;
+            req.usePosition = true;
+            req.searchRaDeg = wra;
+            req.searchDecDeg = wde;
+            req.params = StellarSolver::getBuiltInProfiles()[SSolver::Parameters::DEFAULT];
+            return req;
         });
     }
 }
@@ -576,7 +568,7 @@ void Navigator::OnFailSolve()
 void Navigator::OnSucessSolve()
 {
     // Get solved coordinates
-    auto solution = _solver.stellarSolver.getSolution();
+    auto solution = _solver.solution;
     double solvedRA = solution.ra * 24 / 360;
     double solvedDEC = solution.dec;
     // Update image with solve data
