@@ -1388,6 +1388,24 @@ void Controller::startIndiDriver(const QString &pDriver)
         return;
     }
 
+    // Reattaching to an orphaned indiserver (startIndi()) relies on the bus
+    // replaying its already-registered devices once connected, but
+    // loadIndiConfiguration() runs right after and has no way to know that
+    // from _activeIndiDrivers yet - the replay hasn't arrived, so the check
+    // above sees nothing and lets this through. Confirmed live: restarting
+    // ostserver while indiserver survived produced two live processes of
+    // every configured driver, since indiserver itself never refuses a
+    // second instance of the same binary. The OS process list doesn't
+    // depend on that timing - check it directly.
+    for (const QVariant &p : scanIndiOsProcesses())
+    {
+        if (p.toMap()["binary"].toString() == pDriver)
+        {
+            mLogger->info("Driver already running at OS level, skipping: " + pDriver);
+            return;
+        }
+    }
+
     int fd = ::open("/tmp/ostserverIndiFIFO", O_WRONLY | O_NONBLOCK);
     if (fd < 0)
     {
