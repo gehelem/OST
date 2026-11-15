@@ -522,12 +522,13 @@ input[type="range"]::-moz-range-thumb {
 .credits-list li { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); }
 .credits-list li:last-child { border-bottom: none; }
 
-/* File export dialog (js/fileexport.js, controller.en.md#file-export) -
-   two scrollable columns (folder tree / selected folder's files) side by
-   side, a selection summary bar, then the zip job list below. */
-.dialog.file-export-dialog { width: 640px; }
+/* File export panel (js/fileexport.js, controller.en.md#file-export),
+   embedded as a GlobalDatastore settings section (see gds-* rules
+   further down) - two scrollable columns (folder tree / selected
+   folder's files) side by side, a selection summary bar, then the zip
+   job list below. */
 .file-export-browser { display: flex; gap: var(--space-3); }
-.file-export-folders, .file-export-files { flex: 1 1 50%; min-width: 0; max-height: 240px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: var(--space-2); }
+.file-export-folders, .file-export-files { flex: 1 1 50%; min-width: 0; max-height: 320px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: var(--space-2); }
 .file-export-row { display: flex; align-items: center; gap: var(--space-2); padding: 2px 0; }
 .file-export-row span, .file-export-row .btn-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-export-selection-bar { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
@@ -540,6 +541,29 @@ input[type="range"]::-moz-range-thumb {
    the accent colour a real link would get. */
 .btn-link { background: none; border: none; padding: 0; color: var(--accent-strong); cursor: pointer; font-size: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .btn-link:hover { text-decoration: underline; }
+
+/* GlobalDatastore settings screen (templates/globaldatastore.js) -
+   sidebar nav + content side by side, replacing a numbered tab row that
+   kept wrapping as sections were added and read as a step sequence it
+   never was. */
+.gds-shell { display: flex; gap: var(--space-4); align-items: flex-start; }
+.gds-sidebar { flex: 0 0 190px; display: flex; flex-direction: column; gap: 1px; }
+.gds-nav-btn {
+  display: block; width: 100%; text-align: left; background: none; border: none; color: var(--text-muted);
+  padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; font: inherit; font-size: 13px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.gds-nav-btn:hover { color: var(--text); }
+.gds-nav-btn.active { background: var(--accent-subtle); color: var(--accent); font-weight: 600; }
+.gds-nav-group-label { margin: var(--space-3) 0 2px; padding: 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); }
+.gds-nav-sep { height: 1px; background: var(--border); margin: var(--space-2) 10px; }
+.gds-content { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 760px) {
+  .gds-shell { flex-direction: column; }
+  .gds-sidebar { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  .gds-nav-group-label, .gds-nav-sep { display: none; }
+}
+
 .wizard-header { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .wizard-header h3 { margin: 0; flex: 1 1 auto; }
 .wizard-stepper { display: flex; gap: 4px; margin-bottom: var(--space-4); flex-wrap: wrap; }

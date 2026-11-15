@@ -1,29 +1,19 @@
-// js/fileexport.js — File export dialog (controller.en.md#file-export):
+// js/fileexport.js — File export panel (controller.en.md#file-export):
 // browse the webroot, pick files and/or folders, zip them server-side,
-// download the result. The selection, the file/folder lists and the zip
-// job list are all server-wide state (same caveat as selectFolder() itself
-// - not scoped to this dialog or to one client), so this just renders
-// whatever the datastore currently holds and lets several open dialogs
-// (even across clients) stay in sync for free.
+// download the result. Embedded as a GlobalDatastore settings-screen
+// section (templates/globaldatastore.js), not its own dialog - the
+// selection, the file/folder lists and the zip job list are all
+// server-wide state (same caveat as selectFolder() itself - not scoped
+// to this panel or to one client), so this just renders whatever the
+// datastore currently holds; the caller's own `scope` covers its
+// subscriptions, same as every other GlobalDatastore section.
 
-import { el, icon, iconButton } from "./dom.js";
+import { el, icon } from "./dom.js";
 import { t } from "./i18n.js";
 import { mediaUrl as buildMediaUrl } from "../core/index.js";
 
-let dialogOpen = false;
-
-export function openFileExportDialog(client) {
-  if (dialogOpen) return;
-  dialogOpen = true;
-
-  const scope = client.scope();
-  const overlay = el("div", { class: "dialog-overlay" });
-  const dialog = el("div", { class: "dialog file-export-dialog" });
-  const close = () => { dialogOpen = false; scope.dispose(); overlay.remove(); };
-  dialog.appendChild(el("div", { class: "dialog-header" }, [
-    el("h3", { text: t("fileexport.title") }),
-    iconButton("close", t("common.close"), close),
-  ]));
+export function buildFileExportPanel(client, scope) {
+  const root = el("div", { class: "file-export-panel" });
 
   const foldersCol = el("div", { class: "file-export-folders" });
   const filesCol = el("div", { class: "file-export-files" });
@@ -34,11 +24,7 @@ export function openFileExportDialog(client) {
     el("h4", { text: t("fileexport.jobsHeading") }),
     jobsList,
   ]);
-  dialog.appendChild(el("div", { class: "file-export-body" }, [browser, selectionBar, jobsSection]));
-
-  overlay.appendChild(dialog);
-  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
-  document.getElementById("dialog-root").appendChild(overlay);
+  root.append(browser, selectionBar, jobsSection);
 
   // Mirrors whatever FA/FC last reported, read fresh by renderFolders()/
   // renderFiles() below - kept local only so a late files/folders update
@@ -121,4 +107,6 @@ export function openFileExportDialog(client) {
     renderSelectionBar();
   });
   scope.subscribe(client.topics.controllerData("zipjobs"), renderJobs);
+
+  return root;
 }
