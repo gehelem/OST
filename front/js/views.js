@@ -1375,7 +1375,10 @@ export function buildModuleLogsBody(body, client, moduleName) {
 
   const toolbar = el("div", { class: "log-toolbar" });
   const levelSel = buildLevelSelect(level);
-  toolbar.appendChild(levelSel);
+  const purgeBtn = iconButton("delete", t("views.logPurge"), () => {
+    if (confirm(t("views.logPurgeModuleConfirm", { module: moduleName }))) client.purgeLogs([moduleName]);
+  }, { danger: true });
+  toolbar.append(levelSel, purgeBtn);
   body.appendChild(toolbar);
 
   const list = el("div", { class: "log-panel-list" });
@@ -1431,7 +1434,10 @@ export function buildLogsPanel(client, scope) {
   root.appendChild(sourceBar);
   const toolbar = el("div", { class: "log-toolbar" });
   const levelSel = buildLevelSelect(filter.level);
-  toolbar.appendChild(levelSel);
+  const purgeBtn = iconButton("delete", t("views.logPurge"), () => {
+    openPurgeLogsDialog(client, knownSources(client.get(client.topics.logs())).sort());
+  }, { danger: true });
+  toolbar.append(levelSel, purgeBtn);
   root.appendChild(toolbar);
 
   const list = el("div", { class: "log-panel-list" });
@@ -1515,4 +1521,44 @@ export function buildLogsPanel(client, scope) {
   });
 
   return root;
+}
+
+// Trash button's own popup (buildLogsPanel above) - a plain checkbox per
+// known emitter, same .dialog-overlay/.dialog shell as every other simple
+// dialog in this app (credits.js's openCreditsDialog(), for one). Not the
+// same selection as the display filter above (that one decides what you
+// currently SEE; this one decides what gets permanently removed), so it
+// starts with nothing checked rather than mirroring it.
+function openPurgeLogsDialog(client, sources) {
+  const overlay = el("div", { class: "dialog-overlay" });
+  const closeBtn = el("button", { class: "btn-icon", title: t("common.close"), onclick: () => overlay.remove() }, [icon("close")]);
+
+  const checks = [];
+  const list = el("div", { class: "log-purge-list" });
+  for (const src of sources) {
+    const cb = el("input", { type: "checkbox" });
+    checks.push({ src, cb });
+    list.appendChild(el("label", { class: "log-purge-row" }, [cb, el("span", { text: src })]));
+  }
+
+  const purgeBtn = el("button", { class: "btn btn-sm btn-danger", text: t("views.logPurgeSelected") });
+  purgeBtn.disabled = true;
+  list.addEventListener("change", () => { purgeBtn.disabled = !checks.some((c) => c.cb.checked); });
+  purgeBtn.addEventListener("click", () => {
+    const selected = checks.filter((c) => c.cb.checked).map((c) => c.src);
+    if (selected.length === 0) return;
+    client.purgeLogs(selected);
+    overlay.remove();
+  });
+  const cancelBtn = el("button", { class: "btn btn-sm", text: t("common.cancel"), onclick: () => overlay.remove() });
+
+  const dialog = el("div", { class: "dialog log-purge-dialog" }, [
+    el("div", { class: "panel-header-row" }, [el("h3", { text: t("views.logPurge") }), closeBtn]),
+    el("p", { class: "muted small", text: t("views.logPurgeHint") }),
+    list,
+    el("div", { class: "form-row" }, [cancelBtn, purgeBtn]),
+  ]);
+  overlay.appendChild(dialog);
+  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) overlay.remove(); });
+  document.getElementById("dialog-root").appendChild(overlay);
 }

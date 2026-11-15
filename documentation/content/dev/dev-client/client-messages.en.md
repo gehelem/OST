@@ -48,6 +48,7 @@ All client command keys are **UPPERCASE** (e.g. `DU`, `SV`, `SA`, `GC`).
 | [`ML`](#ml) | Load module |
 | [`MK`](#mk) | Kill (unload) module |
 | [`MR`](#mr) | Rescan the installed module libraries |
+| [`LP`](#lp) | Purge logged messages from one or more emitters |
 | [`QY`](#qy) | Query a module (inter-module mechanism, not client-facing) |
 | [`YA`](#indi) | Start embedded INDI server |
 | [`YZ`](#indi) | Stop embedded INDI server |
@@ -654,6 +655,22 @@ Snapshots the current selection and starts a new zip job. The selection itself i
 ```json
 { "FZ": {} }
 ```
+
+---
+
+## Logs
+
+### `LP` — Purge logged messages {#lp}
+
+Removes every history entry logged by one or more emitters - a module, but also a non-module context such as `CT` (Controller) or `GlobalDatastore` itself. The server answers by sending every connected client its own, freshly re-translated [`lr`]({{% relref "server-messages.en.md" %}}#lr) message with the full remaining history - clients replace their own log list wholesale rather than removing entries themselves.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Field | Description |
+|---|---|
+| `sources` | Array of emitter names (the same strings seen in a log entry's own `c` field) whose messages should be removed |
 
 ---
 

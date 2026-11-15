@@ -48,6 +48,7 @@ Toutes les clés de commandes client sont en **MAJUSCULES** (ex. `DU`, `SV`, `SA
 | [`ML`](#ml) | Charger un module |
 | [`MK`](#mk) | Décharger un module |
 | [`MR`](#mr) | Relire les bibliothèques de modules installées |
+| [`LP`](#lp) | Purger les messages de log d'un ou plusieurs émetteurs |
 | [`QY`](#qy) | Interroger un module (mécanisme inter-module, pas destiné au client) |
 | [`YA`](#indi) | Démarrer le serveur INDI embarqué |
 | [`YZ`](#indi) | Arrêter le serveur INDI embarqué |
@@ -654,6 +655,22 @@ Capture la sélection courante et démarre un nouveau job de zip. La sélection 
 ```json
 { "FZ": {} }
 ```
+
+---
+
+## Logs
+
+### `LP` — Purger les messages de log {#lp}
+
+Retire toutes les entrées de l'historique provenant d'un ou plusieurs émetteurs - un module, mais aussi un contexte non-module comme `CT` (Controller) ou `GlobalDatastore` lui-même. Le serveur répond en envoyant à chaque client connecté son propre message [`lr`]({{% relref "server-messages.fr.md" %}}#lr), fraîchement retraduit, avec l'historique restant complet - les clients remplacent entièrement leur propre liste de logs plutôt que de retirer eux-mêmes les entrées.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Champ | Description |
+|---|---|
+| `sources` | Tableau de noms d'émetteurs (les mêmes chaînes que celles vues dans le champ `c` d'une entrée de log) dont les messages doivent être supprimés |
 
 ---
 

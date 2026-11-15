@@ -349,6 +349,7 @@ enum class ExtEvType
     YK,        /*!< Embedded Indi server : load a saved INDI configuration */
     YT,        /*!< Embedded Indi server : kill a raw OS-level indiserver/indi_* process (diagnostic) */
     MR,        /*!< Rescan module libraries */
+    LP,        /*!< purge logged messages from one or more emitters */
 };
 inline QString ExtEvToString(ExtEvType ev)
 {
@@ -440,6 +441,8 @@ inline QString ExtEvToString(ExtEvType ev)
             return "YT";
         case OST::ExtEvType::MR:
             return "MR";
+        case OST::ExtEvType::LP:
+            return "LP";
         default:
             return "unknown ExtEvType:" + QString::number(static_cast<int>(ev));
     }
@@ -499,6 +502,7 @@ inline ExtEvType StrToExtEvent(QString s)
     if (s == "YK") return  ExtEvType::YK;
     if (s == "YT") return  ExtEvType::YT;
     if (s == "MR") return  ExtEvType::MR;
+    if (s == "LP") return  ExtEvType::LP;
     return  ExtEvType::ZZ;
 }
 

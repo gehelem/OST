@@ -195,6 +195,7 @@ class Controller : public QObject
         void startZipExport();
         void onZipExportFinished(const QString &jobId, int exitCode, QProcess::ExitStatus exitStatus);
         void publishZipJobs();
+        void purgeLogs(const QStringList &sources);
 
         QJsonObject getModulesDump(QString clientgrant, QString clientLanguage);
         QString getBanner(void)

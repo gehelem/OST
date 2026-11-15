@@ -48,6 +48,7 @@ Todas las claves de comandos de cliente están en **MAYÚSCULAS** (ej. `DU`, `SV
 | [`ML`](#ml) | Cargar un módulo |
 | [`MK`](#mk) | Descargar un módulo |
 | [`MR`](#mr) | Releer las bibliotecas de módulos instaladas |
+| [`LP`](#lp) | Purgar los mensajes registrados de uno o varios emisores |
 | [`QY`](#qy) | Consultar un módulo (mecanismo inter-módulo, no pensado para el cliente) |
 | [`YA`](#indi) | Iniciar el servidor INDI embebido |
 | [`YZ`](#indi) | Detener el servidor INDI embebido |
@@ -654,6 +655,22 @@ Toma una instantánea de la selección actual e inicia un nuevo trabajo de compr
 ```json
 { "FZ": {} }
 ```
+
+---
+
+## Registros
+
+### `LP` — Purgar mensajes registrados {#lp}
+
+Elimina toda entrada del historial registrada por uno o varios emisores - un módulo, pero también un contexto que no es un módulo, como `CT` (Controller) o el propio `GlobalDatastore`. El servidor responde enviando a cada cliente conectado su propio mensaje [`lr`]({{% relref "server-messages.es.md" %}}#lr), recién retraducido, con todo el historial restante - los clientes reemplazan toda su lista de registros en bloque en lugar de eliminar las entradas ellos mismos.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Campo | Descripción |
+|---|---|
+| `sources` | Array de nombres de emisores (las mismas cadenas que aparecen en el campo `c` de una entrada de registro) cuyos mensajes deben eliminarse |
 
 ---
 

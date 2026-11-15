@@ -48,6 +48,7 @@ Alle Client-Befehlsschlüssel stehen in **GROSSBUCHSTABEN** (z. B. `DU`, `SV`, `
 | [`ML`](#ml) | Modul laden |
 | [`MK`](#mk) | Modul entladen |
 | [`MR`](#mr) | Installierte Modulbibliotheken neu einlesen |
+| [`LP`](#lp) | Protokollierte Nachrichten eines oder mehrerer Emitter löschen |
 | [`QY`](#qy) | Modul abfragen (Inter-Modul-Mechanismus, nicht für Clients gedacht) |
 | [`YA`](#indi) | Eingebetteten INDI-Server starten |
 | [`YZ`](#indi) | Eingebetteten INDI-Server stoppen |
@@ -654,6 +655,22 @@ Erstellt einen Schnappschuss der aktuellen Auswahl und startet einen neuen Zip-A
 ```json
 { "FZ": {} }
 ```
+
+---
+
+## Protokolle
+
+### `LP` — Protokollierte Nachrichten löschen {#lp}
+
+Entfernt jeden Verlaufseintrag, der von einem oder mehreren Emittern protokolliert wurde - einem Modul, aber auch einem Nicht-Modul-Kontext wie `CT` (Controller) oder `GlobalDatastore` selbst. Der Server antwortet, indem er jedem verbundenen Client seine eigene, frisch neu übersetzte [`lr`]({{% relref "server-messages.de.md" %}}#lr)-Nachricht mit dem vollständigen verbleibenden Verlauf sendet - Clients ersetzen ihre eigene Protokollliste vollständig, statt Einträge selbst zu entfernen.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Feld | Beschreibung |
+|---|---|
+| `sources` | Array von Emitter-Namen (dieselben Zeichenketten wie im `c`-Feld eines Protokolleintrags), deren Nachrichten entfernt werden sollen |
 
 ---
 

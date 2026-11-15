@@ -670,6 +670,11 @@ input[type="range"]::-moz-range-thumb {
 .log-panel-row.log-warning .log-panel-msg { color: var(--warn); }
 .log-panel-row.log-error .log-panel-msg { color: var(--orange); }
 .log-panel-row.log-critical .log-panel-msg { color: var(--error); }
+/* Trash button's own popup (views.js's openPurgeLogsDialog()) - a plain
+ * checkbox per emitter, scrollable once there are many. */
+.dialog.log-purge-dialog { width: 320px; }
+.log-purge-list { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow-y: auto; margin: var(--space-2) 0; }
+.log-purge-row { display: flex; align-items: center; gap: var(--space-2); padding: 3px 0; cursor: pointer; }
 
 /* -------------------------------------------------------------- connect */
 

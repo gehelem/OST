@@ -48,6 +48,7 @@ Tutte le chiavi dei comandi client sono in **MAIUSCOLO** (es. `DU`, `SV`, `SA`, 
 | [`ML`](#ml) | Caricare un modulo |
 | [`MK`](#mk) | Scaricare un modulo |
 | [`MR`](#mr) | Rileggere le librerie di moduli installate |
+| [`LP`](#lp) | Eliminare i messaggi registrati da uno o più emittenti |
 | [`QY`](#qy) | Interrogare un modulo (meccanismo inter-modulo, non destinato al client) |
 | [`YA`](#indi) | Avviare il server INDI integrato |
 | [`YZ`](#indi) | Arrestare il server INDI integrato |
@@ -654,6 +655,22 @@ Cattura un'istantanea della selezione corrente e avvia un nuovo job di compressi
 ```json
 { "FZ": {} }
 ```
+
+---
+
+## Log
+
+### `LP` — Eliminare i messaggi registrati {#lp}
+
+Rimuove ogni voce della cronologia registrata da uno o più emittenti - un modulo, ma anche un contesto non di modulo come `CT` (Controller) o `GlobalDatastore` stesso. Il server risponde inviando a ogni client connesso il proprio messaggio [`lr`]({{% relref "server-messages.it.md" %}}#lr), ritradotto al momento, con la cronologia restante completa - i client sostituiscono integralmente la propria lista dei log invece di rimuovere le voci da soli.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Campo | Descrizione |
+|---|---|
+| `sources` | Array di nomi di emittenti (le stesse stringhe presenti nel campo `c` di una voce di log) i cui messaggi devono essere rimossi |
 
 ---
 

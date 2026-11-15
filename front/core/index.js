@@ -140,6 +140,7 @@ export function createClient() {
     toggleSelectedItem: (...a) => connection.toggleSelectedItem(...a),
     clearSelection: (...a) => connection.clearSelection(...a),
     startZipExport: (...a) => connection.startZipExport(...a),
+    purgeLogs: (...a) => connection.purgeLogs(...a),
     indiStart: (...a) => connection.indiStart(...a),
     indiStop: (...a) => connection.indiStop(...a),
     indiLoadDriver: (...a) => connection.indiLoadDriver(...a),

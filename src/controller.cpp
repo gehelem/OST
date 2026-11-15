@@ -84,6 +84,7 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     // Configure WShandler
     wshandler = new WShandler(this, ssl, sslCert, sslKey, _grant);
     wshandler->setTranslateManager(mTranslater);
+    wshandler->setLogger(mLogger);
     connect(wshandler, &WShandler::externalEvent, this, &Controller::onExternalEvent);
     connect(wshandler, &WShandler::clientEvent, this, &Controller::OnClientEvent);
 
@@ -924,6 +925,18 @@ void Controller::onExternalEvent(OST::ExtEvent event)
         case OST::ExtEvType::FZ:
         {
             startZipExport();
+            return;
+        }
+        case OST::ExtEvType::LP:
+        {
+            if (!event.data.contains("sources") || !event.data["sources"].isArray())
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            QStringList sources;
+            for (const QJsonValue &v : event.data["sources"].toArray()) sources.append(v.toString());
+            purgeLogs(sources);
             return;
         }
         default:
@@ -1917,6 +1930,16 @@ void Controller::publishZipJobs()
         list.append(m);
     }
     updateControllerData("zipjobs", QVariant(list));
+}
+void Controller::purgeLogs(const QStringList &sources)
+{
+    if (sources.isEmpty())
+    {
+        logError("Controller::purgeLogs - empty source list");
+        return;
+    }
+    mLogger->purgeBySource(sources);
+    wshandler->broadcastLogsReplaced();
 }
 void Controller::OnFileWatcherEvent(const QString &pEvent)
 {
