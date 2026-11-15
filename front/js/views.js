@@ -1396,13 +1396,22 @@ export function buildModuleLogsBody(body, client, moduleName) {
 }
 
 // ---- GlobalDatastore's own backend-wide Logs section -----------------------
-// Full browser - every module that has logged something, plus the minimum
-// level, embedded as a plain settings-screen section (templates/
-// globaldatastore.js) rather than a floating panel: no position to manage,
-// no draggable chrome, it's just always there. The module+level filter
-// here is a real per-module dropdown (built from the log entries' own `c`
-// field), matching the floating panel's original scope before it got
-// split in two - see this section's own header comment.
+// Full browser - every emitter that has logged something (a module, but
+// also Controller, GlobalDatastore itself, the websocket layer, ...) plus
+// the minimum level, embedded as a plain settings-screen section
+// (templates/globaldatastore.js) rather than a floating panel: no
+// position to manage, no draggable chrome, it's just always there.
+//
+// Emitters are a row of toggles (All/None plus one per emitter, each
+// carrying its own worst-level dot) instead of a single-choice dropdown,
+// so several can be watched at once - an emitter isn't necessarily a
+// module (Controller and GlobalDatastore itself log too). Three
+// states drive which emitters pass: "all" and "none" are a single flag
+// (so a brand new emitter that starts logging later is included/excluded
+// without having to touch it by hand), "custom" is the explicit set below
+// - the usual "select all / select none / pick some" idiom. Toggling one
+// emitter while in "all" or "none" switches to "custom" seeded from every
+// currently-known emitter minus/plus the one just clicked.
 const LOG_FILTER_KEY = "ostcore-ui3:logs:filter";
 function loadLogFilter() {
   try { return JSON.parse(localStorage.getItem(LOG_FILTER_KEY)) || {}; } catch (e) { return {}; }
@@ -1410,48 +1419,95 @@ function loadLogFilter() {
 function saveLogFilter(f) {
   try { localStorage.setItem(LOG_FILTER_KEY, JSON.stringify(f)); } catch (e) { /* ignore */ }
 }
-const LOG_MODULE_ALL = "__all";
 
 export function buildLogsPanel(client, scope) {
   const filter = loadLogFilter();
   if (!filter.level) filter.level = "0";
+  if (filter.sourcesMode !== "none" && filter.sourcesMode !== "custom") filter.sourcesMode = "all";
+  if (!Array.isArray(filter.sources)) filter.sources = [];
 
   const root = el("div", { class: "log-panel-body" });
+  const sourceBar = el("div", { class: "log-source-filter" });
+  root.appendChild(sourceBar);
   const toolbar = el("div", { class: "log-toolbar" });
-  const moduleSel = el("select", { class: "field-input log-filter-module" });
   const levelSel = buildLevelSelect(filter.level);
-  toolbar.append(moduleSel, levelSel);
+  toolbar.appendChild(levelSel);
   root.appendChild(toolbar);
 
   const list = el("div", { class: "log-panel-list" });
   root.appendChild(list);
 
+  function sourceSelected(src) {
+    if (filter.sourcesMode === "all") return true;
+    if (filter.sourcesMode === "none") return false;
+    return filter.sources.includes(src);
+  }
   function passes(entry) {
     if ((entry.l | 0) < (filter.level | 0)) return false;
-    return !filter.module || filter.module === LOG_MODULE_ALL || entry.c === filter.module;
+    return sourceSelected(entry.c || "");
+  }
+  function knownSources(logs) {
+    return [...new Set((logs || []).map((e) => e.c).filter(Boolean))];
+  }
+  function toggleSource(src, logs) {
+    if (filter.sourcesMode === "all") filter.sources = knownSources(logs).filter((s) => s !== src);
+    else if (filter.sourcesMode === "none") filter.sources = [src];
+    else if (filter.sources.includes(src)) filter.sources = filter.sources.filter((s) => s !== src);
+    else filter.sources = [...filter.sources, src];
+    filter.sourcesMode = "custom";
+    saveLogFilter(filter);
+    refresh(client.get(client.topics.logs()));
   }
 
-  // Module options: every module that has actually logged something (built
-  // from the log entries' own `c` field, not the live module list - a
-  // module that's since been unloaded, or the fixed non-module "WS"
-  // source, keeps its own past entries reachable this way), plus "All".
-  // Rebuilt on every log update; the current selection is preserved.
-  scope.subscribe(client.topics.logs(), (logs) => {
-    const sources = [...new Set((logs || []).map((e) => e.c).filter(Boolean))].sort();
-    if (filter.module && filter.module !== LOG_MODULE_ALL && !sources.includes(filter.module)) sources.push(filter.module);
-    const current = moduleSel.value || filter.module || LOG_MODULE_ALL;
-    moduleSel.innerHTML = "";
-    moduleSel.appendChild(el("option", { value: LOG_MODULE_ALL }, t("views.logModuleAll")));
-    for (const src of sources) moduleSel.appendChild(el("option", { value: src }, src));
-    moduleSel.value = [...moduleSel.options].some((o) => o.value === current) ? current : LOG_MODULE_ALL;
-    rebuildLogRows(list, logs, passes);
+  const allBtn = el("button", { class: "btn btn-sm toggle-btn", text: t("views.logSourceAll") });
+  const noneBtn = el("button", { class: "btn btn-sm toggle-btn", text: t("views.logSourceNone") });
+  allBtn.addEventListener("click", () => {
+    filter.sourcesMode = "all"; filter.sources = [];
+    saveLogFilter(filter);
+    refresh(client.get(client.topics.logs()));
+  });
+  noneBtn.addEventListener("click", () => {
+    filter.sourcesMode = "none"; filter.sources = [];
+    saveLogFilter(filter);
+    refresh(client.get(client.topics.logs()));
   });
 
-  moduleSel.addEventListener("change", () => {
-    filter.module = moduleSel.value;
-    saveLogFilter(filter);
-    rebuildLogRows(list, client.get(client.topics.logs()), passes);
-  });
+  // Rebuilt on every log update: the emitter list grows as new ones start
+  // logging, and each one's own badge dot (its current worst level) needs
+  // to stay live too. A custom selection keeps any emitter it names even
+  // if that one has gone quiet (no entries right now) or disappeared
+  // (module unloaded) - same reasoning the old module dropdown already
+  // had for its own current selection.
+  function refresh(logs) {
+    const sources = knownSources(logs);
+    for (const s of filter.sources) if (!sources.includes(s)) sources.push(s);
+    sources.sort();
+
+    const worstBySource = new Map();
+    for (const e of logs || []) {
+      if (!e.c) continue;
+      if ((e.l | 0) > (worstBySource.get(e.c) || 0)) worstBySource.set(e.c, e.l | 0);
+    }
+
+    sourceBar.innerHTML = "";
+    allBtn.classList.toggle("active", filter.sourcesMode === "all");
+    noneBtn.classList.toggle("active", filter.sourcesMode === "none");
+    sourceBar.append(allBtn, noneBtn);
+    for (const src of sources) {
+      const worst = worstBySource.get(src) || 0;
+      const dot = el("span", { class: "log-source-dot" });
+      if (worst === 2) dot.classList.add("level-warning");
+      else if (worst === 3) dot.classList.add("level-error");
+      else if (worst >= 4) dot.classList.add("level-critical");
+      const btn = el("button", { class: "btn btn-sm toggle-btn" + (sourceSelected(src) ? " active" : "") }, [src, dot]);
+      btn.addEventListener("click", () => toggleSource(src, logs));
+      sourceBar.appendChild(btn);
+    }
+
+    rebuildLogRows(list, logs, passes);
+  }
+
+  scope.subscribe(client.topics.logs(), refresh);
   levelSel.addEventListener("change", () => {
     filter.level = levelSel.value;
     saveLogFilter(filter);
