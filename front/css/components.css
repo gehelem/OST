@@ -637,10 +637,15 @@ input[type="range"]::-moz-range-thumb {
 /* ----------------------------------------------------------------- logs */
 .log-toolbar { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 
-/* ---------------------------------------------------- floating log panel
- * (views.js's renderLogPanel(), #top-right's own log button in app.js) -
- * same colour-by-level convention as .log-table above, compact rows
- * instead of a table (ostnoctua's web/log.js's own .w-log-row shape). */
+/* --------------------------------------------------------- log sections
+ * Shared by the per-module floating panel (views.js's
+ * buildModuleLogsBody(), one per module like Values/Tilt - app.js's own
+ * Panels.make() call) and GlobalDatastore's own embedded backend-wide
+ * Logs section (buildLogsPanel()) - same colour-by-level convention as
+ * .log-table above, compact rows instead of a table (ostnoctua's
+ * web/log.js's own .w-log-row shape). .log-filter-module only exists in
+ * the latter - the per-module panel has no module picker, it's always
+ * exactly the one module that owns it. */
 .log-panel-body { display: flex; flex-direction: column; gap: var(--space-2); }
 .log-panel-body .log-toolbar { margin-bottom: 0; }
 .log-panel-body .log-filter-module { flex: 1 1 auto; min-width: 0; }

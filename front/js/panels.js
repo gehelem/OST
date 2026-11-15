@@ -362,8 +362,12 @@ function startResize(panel, id, ev, sc) {
  * collapsed }. `collapsed: true` is only the first-ever-render default
  * (e.g. a detail panel meant to start hidden behind its own quicknav
  * button) — the user's own later choice always overrides it afterwards.
- * `persistent: true` panels survive clear() - the always-on log panel
- * (views.js's renderLogPanel(), ostnoctua's own OstLog) is the first one.
+ * `persistent: true` panels survive clear() instead of being torn down
+ * on every module switch - a single shared instance under one fixed
+ * scope ("__app" by default) rather than per-module ones. Not currently
+ * used by anything (the log panel that used to be the one example is now
+ * a plain per-module panel, views.js's buildModuleLogsBody()), but kept
+ * as a real capability for whatever future screen actually needs it.
  */
 export function make(opts) {
   const id = opts.id;
@@ -560,7 +564,7 @@ function clampBottomIntoView(panel) {
 // Looks a panel up by id directly in the layer's own DOM, not the `live`
 // array - `live` only ever holds non-persistent panels (make()'s own
 // `if (!opts.persistent) live.push(panel)`), so a lookup through it alone
-// would never find the persistent log panel (views.js's renderLogPanel()).
+// would miss any persistent one.
 function findPanel(id) {
   return layer.querySelector('.panel-float[data-panel="' + id + '"]');
 }
@@ -576,8 +580,8 @@ export function isPanelVisible(id) {
  * Collapses every currently-visible panel of the active scope. `live`
  * already only ever holds the current scope's non-persistent panels
  * (make()'s own `if (!opts.persistent) live.push`, reset on every
- * Panels.clear() scope change), so nothing extra to filter out - the
- * persistent log panel is untouched. Goes through togglePanel() for each
+ * Panels.clear() scope change), so nothing extra to filter out - any
+ * persistent panel is untouched. Goes through togglePanel() for each
  * one so every usual side effect (state persisted, quicknav button synced
  * via the panelvisibility event) stays correct. Paired with
  * showAllPanels()/allPanelsHidden() below - app.js's own hide/show

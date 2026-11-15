@@ -1131,7 +1131,7 @@ export function mount(client, moduleName) {
     // safe, since it's never actually CALLED until well after this whole
     // function has finished running (a user interaction), by which point
     // `sky` is long since set. Same forward-reference pattern app.js's own
-    // logToggleEl listener already relies on (see its own comment).
+    // moduleLogsToggleEl listener already relies on (see its own comment).
     // `setSimTime` itself is a hoisted function declaration, so passing it
     // here by value (not wrapped the same way) is already safe regardless
     // of where it's textually defined below.

@@ -9,7 +9,7 @@
 // screen of its own here.
 
 import { el, icon, iconButton, moduleIcon, statusDot, updateStatusDot } from "./dom.js";
-import { togglePanel, isPanelVisible, make as makePanel } from "./panels.js";
+import { togglePanel, isPanelVisible } from "./panels.js";
 import { t } from "./i18n.js";
 // Reused as-is on the Home dashboard's bigger focus/guider cards (Gilles,
 // 2026-10-05: "mets les graphes correspondants" then "Focus: values/curve /
@@ -32,8 +32,8 @@ import { MAP_ITEMS as INSPECTOR_MAP_ITEMS } from "./templates/inspector.js";
 import { buildMonitorGraphPanel } from "./templates/monitor.js";
 
 // index == the wire's own `l` field (server-messages.en.md's "l" message:
-// 0 Debug, 1 Info, 2 Warning, 3 Error, 4 Critical) - used by
-// renderLogPanel() below, the always-on floating log panel.
+// 0 Debug, 1 Info, 2 Warning, 3 Error, 4 Critical) - used by the logs
+// sections further down.
 const LOG_LEVELS = ["debug", "info", "warning", "error", "critical"];
 
 // Horizontal module bar (ostnoctua's .on-modbar/.on-mod, see panels.css) —
@@ -124,36 +124,51 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
     // Global-state dot (Gilles, 2026-09-27): the same "signals.state" light
     // element the module's own header panel already shows (see render.js's
     // renderProperty()), so a module in trouble is visible without opening
-    // it. Not every module declares "signals" (a handful, e.g.
-    // GlobalDatastore, don't call Basemodule::setStateEvent() at all) — for
-    // those the dot just stays absent (.hidden) rather than showing a fake
-    // standby color. Subscribes directly to the "signals" *property*, not
-    // topics.module(name) (Gilles, 2026-09-27: "cette bubulle devrait
-    // s'abonner a nomDuModule.signals(.state)") — topics.module() only
-    // fires on module add/remove/profile events (see datastore.js's own
-    // doc comment on it), never on an element value change (ea/ee), which
-    // is exactly how "state" itself updates; only topics.property() covers
-    // that.
+    // it. GlobalDatastore doesn't declare "signals" (it never calls
+    // Basemodule::setStateEvent()) - this dot would just stay absent
+    // (.hidden) there forever, so it's repurposed below instead: the worst
+    // level among this backend's own log entries, now that Settings hosts
+    // that backend's full Logs section (same level-warning/error/critical
+    // vocabulary the per-module quicknav logs badge uses - app.js's own
+    // updateModuleLogsBadge() - not the signals-state one every other
+    // module's dot uses here). Subscribes directly to the "signals"
+    // *property* for the normal case, not topics.module(name) - that one
+    // only fires on module add/remove/profile events (see datastore.js's
+    // own doc comment on it), never on an element value change (ea/ee),
+    // which is exactly how "state" itself updates; only topics.property()
+    // covers that.
     const dot = statusDot(0);
     dot.classList.add("mod-btn-dot", "hidden");
-    // client.subscribe() fires immediately with the current value (same
-    // convention as renderProperty()'s own subscription), so no separate
-    // initial call is needed here.
-    disposers.push(client.subscribe(client.topics.property(name, "signals"), (prop) => {
-      const state = prop && prop.elements && prop.elements.state;
-      dot.classList.toggle("hidden", !state);
-      if (state) updateStatusDot(dot, state.value);
-    }));
-    // Loaded profile name (Gilles, 2026-10-16: "sous le libelle du module le
-    // nom du profil charge") - a second small line under the module label,
+    // GlobalDatastore isn't a module instance someone names or loads a
+    // profile into like the rest of this bar - icon only, no text.
+    const iconOnly = mod && mod.infos && mod.infos.template === "globaldatastore";
+    if (iconOnly) {
+      dot.classList.add("log-badge-dot");
+      disposers.push(client.subscribe(client.topics.logs(), (logs) => {
+        let worst = 0;
+        for (const e of logs || []) if ((e.l | 0) > worst) worst = e.l | 0;
+        dot.classList.remove("level-warning", "level-error", "level-critical");
+        dot.classList.toggle("hidden", worst < 2);
+        if (worst === 2) dot.classList.add("level-warning");
+        else if (worst === 3) dot.classList.add("level-error");
+        else if (worst >= 4) dot.classList.add("level-critical");
+      }));
+    } else {
+      // client.subscribe() fires immediately with the current value (same
+      // convention as renderProperty()'s own subscription), so no separate
+      // initial call is needed here.
+      disposers.push(client.subscribe(client.topics.property(name, "signals"), (prop) => {
+        const state = prop && prop.elements && prop.elements.state;
+        dot.classList.toggle("hidden", !state);
+        if (state) updateStatusDot(dot, state.value);
+      }));
+    }
+    // Loaded profile name - a second small line under the module label,
     // same module.profile.name the "has-changes" dot below already reads.
     // Starts empty/.hidden: a module can be loaded with no profile at all
     // (profile.name === ""), and base.css's own .hidden takes care of not
     // reserving blank space for it in that case.
     const profileEl = el("span", { class: "mod-btn-profile hidden" });
-    // GlobalDatastore isn't a module instance someone names or loads a
-    // profile into like the rest of this bar - icon only, no text.
-    const iconOnly = mod && mod.infos && mod.infos.template === "globaldatastore";
     const children = iconOnly ? [dot, icon(moduleIcon(mod))] : [dot, icon(moduleIcon(mod)), el("span", { class: "mod-btn-label", text: label }), profileEl];
     const btn = el("button", { class: "mod-btn" + (activeKey === name ? " active" : "") + (iconOnly ? " mod-btn-icon-only" : ""), title: label, onclick: () => onSelect(client.backendId, name) }, children);
     // Unsaved profile changes (Gilles, 2026-10-15) - same indicator and
@@ -1280,20 +1295,92 @@ export function buildModulesConfPanel(client, scope, { includeConfigurations = t
   return confBody;
 }
 
-// ---- always-on floating log panel ----------------------------------------
-// Gilles, 2026-10-03: "en haut a droite ... ajoute ... un bouton pour la
-// gestion de logs - inspire de ostnoctua pour la forme de la fenetre a
-// afficher: selection du module / selection du niveau du message / quand
-// on clique depuis un module ca selectionne les messages du module /
-// couleur selon niveau du message". Shape mirrors ostnoctua's own
-// web/log.js (OstLog): a persistent floating panel (Panels.make()'s own
-// `persistent: true`, survives module switches, same as ostnoctua's own
-// "always-on" framing) with a module + minimum-level filter toolbar above
-// a scrollable, colour-coded list - but the module filter here is a real
-// per-module dropdown (every module that has actually logged something,
-// built from the log entries' own `c` field) rather than ostnoctua's
-// simpler this-module/all-modules toggle, since Gilles asked for
-// "selection du module" specifically.
+// ---- logs: shared row/level-select building -------------------------------
+// Two different screens used to be one floating panel trying to serve
+// both at once: buildModuleLogsBody() below fills a per-module panel
+// (quicknav's own "this module's messages", no module picker needed -
+// the module is already known), while buildLogsPanel() further down is
+// the full backend-wide browser (module + level filters) embedded in
+// GlobalDatastore's own Logs section. Only the row rendering and the
+// level <select> are actually identical between the two, so just those
+// are shared.
+function buildLogRow(entry) {
+  return el("div", { class: "log-panel-row log-" + (LOG_LEVELS[entry.l] || "info") }, [
+    el("span", { class: "log-panel-time", text: String(entry.d || "").replace(/^.*[ T]/, "").slice(0, 8) }),
+    el("span", { class: "log-panel-src", text: entry.c || "" }),
+    el("span", { class: "log-panel-msg", text: entry.t || "" }),
+  ]);
+}
+// Newest first (reversed from the wire's own append order) so the most
+// recent entry is visible without scrolling, and the "stay pinned so new
+// entries remain visible without having to re-scroll" check flips from
+// atBottom to atTop to match: new rows now land at the TOP, not the
+// bottom.
+function rebuildLogRows(list, logs, passes) {
+  const atTop = list.scrollTop < 24;
+  list.innerHTML = "";
+  for (const entry of (logs || []).filter(passes).slice().reverse()) list.appendChild(buildLogRow(entry));
+  if (atTop) list.scrollTop = 0;
+}
+function buildLevelSelect(initialValue) {
+  const levelSel = el("select", { class: "field-input log-filter-level" });
+  for (const [key, label] of [
+    ["0", t("views.logLevelAll")], ["1", t("views.logLevelInfo")], ["2", t("views.logLevelWarning")],
+    ["3", t("views.logLevelError")], ["4", t("views.logLevelCritical")],
+  ]) {
+    levelSel.appendChild(el("option", { value: key }, label));
+  }
+  levelSel.value = initialValue;
+  return levelSel;
+}
+
+// ---- per-module floating logs panel ----------------------------------------
+// A plain Panels.make() panel like any other module panel (Values, Tilt,
+// ...) rather than a persistent cross-module singleton - app.js's own
+// module-mount code calls Panels.setScope()+this, same (backendId,
+// moduleName) scope every other panel of that module already uses, so
+// its position and collapsed/visible state come for free from the same
+// per-module storage, survive a profile reload exactly like Values/Tilt
+// do, and don't leak into whatever module is opened next. No module
+// picker here - always the one module that owns it. Returns an unsub
+// function for the caller's own dispose chain.
+const LOG_LEVEL_KEY = "ostcore-ui3:logs:level";
+export function buildModuleLogsBody(body, client, moduleName) {
+  body.classList.add("log-panel-body");
+
+  let level = "0";
+  try { level = localStorage.getItem(LOG_LEVEL_KEY) || "0"; } catch (e) { /* ignore */ }
+
+  const toolbar = el("div", { class: "log-toolbar" });
+  const levelSel = buildLevelSelect(level);
+  toolbar.appendChild(levelSel);
+  body.appendChild(toolbar);
+
+  const list = el("div", { class: "log-panel-list" });
+  body.appendChild(list);
+
+  function passes(entry) {
+    if ((entry.l | 0) < (level | 0)) return false;
+    return entry.c === moduleName;
+  }
+
+  const unsub = client.subscribe(client.topics.logs(), (logs) => rebuildLogRows(list, logs, passes));
+  levelSel.addEventListener("change", () => {
+    level = levelSel.value;
+    try { localStorage.setItem(LOG_LEVEL_KEY, level); } catch (e) { /* ignore */ }
+    rebuildLogRows(list, client.get(client.topics.logs()), passes);
+  });
+  return unsub;
+}
+
+// ---- GlobalDatastore's own backend-wide Logs section -----------------------
+// Full browser - every module that has logged something, plus the minimum
+// level, embedded as a plain settings-screen section (templates/
+// globaldatastore.js) rather than a floating panel: no position to manage,
+// no draggable chrome, it's just always there. The module+level filter
+// here is a real per-module dropdown (built from the log entries' own `c`
+// field), matching the floating panel's original scope before it got
+// split in two - see this section's own header comment.
 const LOG_FILTER_KEY = "ostcore-ui3:logs:filter";
 function loadLogFilter() {
   try { return JSON.parse(localStorage.getItem(LOG_FILTER_KEY)) || {}; } catch (e) { return {}; }
@@ -1303,84 +1390,31 @@ function saveLogFilter(f) {
 }
 const LOG_MODULE_ALL = "__all";
 
-export function renderLogPanel(client, initialModule) {
-  const existing = document.querySelector('.panel-float[data-panel="logs"]');
-  if (existing) {
-    // Already built (this is a toggle, not a re-create - the panel is
-    // persistent, it never gets torn down by a module switch). Re-apply
-    // the module filter if the button was clicked from a module's own
-    // view this time, same as a fresh creation would below, then just
-    // show/hide it like any other panel.
-    if (initialModule) {
-      const sel = existing.querySelector(".log-filter-module");
-      if (sel && [...sel.options].some((o) => o.value === initialModule)) {
-        sel.value = initialModule;
-        sel.dispatchEvent(new Event("change"));
-      }
-    }
-    togglePanel("logs");
-    return;
-  }
-
+export function buildLogsPanel(client, scope) {
   const filter = loadLogFilter();
-  if (initialModule) filter.module = initialModule;
   if (!filter.level) filter.level = "0";
 
-  const body = makePanel({
-    id: "logs", title: t("views.logs"), persistent: true,
-    x: Math.max(20, window.innerWidth - 460), y: Math.max(80, window.innerHeight - 340), w: 420,
-  });
-  body.classList.add("log-panel-body");
-
+  const root = el("div", { class: "log-panel-body" });
   const toolbar = el("div", { class: "log-toolbar" });
   const moduleSel = el("select", { class: "field-input log-filter-module" });
-  const levelSel = el("select", { class: "field-input log-filter-level" });
-  for (const [key, label] of [
-    ["0", t("views.logLevelAll")], ["1", t("views.logLevelInfo")], ["2", t("views.logLevelWarning")],
-    ["3", t("views.logLevelError")], ["4", t("views.logLevelCritical")],
-  ]) {
-    const opt = el("option", { value: key }, label);
-    levelSel.appendChild(opt);
-  }
-  levelSel.value = filter.level;
-  toolbar.appendChild(moduleSel);
-  toolbar.appendChild(levelSel);
-  body.appendChild(toolbar);
+  const levelSel = buildLevelSelect(filter.level);
+  toolbar.append(moduleSel, levelSel);
+  root.appendChild(toolbar);
 
   const list = el("div", { class: "log-panel-list" });
-  body.appendChild(list);
+  root.appendChild(list);
 
   function passes(entry) {
     if ((entry.l | 0) < (filter.level | 0)) return false;
     return !filter.module || filter.module === LOG_MODULE_ALL || entry.c === filter.module;
-  }
-  function rebuildRows(logs) {
-    // Gilles, 2026-10-06: "la fenetre de logs (partout sur tous les
-    // modules) doit afficher le dernier message en premier, sinon on est
-    // oblige de scroller pour voir les trucs recents" - newest first
-    // (reversed from the wire's own append order), and the "stay pinned
-    // so new entries remain visible without having to re-scroll" check
-    // flips from atBottom to atTop to match: new rows now land at the
-    // TOP, not the bottom.
-    const atTop = list.scrollTop < 24;
-    list.innerHTML = "";
-    for (const entry of (logs || []).filter(passes).slice().reverse()) {
-      list.appendChild(el("div", { class: "log-panel-row log-" + (LOG_LEVELS[entry.l] || "info") }, [
-        el("span", { class: "log-panel-time", text: String(entry.d || "").replace(/^.*[ T]/, "").slice(0, 8) }),
-        el("span", { class: "log-panel-src", text: entry.c || "" }),
-        el("span", { class: "log-panel-msg", text: entry.t || "" }),
-      ]));
-    }
-    if (atTop) list.scrollTop = 0;
   }
 
   // Module options: every module that has actually logged something (built
   // from the log entries' own `c` field, not the live module list - a
   // module that's since been unloaded, or the fixed non-module "WS"
   // source, keeps its own past entries reachable this way), plus "All".
-  // Rebuilt on every log update; the current selection (including one not
-  // presently in the list, e.g. just set via initialModule) is preserved.
-  client.subscribe(client.topics.logs(), (logs) => {
+  // Rebuilt on every log update; the current selection is preserved.
+  scope.subscribe(client.topics.logs(), (logs) => {
     const sources = [...new Set((logs || []).map((e) => e.c).filter(Boolean))].sort();
     if (filter.module && filter.module !== LOG_MODULE_ALL && !sources.includes(filter.module)) sources.push(filter.module);
     const current = moduleSel.value || filter.module || LOG_MODULE_ALL;
@@ -1388,17 +1422,19 @@ export function renderLogPanel(client, initialModule) {
     moduleSel.appendChild(el("option", { value: LOG_MODULE_ALL }, t("views.logModuleAll")));
     for (const src of sources) moduleSel.appendChild(el("option", { value: src }, src));
     moduleSel.value = [...moduleSel.options].some((o) => o.value === current) ? current : LOG_MODULE_ALL;
-    rebuildRows(logs);
+    rebuildLogRows(list, logs, passes);
   });
 
   moduleSel.addEventListener("change", () => {
     filter.module = moduleSel.value;
     saveLogFilter(filter);
-    rebuildRows(client.get(client.topics.logs()));
+    rebuildLogRows(list, client.get(client.topics.logs()), passes);
   });
   levelSel.addEventListener("change", () => {
     filter.level = levelSel.value;
     saveLogFilter(filter);
-    rebuildRows(client.get(client.topics.logs()));
+    rebuildLogRows(list, client.get(client.topics.logs()), passes);
   });
+
+  return root;
 }

@@ -5,15 +5,15 @@
 // fixed settings-style block than as floating panels someone has to
 // arrange, same DOCKED escape hatch as indipanel.js.
 //
-// Sections, sidebar nav (Gilles, 2026-11-15: a numbered tab row across
-// the top read as a step sequence it never was, and kept wrapping as
-// sections were added): overview (incl. the setup wizard shortcut) and
-// infos (raw dump) stand alone, the rest cluster into two groups -
-// setup (INDI server & drivers, equipment/optics/locations) and manage
-// (load/unload modules, named configurations, file export).
+// Sections, sidebar nav (a numbered tab row across the top read as a
+// step sequence it never was, and kept wrapping as sections were
+// added): overview (incl. the setup wizard shortcut) and infos (raw
+// dump) stand alone, the rest cluster into two groups - setup (INDI
+// server & drivers, equipment/optics/locations) and manage (load/unload
+// modules, named configurations, file export, backend-wide logs).
 
 import { renderProperty, renderInfosTab, updateQuickNav, getDisableTemplates, setDisableTemplates } from "../render.js";
-import { buildIndiPanel, buildModulesConfPanel, buildConfigurationsPanel } from "../views.js";
+import { buildIndiPanel, buildModulesConfPanel, buildConfigurationsPanel, buildLogsPanel } from "../views.js";
 import { buildFileExportPanel } from "../fileexport.js";
 import { openSetupWizard } from "../wizard.js";
 import { el, icon } from "../dom.js";
@@ -132,6 +132,7 @@ export function mount(client, moduleName, onTemplateToggle) {
     { id: "modules", label: t("views.globalDatastoreModulesTab"), node: buildModulesConfPanel(client, scope, { includeConfigurations: false }), group: "manage" },
     { id: "configurations", label: t("views.configurations"), node: configurationsNode, group: "manage" },
     { id: "files", label: t("views.globalDatastoreFilesTab"), node: buildFileExportPanel(client, scope), group: "manage" },
+    { id: "logs", label: t("views.logs"), node: buildLogsPanel(client, scope), group: "manage" },
     { id: "infos", label: t("common.moduleInfo"), node: infosNode, group: null },
   ];
   const GROUP_LABELS = { setup: t("views.globalDatastoreGroupSetup"), manage: t("views.globalDatastoreGroupManage") };
@@ -163,7 +164,7 @@ export function mount(client, moduleName, onTemplateToggle) {
   // Persisted across remounts (leaving/reopening this module, reload)
   // the same way lastview/theme/zoom already are - otherwise every visit
   // silently drops back to Overview, which reads as a bug once there are
-  // seven sections instead of one scrolling panel.
+  // several sections instead of one scrolling panel.
   const TAB_KEY = "ostcore-ui3.globaldatastore.tab";
   let stored = null;
   try { stored = localStorage.getItem(TAB_KEY); } catch (e) { /* ignore */ }

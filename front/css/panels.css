@@ -259,13 +259,12 @@
 #login-toggle.grant-readonly { color: var(--busy); }
 #login-toggle.grant-full { color: var(--ok); }
 
-/* Log button (#top-right): same corner-dot badge type as a module button's
- * own global-state dot (.mod-btn-dot above, same .status-dot base) -
- * Gilles, 2026-10-03: "le bouton doit avoir le meme type de pastille que
- * les boutons de modules selon le niveau le plus eleve de tous les
- * messages (jaune=warning orange=error rouge=critical rien sinon)". Colour
- * classes of its own (app.js computes which, from the log buffer's own
- * worst level) rather than reusing .status-ok/.status-busy/.status-error -
+/* Per-module logs button (#quicknav-actions): same corner-dot badge type
+ * as a module button's own global-state dot (.mod-btn-dot above, same
+ * .status-dot base), but coloured from the worst level among this
+ * module's own log entries (jaune=warning orange=error rouge=critical,
+ * rien sinon - app.js's own updateModuleLogsBadge()). Colour classes of
+ * its own rather than reusing .status-ok/.status-busy/.status-error -
  * those are a different, 4-state vocabulary (standby/ok/busy/error) with
  * no "nothing above warning" case, and no yellow at all. */
 .log-badge-dot { position: absolute; top: 5px; right: 5px; margin-right: 0; }
@@ -274,7 +273,7 @@
 .log-badge-dot.level-critical { background: var(--error); box-shadow: 0 0 8px rgba(var(--error-rgb), 0.5); }
 
 /* ------------------------------------------------------- connection widget
- * A plain .icon-chip (same 36x36 size as theme-toggle/log-toggle) - Gilles,
+ * A plain .icon-chip (same 36x36 size as theme-toggle) - Gilles,
  * 2026-10-03: "diminue la taille du bouton connection = taille identique
  * au toggle jour/nuit, juste icone power_settings_new ... avec la couleur
  * qui change en fonction de l'etat de la connection (pas de libelle)".
