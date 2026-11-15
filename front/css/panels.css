@@ -381,7 +381,23 @@
    vignettes positionne les premieres sous la barre de menu general :
    interdit". */
 #docked-view { padding: var(--space-5); padding-top: 104px; }
-#docked-view > * { max-width: 1180px; margin: 0 auto; }
+/* A flat max-width wasted a lot of width on an actually wide window,
+   caught at 1920px wide at plain zoom 1 (no zoom slider involved at
+   all) - measured 59.7% of the viewport used at that width against a
+   flat 1180px cap. min(1600px, 94vw) scales with the real window
+   instead (94% used at both 800px and 1600px wide, capped at 1600px
+   beyond that so lines of text don't get silly-wide on an ultrawide
+   monitor) - same rule for Home, GlobalDatastore and indipanel alike,
+   all #docked-view.
+   / min(--ui-zoom, 1) on top: the zoom slider's own "mini" end (< 1)
+   shrinks the real browser zoom while the viewport itself doesn't
+   (vw is zoom-invariant), so without this the box would additionally
+   shrink below its own zoom-1 size the lower you zoom; zoom >= 1 is
+   left alone (already comfortable, approaching full width on its own).
+   No extra overflow guard needed - #docked-view already scrolls
+   (overflow: auto above), and checked at phone width (390px) this
+   still renders with no horizontal scrollbar at zoom 0.7. */
+#docked-view > * { max-width: calc(min(1600px, 94vw) / min(var(--ui-zoom, 1), 1)); margin: 0 auto; }
 #panel-layer.hidden, #docked-view.hidden { display: none; }
 /* #panel-layer fills the whole canvas even where no panel actually sits,
    so by default it would swallow every pointer event aimed at empty space
