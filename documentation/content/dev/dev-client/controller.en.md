@@ -24,6 +24,8 @@ The controller is the server component that loads the modules and drives the emb
 | `indiconfigurations` | Saved INDI driver configurations: object `configuration name → list of driver labels` |
 | `systemwatcher` | Server load, see below |
 | `files`, `folders` | Copy of `d.files.files` and `d.files.folders`, see [File system](#fichiers) |
+| `selecteditems` | Webroot paths currently picked for export, see [File export](#file-export) |
+| `zipjobs` | Export jobs (running and finished), see [File export](#file-export) |
 
 {{% notice style="warning" title="`profiles` keying: not the library name as-is, not `infos.template`" %}}
 `profiles` is keyed by the module's **library name** (the same string passed as `lib` to [`ML`]({{% relref "client-messages.en.md" %}}#ml), i.e. the key in `controllerdata.libraries` with the `libost` prefix stripped) — but transformed: **first letter uppercased, the rest lowercased** (`"focus"` → `"Focus"`, not a simple capitalize — a library name containing another uppercase letter would still be flattened, e.g. a hypothetical `"myFocus"` → `"Myfocus"`). This key is neither the module's instance name/label, nor necessarily identical to `infos.template` (they usually match in practice, but the two are set independently and nothing in the protocol guarantees it).
@@ -207,10 +209,46 @@ Each message carries exactly one path (N files = N messages) — see [`af`/`df`/
 
 After the per-path messages, the server sends [`uc`]({{% relref "server-messages.en.md" %}}#uc) `files` and/or `folders` with the complete updated list — but only for whichever of the two actually changed on this pass, never unconditionally. A client can therefore either apply the per-path events incrementally, or simply replace its list(s) with the matching `uc` message(s).
 
-### Building a file URL
+### Building a file URL {#building-a-file-url}
 
 The paths in `files` are relative to the webroot and start with `/`. A file's URL is the server's media base URL (`http(s)://hostname/ostmedia/`, see the "Media URLs" note of the [Data model]({{% relref "structure.en.md" %}})) followed by the path. Mind the leading `/`: concatenating it to a base that already ends with `/` gives a double `//`.
 
 ### What the event does not do
 
 The server detects the **addition, removal and renaming** of files, not a change to the content of an existing file: an image rewritten under the same name produces no event. This is the case for the modules' preview images, whose URL stays identical on every shot: a client must add a cache-busting parameter (`?t=` + timestamp) when it reloads an image after an update of its property.
+
+## File export {#file-export}
+
+A server-wide selection of webroot paths (files and/or folders, same convention as `folders`/`files` above) that can be zipped up and downloaded - independent of the folder/file browsing above, and of any module.
+
+| Command | Effect |
+|---|---|
+| [`FA`]({{% relref "client-messages.en.md" %}}#fa) | Add/remove one path from the selection |
+| [`FC`]({{% relref "client-messages.en.md" %}}#fc) | Clear the selection |
+| [`FZ`]({{% relref "client-messages.en.md" %}}#fz) | Snapshot the selection and start a new zip job |
+
+`controllerdata.selecteditems` (a plain list of paths) tracks the current selection, updated on every `FA`/`FC`. It is left untouched by `FZ`, so a second, independent job can be started right away from the same or an adjusted selection.
+
+`controllerdata.zipjobs` is the list of export jobs, running and finished:
+
+```json
+"zipjobs": [
+  { "id": "3", "state": "running", "link": "", "createdat": 1731600000000 },
+  { "id": "2", "state": "done", "link": "/exports/export-2.zip", "createdat": 1731599000000 }
+]
+```
+
+| Field | Content |
+|---|---|
+| `id` | Job identifier, unique for the server's lifetime |
+| `state` | `running`, `done` or `error` |
+| `link` | Webroot-relative path of the finished archive, see [Building a file URL](#building-a-file-url) - empty until `done` |
+| `createdat` | Epoch milliseconds, when the job was started |
+
+{{% notice style="tip" title="No dedicated job-completion message" %}}
+Like `YA`/`YZ` for the embedded INDI server, there is no acknowledgment of a job's own completion beyond the `uc` `zipjobs` update that happens to carry its new `state` - a client watching one job has to re-check `zipjobs` as a whole each time it changes, not just whatever triggered the update.
+{{% /notice %}}
+
+{{% notice style="note" title="Finished jobs are not cleaned up yet" %}}
+A job's entry and its archive both stay around indefinitely once `done` - there is no expiry or manual removal yet. Large or repeated exports accumulate in `/exports` like any other webroot content.
+{{% /notice %}}

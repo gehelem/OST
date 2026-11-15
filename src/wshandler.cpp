@@ -373,6 +373,22 @@ void WShandler::setTranslateManager(OST::TranslateManager* translator)
     mTranslater = translator;
 }
 
+void WShandler::setLogger(OST::Logger* logger)
+{
+    mLogger = logger;
+}
+
+void WShandler::broadcastLogsReplaced()
+{
+    if (!mLogger) return;
+    for (QWebSocket *client : m_clients)
+    {
+        QJsonObject obj;
+        obj["lr"] = mLogger->getJsonHistory(mClientLanguage.value(client, "en"));
+        sendJsonMessage(obj, client);
+    }
+}
+
 void WShandler::setClientLanguage(QWebSocket* client, const QString &language)
 {
     if (client && !language.isEmpty())

@@ -237,6 +237,20 @@ export class Connection {
   /** Server-wide: changes the watched folder for every connected client (controller.en.md). */
   selectFolder(folder) { this.send("FS", { folder }); }
 
+  // ---- file export (controller.en.md#file-export) --------------------------
+
+  /** Server-wide: adds/removes one webroot path from the export selection. */
+  toggleSelectedItem(item, selected) { this.send("FA", { item, selected }); }
+  /** Clears the whole export selection. */
+  clearSelection() { this.send("FC", {}); }
+  /** Snapshots the current selection and starts a new zip job; the selection itself is left untouched. */
+  startZipExport() { this.send("FZ", {}); }
+
+  // ---- logs (server-messages.en.md#lr) --------------------------------------
+
+  /** Removes every logged message from the given emitters (module name, or a non-module context like "CT"/"GlobalDatastore"). The server answers with a full "lr" replace, not a local removal. */
+  purgeLogs(sources) { this.send("LP", { sources }); }
+
   // ---- embedded INDI server control -----------------------------------------
 
   indiStart() { this.send("YA", {}); }

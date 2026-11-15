@@ -24,6 +24,8 @@ Der Controller ist die Komponente des Servers, die die Module lädt und den eing
 | `indiconfigurations` | Gespeicherte INDI-Treiberkonfigurationen: Objekt `Konfigurationsname → Liste von Treiber-Labels` |
 | `systemwatcher` | Serverlast, siehe unten |
 | `files`, `folders` | Kopie von `d.files.files` und `d.files.folders`, siehe [Dateisystem](#fichiers) |
+| `selecteditems` | Aktuell für den Export ausgewählte Webroot-Pfade, siehe [Dateiexport](#file-export) |
+| `zipjobs` | Export-Aufträge (laufend und abgeschlossen), siehe [Dateiexport](#file-export) |
 
 {{% notice style="warning" title="`profiles`-Schlüssel: weder der rohe Bibliotheksname noch `infos.template`" %}}
 `profiles` wird über den **Bibliotheksnamen** des Moduls indiziert (derselbe String, der als `lib` an [`ML`]({{% relref "client-messages.de.md" %}}#ml) übergeben wird, also der Schlüssel in `controllerdata.libraries` ohne das `libost`-Präfix) — allerdings transformiert: **erster Buchstabe groß, der Rest klein** (`"focus"` → `"Focus"`, keine einfache Großschreibung des ersten Buchstabens — ein Bibliotheksname mit einem weiteren Großbuchstaben würde trotzdem eingeebnet, z. B. ein hypothetisches `"myFocus"` → `"Myfocus"`). Dieser Schlüssel ist weder der Instanzname/das Label des Moduls, noch notwendigerweise identisch mit `infos.template` (beide stimmen in der Praxis meist überein, werden aber unabhängig gesetzt, und nichts im Protokoll garantiert eine Übereinstimmung).
@@ -207,10 +209,46 @@ Jede Nachricht trägt genau einen Pfad (N Dateien = N Nachrichten) — siehe [`a
 
 Nach den Pfad-Nachrichten sendet der Server [`uc`]({{% relref "server-messages.de.md" %}}#uc)-Nachrichten `files` und/oder `folders` mit der vollständigen aktualisierten Liste — aber nur für das, was sich bei diesem Durchlauf tatsächlich geändert hat, nie bedingungslos. Ein Client kann also entweder die Pfad-Ereignisse laufend anwenden oder seine Liste(n) einfach mit der/den passenden `uc`-Nachricht(en) ersetzen.
 
-### Die URL einer Datei bilden
+### Die URL einer Datei bilden {#building-a-file-url}
 
 Die Pfade in `files` sind relativ zum Webroot und beginnen mit `/`. Die URL einer Datei ist die Basis-URL der Medien des Servers (`http(s)://hostname/ostmedia/`, siehe den Hinweis „URLs media“ im [Datenmodell]({{% relref "structure.de.md" %}})) gefolgt vom Pfad. Vorsicht beim führenden `/`: an eine Basis angehängt, die schon mit `/` endet, ergibt es ein doppeltes `//`.
 
 ### Was das Ereignis nicht leistet
 
 Der Server erkennt das **Hinzufügen, Löschen und Umbenennen** von Dateien, nicht die Änderung des Inhalts einer bestehenden Datei: ein unter demselben Namen neu geschriebenes Bild löst kein Ereignis aus. Das gilt für die Vorschaubilder der Module, deren URL bei jeder Aufnahme identisch bleibt: ein Client muss einen Cache-Busting-Parameter (`?t=` + Zeitstempel) anhängen, wenn er ein Bild nach einer Aktualisierung seiner Property neu lädt.
+
+## Dateiexport {#file-export}
+
+Eine serverweite Auswahl von Webroot-Pfaden (Dateien und/oder Ordner, gleiche Konvention wie `folders`/`files` oben), die gezippt und heruntergeladen werden kann - unabhängig von der Ordner-/Dateinavigation oben und von jedem Modul.
+
+| Befehl | Wirkung |
+|---|---|
+| [`FA`]({{% relref "client-messages.de.md" %}}#fa) | Einen Pfad der Auswahl hinzufügen/entfernen |
+| [`FC`]({{% relref "client-messages.de.md" %}}#fc) | Auswahl leeren |
+| [`FZ`]({{% relref "client-messages.de.md" %}}#fz) | Schnappschuss der Auswahl erstellen und neuen Zip-Auftrag starten |
+
+`controllerdata.selecteditems` (eine einfache Liste von Pfaden) verfolgt die aktuelle Auswahl, aktualisiert bei jedem `FA`/`FC`. Sie bleibt von `FZ` unverändert, sodass sofort ein zweiter, unabhängiger Auftrag aus derselben oder einer angepassten Auswahl gestartet werden kann.
+
+`controllerdata.zipjobs` ist die Liste der Export-Aufträge, laufend und abgeschlossen:
+
+```json
+"zipjobs": [
+  { "id": "3", "state": "running", "link": "", "createdat": 1731600000000 },
+  { "id": "2", "state": "done", "link": "/exports/export-2.zip", "createdat": 1731599000000 }
+]
+```
+
+| Feld | Inhalt |
+|---|---|
+| `id` | Auftragskennung, eindeutig für die Lebensdauer des Servers |
+| `state` | `running`, `done` oder `error` |
+| `link` | Webroot-relativer Pfad des fertigen Archivs, siehe [Die URL einer Datei bilden](#building-a-file-url) - leer bis `done` |
+| `createdat` | Epoch-Millisekunden, wann der Auftrag gestartet wurde |
+
+{{% notice style="tip" title="Keine eigene Nachricht für den Abschluss eines Auftrags" %}}
+Wie bei `YA`/`YZ` für den eingebetteten INDI-Server gibt es keine Bestätigung des Abschlusses eines Auftrags über die `uc`-Aktualisierung von `zipjobs` hinaus, die zufällig dessen neuen `state` mitträgt - ein Client, der einen Auftrag beobachtet, muss `zipjobs` bei jeder Änderung als Ganzes erneut prüfen, nicht nur das, was die Aktualisierung ausgelöst hat.
+{{% /notice %}}
+
+{{% notice style="note" title="Abgeschlossene Aufträge werden noch nicht aufgeräumt" %}}
+Der Eintrag eines Auftrags und sein Archiv bleiben beide dauerhaft bestehen, sobald `done` erreicht ist - es gibt noch kein Ablaufdatum oder manuelles Entfernen. Große oder wiederholte Exporte sammeln sich in `/exports` an wie jeder andere Inhalt des Webroots.
+{{% /notice %}}

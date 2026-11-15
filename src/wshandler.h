@@ -40,6 +40,23 @@ class WShandler : public QObject
         void setTranslateManager(OST::TranslateManager* translator);
 
         /**
+         * @brief Give this handler the shared Logger instance, needed to
+         *        rebuild each client's own (re-translated) full history
+         *        after a purge - see broadcastLogsReplaced()
+         * @param logger Pointer to the shared Logger
+         */
+        void setLogger(OST::Logger* logger);
+
+        /**
+         * @brief Sends every connected client its own, freshly
+         *        re-translated copy of the full remaining log history
+         *        (an "lr" message) - called once after Controller purges
+         *        one or more emitters, since a plain "l" push only ever
+         *        adds a single new entry, never removes existing ones
+         */
+        void broadcastLogsReplaced();
+
+        /**
          * @brief Sets the language for a WebSocket client
          * @param client Pointer to the client
          * @param language Language code (fr, en, etc.)
@@ -88,6 +105,7 @@ class WShandler : public QObject
         QJsonObject translateJson(const QJsonObject pJsonObject, const QString &pLng);
 
         OST::TranslateManager* mTranslater = nullptr;
+        OST::Logger* mLogger = nullptr;
 
         QString logLevelToEventType(OST::LogLevel level);
 };

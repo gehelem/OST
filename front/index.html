@@ -35,9 +35,8 @@
       <div id="bg-layer"></div>
       <!-- Always visible now (app.js's renderContentNow() no longer
            toggles a "hidden" class on it) - pointer-events:none
-           (panels.css) when empty, and hosts the persistent log panel
-           (views.js's renderLogPanel()) regardless of which view is
-           active, module or docked. -->
+           (panels.css) when empty, and hosts every module's own floating
+           panels (Values, Tilt, Logs, ...) even over a docked view. -->
       <div id="panel-layer"></div>
       <div id="docked-view" class="hidden"></div>
     </div>
@@ -68,6 +67,19 @@
         <button id="params-toggle" class="icon-chip" title="Parameters" disabled><span class="material-icons">settings</span></button>
         <button id="hide-all-toggle" class="icon-chip" title="Hide all panels"><span class="material-icons">visibility_off</span></button>
         <button id="reorganize-toggle" class="icon-chip" title="Reorganize panels"><span class="material-icons">view_agenda</span></button>
+        <!-- Toggles this module's own logs panel (app.js's own
+             Panels.make() call, views.js's buildModuleLogsBody()) - a
+             plain per-module floating panel like Values/Tilt, not a
+             separate dialog, so no module picker is needed: it's always
+             known here. Badge dot tracks the worst level among THIS
+             module's own messages only (app.js's own
+             updateModuleLogsBadge()), unlike the old #top-right button it
+             replaces, which tracked the whole pool - that pool-wide signal
+             had no other home to move to and is simply gone now. -->
+        <button id="module-logs-toggle" class="icon-chip" title="Logs">
+          <span class="material-icons">list</span>
+          <span id="module-logs-badge-dot" class="status-dot log-badge-dot hidden"></span>
+        </button>
       </div>
     </nav>
     <div id="top-right">
@@ -92,19 +104,6 @@
            other state toggle here. -->
       <button id="top-right-more" class="glass icon-chip" title="More"><span class="material-icons">more_horiz</span></button>
       <div id="top-right-items">
-      <!-- Gilles, 2026-10-03: "en haut a droite, juste avant le bouton
-           d'ajustement de taille, ajoute encore un bouton pour la gestion
-           de logs" - opens the always-on floating log panel (views.js's
-           renderLogPanel()). Badge dot (hidden by default) tracks the
-           worst level currently in the log buffer - app.js's own
-           client.topics.logs() subscription, same "corner dot on a
-           #top-right icon-chip" shape as the login button's own grant
-           colouring above, not the module buttons' .status-dot vocabulary
-           (see panels.css's own comment on that button's dot). -->
-      <button id="log-toggle" class="glass icon-chip" title="Logs">
-        <span class="material-icons">list</span>
-        <span id="log-badge-dot" class="status-dot log-badge-dot hidden"></span>
-      </button>
       <div id="zoom-widget">
         <button id="zoom-toggle" class="glass icon-chip" title="UI size"><span class="material-icons">format_size</span></button>
         <div id="zoom-panel" class="glass zoom-panel hidden">
@@ -132,7 +131,7 @@
              taille identique au toggle jour/nuit, juste icone
              power_settings_new de google, avec la couleur qui change en
              fonction de l'etat de la connection (pas de libelle)" - same
-             .icon-chip base as theme-toggle/log-toggle (36x36, no text),
+             .icon-chip base as theme-toggle (36x36, no text),
              .conn-toggle now only carries the status-based colour (app.js's
              own onStatus()). The status text that used to be visible here
              lives in `title` instead (a tooltip), kept in sync the same

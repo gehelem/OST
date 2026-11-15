@@ -42,9 +42,13 @@ Todas las claves de comandos de cliente están en **MAYÚSCULAS** (ej. `DU`, `SV
 | [`CS`](#cs) | Guardar la configuración actual |
 | [`CD`](#cd) | Eliminar una configuración guardada |
 | [`FS`](#fs) | Elegir la carpeta de archivos vigilada |
+| [`FA`](#fa) | Añadir o quitar un elemento del webroot de la selección de exportación |
+| [`FC`](#fc) | Vaciar la selección de exportación |
+| [`FZ`](#fz) | Comprimir la selección de exportación actual, como un nuevo trabajo |
 | [`ML`](#ml) | Cargar un módulo |
 | [`MK`](#mk) | Descargar un módulo |
 | [`MR`](#mr) | Releer las bibliotecas de módulos instaladas |
+| [`LP`](#lp) | Purgar los mensajes registrados de uno o varios emisores |
 | [`QY`](#qy) | Consultar un módulo (mecanismo inter-módulo, no pensado para el cliente) |
 | [`YA`](#indi) | Iniciar el servidor INDI embebido |
 | [`YZ`](#indi) | Detener el servidor INDI embebido |
@@ -629,6 +633,44 @@ Designa la carpeta cuya lista de archivos publica el servidor (ver [Sistema de a
 ```
 
 El cambio es **global en el servidor** (todos los clientes ven la nueva lista). La ruta no se valida: una carpeta inexistente da una lista vacía.
+
+### `FA` — Añadir o quitar un elemento de la selección de exportación {#fa}
+
+Añade o quita una ruta del webroot (archivo o carpeta, misma convención que `folders`/`files`) de la selección de exportación global del servidor (ver [Exportación de archivos]({{% relref "controller.es.md" %}}#file-export)).
+
+```json
+{ "FA": { "item": "/Sequencer/gam Cyg/LIGHT/Luminance", "selected": true } }
+```
+
+### `FC` — Vaciar la selección de exportación {#fc}
+
+```json
+{ "FC": {} }
+```
+
+### `FZ` — Comprimir la selección de exportación {#fz}
+
+Toma una instantánea de la selección actual e inicia un nuevo trabajo de compresión. La selección en sí no se modifica, así que se puede enviar otro `FZ` inmediatamente para un segundo trabajo independiente, a partir de la misma selección o de una ya ajustada.
+
+```json
+{ "FZ": {} }
+```
+
+---
+
+## Registros
+
+### `LP` — Purgar mensajes registrados {#lp}
+
+Elimina toda entrada del historial registrada por uno o varios emisores - un módulo, pero también un contexto que no es un módulo, como `CT` (Controller) o el propio `GlobalDatastore`. El servidor responde enviando a cada cliente conectado su propio mensaje [`lr`]({{% relref "server-messages.es.md" %}}#lr), recién retraducido, con todo el historial restante - los clientes reemplazan toda su lista de registros en bloque en lugar de eliminar las entradas ellos mismos.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Campo | Descripción |
+|---|---|
+| `sources` | Array de nombres de emisores (las mismas cadenas que aparecen en el campo `c` de una entrada de registro) cuyos mensajes deben eliminarse |
 
 ---
 

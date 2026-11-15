@@ -55,16 +55,12 @@
    module's own "signals" property, just relocated to the button's corner.
    Absent (.hidden) for modules that never declare a "state" element. */
 .mod-btn-dot { position: absolute; top: 5px; right: 5px; margin-right: 0; }
-/* Unsaved profile changes (module.profile.changed) - same blue/blinking
-   dot as the params gear button's own .icon-chip.has-changes below, so
-   the two read as the same signal (Gilles, 2026-10-15) - top-left corner
-   here, .mod-btn-dot above already owns top-right. */
-.mod-btn.has-changes::after {
-  content: ""; position: absolute; top: 5px; left: 5px;
-  width: 7px; height: 7px; border-radius: 50%;
-  background: #2196f3; box-shadow: 0 0 4px rgba(33, 150, 243, 0.7);
-  animation: pulse-dot 1s ease-in-out infinite;
-}
+/* This module's own worst log level (views.js's renderModbar()) - top-left
+   corner, .mod-btn-dot above already owns top-right. Same .log-badge-dot
+   colour classes as the GlobalDatastore vignette's own equivalent dot
+   (panels.css further down), just repositioned - the compound selector
+   beats that rule's own right-side placement regardless of source order. */
+.mod-btn-log-dot.log-badge-dot { top: 5px; left: 5px; right: auto; margin-right: 0; }
 .mod-btn:hover { color: var(--text-secondary); border-color: var(--accent-dim); }
 .mod-btn:hover .material-icons { transform: scale(1.15); }
 .mod-btn.active {
@@ -79,18 +75,29 @@
   font-size: 9px; letter-spacing: 0.5px; max-width: 56px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* Loaded profile name (Gilles, 2026-10-16) - a dimmer, smaller third line
-   under the label, same truncation recipe. .hidden (base.css) when the
+/* Loaded profile name plus its own "unsaved changes" dot, on the same
+   line (views.js's renderModbar()) rather than a separate corner marker,
+   so the two read together as one fact instead of two unrelated-looking
+   signals. The row (not just the text) is .hidden (base.css) when the
    module has no profile loaded, rather than reserving blank space. */
+.mod-btn-profile-row { display: flex; align-items: center; justify-content: center; gap: 3px; max-width: 56px; }
 .mod-btn-profile {
-  font-size: 8px; color: var(--text-muted); opacity: 0.75; max-width: 56px;
+  font-size: 8px; color: var(--text-muted); opacity: 0.75; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Same blue/blinking marker as the params gear button's own
+   .icon-chip.has-changes (panels.css further down), just a real inline
+   dot here instead of an absolutely-positioned pseudo-element, to sit in
+   the profile row above rather than float over a corner. */
+.mod-btn-changed-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  background: #2196f3; box-shadow: 0 0 4px rgba(33, 150, 243, 0.7);
+  animation: pulse-dot 1s ease-in-out infinite;
 }
 /* Switch-backend button's own per-backend color marker (issue #256,
    Gilles, 2026-11-02) - a plain flow child, not an absolute dot like
-   .mod-btn-dot/.has-changes above, specifically so it doesn't read as
-   another status indicator. Width matches .mod-btn-label's own max-width
-   ("la largeur interne du bouton"). */
+   .mod-btn-dot above, specifically so it doesn't read as another status
+   indicator. Width matches .mod-btn-label's own max-width. */
 .mod-btn-color-bar { width: 44px; height: 6px; border-radius: 3px; }
 
 /* --------------------------------------------------------------- quicknav
@@ -241,8 +248,8 @@
 .icon-chip:disabled { color: var(--text-dim); cursor: not-allowed; opacity: 0.5; }
 .icon-chip.active { color: var(--accent); border-color: var(--accent); box-shadow: var(--shadow-glow); }
 /* Unsaved profile changes (module.profile.changed) — params gear button.
-   Same blue/blinking dot as the modbar's own .mod-btn.has-changes below,
-   so the two visibly read as the same signal (Gilles, 2026-10-15). */
+   Same blue/blinking colour as the modbar's own .mod-btn-changed-dot
+   above, so the two visibly read as the same signal. */
 .icon-chip.has-changes::after {
   content: ""; position: absolute; top: 3px; right: 3px;
   width: 7px; height: 7px; border-radius: 50%;
@@ -259,13 +266,12 @@
 #login-toggle.grant-readonly { color: var(--busy); }
 #login-toggle.grant-full { color: var(--ok); }
 
-/* Log button (#top-right): same corner-dot badge type as a module button's
- * own global-state dot (.mod-btn-dot above, same .status-dot base) -
- * Gilles, 2026-10-03: "le bouton doit avoir le meme type de pastille que
- * les boutons de modules selon le niveau le plus eleve de tous les
- * messages (jaune=warning orange=error rouge=critical rien sinon)". Colour
- * classes of its own (app.js computes which, from the log buffer's own
- * worst level) rather than reusing .status-ok/.status-busy/.status-error -
+/* Per-module logs button (#quicknav-actions): same corner-dot badge type
+ * as a module button's own global-state dot (.mod-btn-dot above, same
+ * .status-dot base), but coloured from the worst level among this
+ * module's own log entries (jaune=warning orange=error rouge=critical,
+ * rien sinon - app.js's own updateModuleLogsBadge()). Colour classes of
+ * its own rather than reusing .status-ok/.status-busy/.status-error -
  * those are a different, 4-state vocabulary (standby/ok/busy/error) with
  * no "nothing above warning" case, and no yellow at all. */
 .log-badge-dot { position: absolute; top: 5px; right: 5px; margin-right: 0; }
@@ -274,7 +280,7 @@
 .log-badge-dot.level-critical { background: var(--error); box-shadow: 0 0 8px rgba(var(--error-rgb), 0.5); }
 
 /* ------------------------------------------------------- connection widget
- * A plain .icon-chip (same 36x36 size as theme-toggle/log-toggle) - Gilles,
+ * A plain .icon-chip (same 36x36 size as theme-toggle) - Gilles,
  * 2026-10-03: "diminue la taille du bouton connection = taille identique
  * au toggle jour/nuit, juste icone power_settings_new ... avec la couleur
  * qui change en fonction de l'etat de la connection (pas de libelle)".
@@ -381,7 +387,23 @@
    vignettes positionne les premieres sous la barre de menu general :
    interdit". */
 #docked-view { padding: var(--space-5); padding-top: 104px; }
-#docked-view > * { max-width: 1180px; margin: 0 auto; }
+/* A flat max-width wasted a lot of width on an actually wide window,
+   caught at 1920px wide at plain zoom 1 (no zoom slider involved at
+   all) - measured 59.7% of the viewport used at that width against a
+   flat 1180px cap. min(1600px, 94vw) scales with the real window
+   instead (94% used at both 800px and 1600px wide, capped at 1600px
+   beyond that so lines of text don't get silly-wide on an ultrawide
+   monitor) - same rule for Home, GlobalDatastore and indipanel alike,
+   all #docked-view.
+   / min(--ui-zoom, 1) on top: the zoom slider's own "mini" end (< 1)
+   shrinks the real browser zoom while the viewport itself doesn't
+   (vw is zoom-invariant), so without this the box would additionally
+   shrink below its own zoom-1 size the lower you zoom; zoom >= 1 is
+   left alone (already comfortable, approaching full width on its own).
+   No extra overflow guard needed - #docked-view already scrolls
+   (overflow: auto above), and checked at phone width (390px) this
+   still renders with no horizontal scrollbar at zoom 0.7. */
+#docked-view > * { max-width: calc(min(1600px, 94vw) / min(var(--ui-zoom, 1), 1)); margin: 0 auto; }
 #panel-layer.hidden, #docked-view.hidden { display: none; }
 /* #panel-layer fills the whole canvas even where no panel actually sits,
    so by default it would swallow every pointer event aimed at empty space

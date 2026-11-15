@@ -46,6 +46,7 @@ Alle vom Server gesendeten Ereignisschlüssel sind **klein geschrieben** (z. B. 
 | [`fl`](#fs) | Profil geladen |
 | [`fc`](#fs) | Profil geändert (nicht gespeicherte Änderungen) |
 | [`l`](#l) | Log-Eintrag |
+| [`lr`](#lr) | Gesamter Protokollverlauf ersetzt (Antwort auf `LP`) |
 | [`uc`](#uc) | Update der Controller-Daten |
 | [`af`](#af) | Datei hinzugefügt |
 | [`df`](#af) | Datei gelöscht |
@@ -580,6 +581,21 @@ Wird für jede vom Server erzeugte Log-Nachricht gesendet. Der Schlüssel ist ge
 | `c` | Kontext/Quelle (Modulname oder `"WS"`) |
 | `t` | Nachrichtentext (übersetzt in die Sprache des Clients) |
 | `l` | Stufe: `0` Debug · `1` Info · `2` Warnung · `3` Fehler · `4` Kritisch |
+
+---
+
+## `lr` — Gesamter Protokollverlauf ersetzt {#lr}
+
+Wird an jeden verbundenen Client gesendet, direkt nach einer [`LP`]({{% relref "client-messages.de.md" %}}#lp)-Löschanfrage - eine Nachricht pro Client, da jede in die Sprache des jeweiligen Clients neu übersetzt wird. Der Schlüssel ist genau `"lr"`, der Wert ist der vollständige verbleibende Verlauf, gleiche Eintragsform wie [`l`](#l) oben. Clients ersetzen ihre gesamte Protokollliste vollständig, statt die gelöschten Einträge selbst zu entfernen - dieselbe Regel "keine clientseitige Änderung, der Server sagt immer, wie der neue Zustand aussieht", der jede andere Nachricht mit vollständigem Ersatz in diesem Protokoll bereits folgt.
+
+```json
+{
+  "lr": [
+    { "d": "2024-01-01T12:00:00.000", "c": "Focus", "t": "Autofocus completed successfully", "l": 1 },
+    { "d": "2024-01-01T12:00:05.000", "c": "Guider", "t": "Guiding started", "l": 1 }
+  ]
+}
+```
 
 ---
 

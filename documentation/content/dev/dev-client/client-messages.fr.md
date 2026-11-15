@@ -42,9 +42,13 @@ Toutes les clés de commandes client sont en **MAJUSCULES** (ex. `DU`, `SV`, `SA
 | [`CS`](#cs) | Sauvegarder la configuration courante |
 | [`CD`](#cd) | Supprimer une configuration sauvegardée |
 | [`FS`](#fs) | Choisir le dossier de fichiers surveillé |
+| [`FA`](#fa) | Ajouter/retirer un élément du webroot à la sélection d'export |
+| [`FC`](#fc) | Vider la sélection d'export |
+| [`FZ`](#fz) | Zipper la sélection d'export courante, comme nouveau job |
 | [`ML`](#ml) | Charger un module |
 | [`MK`](#mk) | Décharger un module |
 | [`MR`](#mr) | Relire les bibliothèques de modules installées |
+| [`LP`](#lp) | Purger les messages de log d'un ou plusieurs émetteurs |
 | [`QY`](#qy) | Interroger un module (mécanisme inter-module, pas destiné au client) |
 | [`YA`](#indi) | Démarrer le serveur INDI embarqué |
 | [`YZ`](#indi) | Arrêter le serveur INDI embarqué |
@@ -629,6 +633,44 @@ Désigne le dossier dont le serveur publie la liste de fichiers (voir [Système 
 ```
 
 Le changement est **global au serveur** (tous les clients voient la nouvelle liste). Le chemin n'est pas validé : un dossier inexistant donne une liste vide.
+
+### `FA` — Basculer un élément de la sélection d'export {#fa}
+
+Ajoute ou retire un chemin du webroot (fichier ou dossier, même convention que `folders`/`files`) de la sélection d'export, globale au serveur (voir [Export de fichiers]({{% relref "controller.fr.md" %}}#file-export)).
+
+```json
+{ "FA": { "item": "/Sequencer/gam Cyg/LIGHT/Luminance", "selected": true } }
+```
+
+### `FC` — Vider la sélection d'export {#fc}
+
+```json
+{ "FC": {} }
+```
+
+### `FZ` — Zipper la sélection d'export {#fz}
+
+Capture la sélection courante et démarre un nouveau job de zip. La sélection elle-même reste inchangée, donc un second `FZ` peut être envoyé immédiatement après pour un deuxième job, indépendant, à partir de la même sélection (ou d'une sélection ajustée depuis).
+
+```json
+{ "FZ": {} }
+```
+
+---
+
+## Logs
+
+### `LP` — Purger les messages de log {#lp}
+
+Retire toutes les entrées de l'historique provenant d'un ou plusieurs émetteurs - un module, mais aussi un contexte non-module comme `CT` (Controller) ou `GlobalDatastore` lui-même. Le serveur répond en envoyant à chaque client connecté son propre message [`lr`]({{% relref "server-messages.fr.md" %}}#lr), fraîchement retraduit, avec l'historique restant complet - les clients remplacent entièrement leur propre liste de logs plutôt que de retirer eux-mêmes les entrées.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Champ | Description |
+|---|---|
+| `sources` | Tableau de noms d'émetteurs (les mêmes chaînes que celles vues dans le champ `c` d'une entrée de log) dont les messages doivent être supprimés |
 
 ---
 
