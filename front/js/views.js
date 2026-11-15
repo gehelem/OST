@@ -163,24 +163,46 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
         if (state) updateStatusDot(dot, state.value);
       }));
     }
-    // Loaded profile name - a second small line under the module label,
-    // same module.profile.name the "has-changes" dot below already reads.
-    // Starts empty/.hidden: a module can be loaded with no profile at all
-    // (profile.name === ""), and base.css's own .hidden takes care of not
-    // reserving blank space for it in that case.
-    const profileEl = el("span", { class: "mod-btn-profile hidden" });
-    const children = iconOnly ? [dot, icon(moduleIcon(mod))] : [dot, icon(moduleIcon(mod)), el("span", { class: "mod-btn-label", text: label }), profileEl];
+    // Second corner dot, top-left - this module's own worst log level
+    // (same level-warning/error/critical vocabulary as the GlobalDatastore
+    // one above, just filtered to this one module's own entries instead of
+    // the whole backend). GlobalDatastore's own dot above already carries
+    // its backend-wide equivalent, no second one needed there.
+    const logDot = iconOnly ? null : statusDot(0);
+    if (logDot) {
+      logDot.classList.add("mod-btn-log-dot", "log-badge-dot", "hidden");
+      disposers.push(client.subscribe(client.topics.logs(), (logs) => {
+        let worst = 0;
+        for (const e of logs || []) if (e.c === name && (e.l | 0) > worst) worst = e.l | 0;
+        logDot.classList.remove("level-warning", "level-error", "level-critical");
+        logDot.classList.toggle("hidden", worst < 2);
+        if (worst === 2) logDot.classList.add("level-warning");
+        else if (worst === 3) logDot.classList.add("level-error");
+        else if (worst >= 4) logDot.classList.add("level-critical");
+      }));
+    }
+    // Loaded profile name plus its own "unsaved changes" dot (same
+    // underlying flag as the params gear button's own has-changes marker,
+    // app.js's updateParamsToggle(), just shown per module here instead of
+    // only for the currently active one) - on the same line as the name
+    // itself rather than a separate corner dot, so the two read together
+    // as one fact ("this profile has unsaved changes") instead of two
+    // unrelated-looking signals. The whole row starts hidden: a module can
+    // be loaded with no profile at all (profile.name === ""), and
+    // base.css's own .hidden takes care of not reserving blank space then.
+    const profileEl = el("span", { class: "mod-btn-profile" });
+    const changedDot = el("span", { class: "mod-btn-changed-dot hidden" });
+    const profileRow = el("div", { class: "mod-btn-profile-row hidden" }, [profileEl, changedDot]);
+    const children = iconOnly
+      ? [dot, icon(moduleIcon(mod))]
+      : [dot, logDot, icon(moduleIcon(mod)), el("span", { class: "mod-btn-label", text: label }), profileRow];
     const btn = el("button", { class: "mod-btn" + (activeKey === name ? " active" : "") + (iconOnly ? " mod-btn-icon-only" : ""), title: label, onclick: () => onSelect(client.backendId, name) }, children);
-    // Unsaved profile changes (Gilles, 2026-10-15) - same indicator and
-    // same underlying flag (module.profile.changed) as the params gear
-    // button's own "has-changes" dot (app.js's updateParamsToggle()), just
-    // shown per module here instead of only for the currently active one.
     disposers.push(client.subscribe(client.topics.module(name), (m) => {
-      btn.classList.toggle("has-changes", !!(m && m.profile && m.profile.changed));
+      changedDot.classList.toggle("hidden", !(m && m.profile && m.profile.changed));
       const profileName = (m && m.profile && m.profile.name) || "";
       profileEl.textContent = profileName;
       profileEl.title = profileName;
-      profileEl.classList.toggle("hidden", !profileName);
+      profileRow.classList.toggle("hidden", !profileName);
     }));
     bar.appendChild(btn);
   }
