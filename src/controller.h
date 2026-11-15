@@ -26,6 +26,22 @@
 // empty.
 static const QString LAST_CONFIGURATION_FILE = "ostserver_lastconfiguration.txt";
 
+// Relative subfolder of the webroot where ZipExportJob writes its archives
+// (FZ, see controller.cpp) - created on demand.
+static const QString ZIP_EXPORTS_SUBFOLDER = "/exports";
+
+// One running or finished `zip` export job (FZ) - id, process and output
+// path are set at launch, state/link once onZipExportFinished() runs.
+struct ZipExportJob
+{
+    QString id;
+    QProcess *process = nullptr;
+    QString outputPath;        // absolute path to the .zip being written
+    QString state;             // "running", "done" or "error"
+    QString link;              // webroot-relative path, set once done
+    qint64  createdAt = 0;     // epoch ms, QDateTime::currentMSecsSinceEpoch()
+};
+
 struct IndiDriverInfo
 {
     QString label;
@@ -106,6 +122,13 @@ class Controller : public QObject
         QStringList mFilesList;
         QStringList mFoldersList;
         QString mSelectedFolder;
+        // Webroot items (files and/or folders, same path convention as
+        // mFilesList/mFoldersList) currently picked for export - FA/FC
+        // below. Left untouched by FZ, so another export can be started
+        // right away from the same or a tweaked selection.
+        QStringList mSelectedItems;
+        QMap<QString, ZipExportJob> mZipJobs;
+        int mNextZipJobId = 0;
         QString mBanner;
         QString mSetAdminPassword;
         int     mSystemWatchInterval;
@@ -167,6 +190,12 @@ class Controller : public QObject
         void logDebug(const QString &message, const QVariantList &args);
         void updateControllerData(QString key, QVariant data);
         void selectFolder(const QString &folder);
+        void toggleSelectedItem(const QString &item, bool selected);
+        void clearSelection();
+        void startZipExport();
+        void onZipExportFinished(const QString &jobId, int exitCode, QProcess::ExitStatus exitStatus);
+        void publishZipJobs();
+        void purgeLogs(const QStringList &sources);
 
         QJsonObject getModulesDump(QString clientgrant, QString clientLanguage);
         QString getBanner(void)

@@ -16,6 +16,8 @@
 #include <sys/statvfs.h>
 #include <QRegularExpression>
 #include <QSet>
+#include <QDir>
+#include <QDateTime>
 #include "model/element/common.h"
 #include "libs/utils/modulejsondumper.h"
 /*!
@@ -82,6 +84,7 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     // Configure WShandler
     wshandler = new WShandler(this, ssl, sslCert, sslKey, _grant);
     wshandler->setTranslateManager(mTranslater);
+    wshandler->setLogger(mLogger);
     connect(wshandler, &WShandler::externalEvent, this, &Controller::onExternalEvent);
     connect(wshandler, &WShandler::clientEvent, this, &Controller::OnClientEvent);
 
@@ -196,6 +199,12 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     // own main()) - skip rather than logging a confusing "Configuration
     // not found" for a load nobody actually asked for.
     if (!_conf.isEmpty()) loadConf(_conf);
+
+    // Export selection/jobs (FA/FC/FZ) - empty at startup, seeded here so
+    // a fresh dump already carries both keys instead of a client having to
+    // treat their absence as "empty" on its own.
+    updateControllerData("selecteditems", QVariant(mSelectedItems));
+    updateControllerData("zipjobs", QVariant(QVariantList()));
 
     //check existing folders
     mSelectedFolder = webroot;
@@ -896,6 +905,38 @@ void Controller::onExternalEvent(OST::ExtEvent event)
         {
             checkModules(true);
             updateControllerData("libraries", _availableModuleLibs);
+            return;
+        }
+        case OST::ExtEvType::FA:
+        {
+            if (!event.data.contains("item") || !event.data.contains("selected"))
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            toggleSelectedItem(event.data["item"].toString(), event.data["selected"].toBool());
+            return;
+        }
+        case OST::ExtEvType::FC:
+        {
+            clearSelection();
+            return;
+        }
+        case OST::ExtEvType::FZ:
+        {
+            startZipExport();
+            return;
+        }
+        case OST::ExtEvType::LP:
+        {
+            if (!event.data.contains("sources") || !event.data["sources"].isArray())
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            QStringList sources;
+            for (const QJsonValue &v : event.data["sources"].toArray()) sources.append(v.toString());
+            purgeLogs(sources);
             return;
         }
         default:
@@ -1777,6 +1818,128 @@ void Controller::selectFolder(const QString &folder)
     mFilesList = files;
     mControllerData["files"] = mFilesList;
     wshandler->onControllerEvent(OST::EvType::uc, "files", QVariant(mFilesList), nullptr);
+}
+void Controller::toggleSelectedItem(const QString &item, bool selected)
+{
+    if (selected)
+    {
+        if (!mSelectedItems.contains(item)) mSelectedItems.append(item);
+    }
+    else
+    {
+        mSelectedItems.removeAll(item);
+    }
+    updateControllerData("selecteditems", QVariant(mSelectedItems));
+}
+void Controller::clearSelection()
+{
+    mSelectedItems.clear();
+    updateControllerData("selecteditems", QVariant(mSelectedItems));
+}
+void Controller::startZipExport()
+{
+    if (mSelectedItems.isEmpty())
+    {
+        logError("Controller::startZipExport - selection is empty");
+        return;
+    }
+
+    // Snapshot now: mSelectedItems is deliberately left untouched after
+    // this, so the client can immediately adjust it and fire another FZ
+    // for a second, independent job without waiting on this one.
+    QStringList snapshot = mSelectedItems;
+
+    QDir exportsDir(_webroot + ZIP_EXPORTS_SUBFOLDER);
+    if (!exportsDir.exists() && !exportsDir.mkpath("."))
+    {
+        logError("Controller::startZipExport - could not create %1", {exportsDir.path()});
+        return;
+    }
+
+    ZipExportJob job;
+    job.id = QString::number(++mNextZipJobId);
+    job.outputPath = exportsDir.filePath("export-" + job.id + ".zip");
+    job.state = "running";
+    job.createdAt = QDateTime::currentMSecsSinceEpoch();
+
+    // Dropping the leading "/" each item already carries (same convention
+    // as mFilesList/mFoldersList) and running zip from the webroot itself
+    // keeps the archive's own internal paths webroot-relative, instead of
+    // embedding the server's absolute filesystem layout. The webroot root
+    // itself is the empty string in that convention ("folders" in
+    // controller.en.md), which zip can't take as-is - "." (the current,
+    // already-webroot directory) is the equivalent argument for it.
+    QStringList relativeItems;
+    for (const QString &item : snapshot)
+    {
+        if (item.isEmpty()) relativeItems.append(".");
+        else relativeItems.append(item.startsWith("/") ? item.mid(1) : item);
+    }
+
+    QProcess *process = new QProcess(this);
+    process->setWorkingDirectory(_webroot);
+    job.process = process;
+    mZipJobs[job.id] = job;
+
+    QString jobId = job.id;
+    connect(process, &QProcess::finished, this, [this, jobId](int exitCode, QProcess::ExitStatus exitStatus)
+    {
+        onZipExportFinished(jobId, exitCode, exitStatus);
+    });
+
+    QStringList args;
+    args << "-r" << job.outputPath << relativeItems;
+    process->start("zip", args);
+
+    publishZipJobs();
+}
+void Controller::onZipExportFinished(const QString &jobId, int exitCode, QProcess::ExitStatus exitStatus)
+{
+    if (!mZipJobs.contains(jobId)) return;
+    ZipExportJob &job = mZipJobs[jobId];
+
+    // zip's own exit code 0 is a clean success; some non-zero codes (e.g.
+    // 12, nothing to do) still leave a usable archive but are treated as
+    // an error here too - good enough for a first version, nothing in the
+    // selection should ever legitimately be unreadable.
+    if (exitStatus == QProcess::NormalExit && exitCode == 0)
+    {
+        job.state = "done";
+        job.link = ZIP_EXPORTS_SUBFOLDER + "/" + QFileInfo(job.outputPath).fileName();
+        logInfo("Controller::onZipExportFinished - job %1 done: %2", {jobId, job.link});
+    }
+    else
+    {
+        job.state = "error";
+        logError("Controller::onZipExportFinished - job %1 failed (exit code %2)", {jobId, QString::number(exitCode)});
+    }
+    job.process->deleteLater();
+    job.process = nullptr;
+    publishZipJobs();
+}
+void Controller::publishZipJobs()
+{
+    QVariantList list;
+    for (const ZipExportJob &job : mZipJobs)
+    {
+        QVariantMap m;
+        m["id"] = job.id;
+        m["state"] = job.state;
+        m["link"] = job.link;
+        m["createdat"] = job.createdAt;
+        list.append(m);
+    }
+    updateControllerData("zipjobs", QVariant(list));
+}
+void Controller::purgeLogs(const QStringList &sources)
+{
+    if (sources.isEmpty())
+    {
+        logError("Controller::purgeLogs - empty source list");
+        return;
+    }
+    mLogger->purgeBySource(sources);
+    wshandler->broadcastLogsReplaced();
 }
 void Controller::OnFileWatcherEvent(const QString &pEvent)
 {

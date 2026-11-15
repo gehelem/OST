@@ -42,9 +42,13 @@ Tutte le chiavi dei comandi client sono in **MAIUSCOLO** (es. `DU`, `SV`, `SA`, 
 | [`CS`](#cs) | Salvare la configurazione corrente |
 | [`CD`](#cd) | Eliminare una configurazione salvata |
 | [`FS`](#fs) | Scegliere la cartella di file sorvegliata |
+| [`FA`](#fa) | Attivare/disattivare un elemento del webroot nella selezione di esportazione |
+| [`FC`](#fc) | Svuotare la selezione di esportazione |
+| [`FZ`](#fz) | Comprimere la selezione di esportazione corrente, come nuovo job |
 | [`ML`](#ml) | Caricare un modulo |
 | [`MK`](#mk) | Scaricare un modulo |
 | [`MR`](#mr) | Rileggere le librerie di moduli installate |
+| [`LP`](#lp) | Eliminare i messaggi registrati da uno o più emittenti |
 | [`QY`](#qy) | Interrogare un modulo (meccanismo inter-modulo, non destinato al client) |
 | [`YA`](#indi) | Avviare il server INDI integrato |
 | [`YZ`](#indi) | Arrestare il server INDI integrato |
@@ -629,6 +633,44 @@ Indica la cartella di cui il server pubblica l'elenco dei file (vedi [File syste
 ```
 
 Il cambiamento è **globale per il server** (tutti i client vedono il nuovo elenco). Il percorso non viene validato: una cartella inesistente dà un elenco vuoto.
+
+### `FA` — Attivare/disattivare un elemento della selezione di esportazione {#fa}
+
+Aggiunge o rimuove un percorso del webroot (file o cartella, stessa convenzione di `folders`/`files`) dalla selezione di esportazione globale per il server (vedi [Esportazione di file]({{% relref "controller.it.md" %}}#file-export)).
+
+```json
+{ "FA": { "item": "/Sequencer/gam Cyg/LIGHT/Luminance", "selected": true } }
+```
+
+### `FC` — Svuotare la selezione di esportazione {#fc}
+
+```json
+{ "FC": {} }
+```
+
+### `FZ` — Comprimere la selezione di esportazione {#fz}
+
+Cattura un'istantanea della selezione corrente e avvia un nuovo job di compressione. La selezione stessa resta inalterata, quindi un altro `FZ` può essere inviato subito dopo per un secondo job indipendente, a partire dalla stessa selezione (o da una selezione modificata nel frattempo).
+
+```json
+{ "FZ": {} }
+```
+
+---
+
+## Log
+
+### `LP` — Eliminare i messaggi registrati {#lp}
+
+Rimuove ogni voce della cronologia registrata da uno o più emittenti - un modulo, ma anche un contesto non di modulo come `CT` (Controller) o `GlobalDatastore` stesso. Il server risponde inviando a ogni client connesso il proprio messaggio [`lr`]({{% relref "server-messages.it.md" %}}#lr), ritradotto al momento, con la cronologia restante completa - i client sostituiscono integralmente la propria lista dei log invece di rimuovere le voci da soli.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Campo | Descrizione |
+|---|---|
+| `sources` | Array di nomi di emittenti (le stesse stringhe presenti nel campo `c` di una voce di log) i cui messaggi devono essere rimossi |
 
 ---
 

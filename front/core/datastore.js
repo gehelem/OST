@@ -38,6 +38,7 @@ const TWO_CHAR_CODES = new Set([
   "fs", "fl", "fc",
   "af", "df", "ad", "dd",
   "qa", "xx", "uc",
+  "lr",
 ]);
 
 function classifyKey(key) {
@@ -264,6 +265,7 @@ export class Datastore {
       case "ld": return this._applyLovDelete(payload);
       case "fs": case "fl": case "fc": return this._applyProfileEvent(payload);
       case "l": return this._applyLog(payload);
+      case "lr": return this._applyLogsReplace(payload);
       case "uc": return this._applyControllerUpdate(payload);
       case "af": case "df": return this._applyFileEvent(code, payload);
       case "ad": case "dd": return this._applyFolderEvent(code, payload);
@@ -552,6 +554,15 @@ export class Datastore {
   _applyLog(entry) {
     this.logs.push(entry);
     if (this.logs.length > 1000) this.logs.shift();
+    this._emit(topics.logs());
+  }
+
+  // Response to a purge request (server-messages.en.md#lr) - the full
+  // remaining history, wholesale replace like every other such message in
+  // this protocol. We never remove entries locally ourselves; the server
+  // always says what the new state is.
+  _applyLogsReplace(logs) {
+    this.logs = logs || [];
     this._emit(topics.logs());
   }
 

@@ -42,9 +42,13 @@ Alle Client-Befehlsschlüssel stehen in **GROSSBUCHSTABEN** (z. B. `DU`, `SV`, `
 | [`CS`](#cs) | Aktuelle Konfiguration speichern |
 | [`CD`](#cd) | Gespeicherte Konfiguration löschen |
 | [`FS`](#fs) | Überwachten Dateiordner wählen |
+| [`FA`](#fa) | Webroot-Element der Export-Auswahl hinzufügen/entfernen |
+| [`FC`](#fc) | Export-Auswahl leeren |
+| [`FZ`](#fz) | Aktuelle Export-Auswahl als neuen Auftrag zippen |
 | [`ML`](#ml) | Modul laden |
 | [`MK`](#mk) | Modul entladen |
 | [`MR`](#mr) | Installierte Modulbibliotheken neu einlesen |
+| [`LP`](#lp) | Protokollierte Nachrichten eines oder mehrerer Emitter löschen |
 | [`QY`](#qy) | Modul abfragen (Inter-Modul-Mechanismus, nicht für Clients gedacht) |
 | [`YA`](#indi) | Eingebetteten INDI-Server starten |
 | [`YZ`](#indi) | Eingebetteten INDI-Server stoppen |
@@ -629,6 +633,44 @@ Bestimmt den Ordner, dessen Dateiliste der Server veröffentlicht (siehe [Dateis
 ```
 
 Die Änderung gilt **global für den Server** (alle Clients sehen die neue Liste). Der Pfad wird nicht validiert: ein nicht existierender Ordner ergibt eine leere Liste.
+
+### `FA` — Ein Element der Export-Auswahl umschalten {#fa}
+
+Fügt einen Webroot-Pfad (Datei oder Ordner, gleiche Konvention wie `folders`/`files`) der serverweiten Export-Auswahl hinzu oder entfernt ihn daraus (siehe [Dateiexport]({{% relref "controller.de.md" %}}#file-export)).
+
+```json
+{ "FA": { "item": "/Sequencer/gam Cyg/LIGHT/Luminance", "selected": true } }
+```
+
+### `FC` — Export-Auswahl leeren {#fc}
+
+```json
+{ "FC": {} }
+```
+
+### `FZ` — Export-Auswahl zippen {#fz}
+
+Erstellt einen Schnappschuss der aktuellen Auswahl und startet einen neuen Zip-Auftrag. Die Auswahl selbst bleibt unverändert, sodass sofort ein weiteres `FZ` für einen zweiten, unabhängigen Auftrag aus derselben (oder inzwischen angepassten) Auswahl gesendet werden kann.
+
+```json
+{ "FZ": {} }
+```
+
+---
+
+## Protokolle
+
+### `LP` — Protokollierte Nachrichten löschen {#lp}
+
+Entfernt jeden Verlaufseintrag, der von einem oder mehreren Emittern protokolliert wurde - einem Modul, aber auch einem Nicht-Modul-Kontext wie `CT` (Controller) oder `GlobalDatastore` selbst. Der Server antwortet, indem er jedem verbundenen Client seine eigene, frisch neu übersetzte [`lr`]({{% relref "server-messages.de.md" %}}#lr)-Nachricht mit dem vollständigen verbleibenden Verlauf sendet - Clients ersetzen ihre eigene Protokollliste vollständig, statt Einträge selbst zu entfernen.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Feld | Beschreibung |
+|---|---|
+| `sources` | Array von Emitter-Namen (dieselben Zeichenketten wie im `c`-Feld eines Protokolleintrags), deren Nachrichten entfernt werden sollen |
 
 ---
 

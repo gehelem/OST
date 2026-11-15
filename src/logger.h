@@ -139,6 +139,20 @@ class Logger : public QObject
         };
 
         /**
+         * @brief Remove every history entry logged by one of the given
+         *        contexts/emitters, leaving every other entry untouched
+         * @param sources Emitter names to purge (module name, or a
+         *        non-module context such as "CT"/"GlobalDatastore")
+         */
+        void purgeBySource(const QStringList &sources)
+        {
+            for (int i = mHistory.size() - 1; i >= 0; --i)
+            {
+                if (sources.contains(mHistory.at(i).context)) mHistory.removeAt(i);
+            }
+        };
+
+        /**
          * @brief Configure TranslateManager to translate messages
          * @param translator Pointer to TranslateManager
          * @param language Language for server console

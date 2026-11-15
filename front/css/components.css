@@ -521,6 +521,49 @@ input[type="range"]::-moz-range-thumb {
 .credits-list { list-style: none; padding: 0; margin: var(--space-3) 0; }
 .credits-list li { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); }
 .credits-list li:last-child { border-bottom: none; }
+
+/* File export panel (js/fileexport.js, controller.en.md#file-export),
+   embedded as a GlobalDatastore settings section (see gds-* rules
+   further down) - two scrollable columns (folder tree / selected
+   folder's files) side by side, a selection summary bar, then the zip
+   job list below. */
+.file-export-browser { display: flex; gap: var(--space-3); }
+.file-export-folders, .file-export-files { flex: 1 1 50%; min-width: 0; max-height: 320px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: var(--space-2); }
+.file-export-row { display: flex; align-items: center; gap: var(--space-2); padding: 2px 0; }
+.file-export-row span, .file-export-row .btn-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-export-selection-bar { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+.file-export-jobs { margin-top: var(--space-4); }
+.file-export-jobs h4 { margin: 0 0 var(--space-2); font-size: 12.5px; text-transform: none; color: var(--text); }
+.file-export-jobs-list { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; }
+.file-export-job-row { display: flex; align-items: center; gap: var(--space-2); }
+/* Plain-text button/link look, reused here for a folder's "browse into it"
+   action and a finished job's download link - no border/background, just
+   the accent colour a real link would get. */
+.btn-link { background: none; border: none; padding: 0; color: var(--accent-strong); cursor: pointer; font-size: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.btn-link:hover { text-decoration: underline; }
+
+/* GlobalDatastore settings screen (templates/globaldatastore.js) -
+   sidebar nav + content side by side, replacing a numbered tab row that
+   kept wrapping as sections were added and read as a step sequence it
+   never was. */
+.gds-shell { display: flex; gap: var(--space-4); align-items: flex-start; }
+.gds-sidebar { flex: 0 0 190px; display: flex; flex-direction: column; gap: 1px; }
+.gds-nav-btn {
+  display: block; width: 100%; text-align: left; background: none; border: none; color: var(--text-muted);
+  padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; font: inherit; font-size: 13px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.gds-nav-btn:hover { color: var(--text); }
+.gds-nav-btn.active { background: var(--accent-subtle); color: var(--accent); font-weight: 600; }
+.gds-nav-group-label { margin: var(--space-3) 0 2px; padding: 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); }
+.gds-nav-sep { height: 1px; background: var(--border); margin: var(--space-2) 10px; }
+.gds-content { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 760px) {
+  .gds-shell { flex-direction: column; }
+  .gds-sidebar { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  .gds-nav-group-label, .gds-nav-sep { display: none; }
+}
+
 .wizard-header { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .wizard-header h3 { margin: 0; flex: 1 1 auto; }
 .wizard-stepper { display: flex; gap: 4px; margin-bottom: var(--space-4); flex-wrap: wrap; }
@@ -594,13 +637,30 @@ input[type="range"]::-moz-range-thumb {
 /* ----------------------------------------------------------------- logs */
 .log-toolbar { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 
-/* ---------------------------------------------------- floating log panel
- * (views.js's renderLogPanel(), #top-right's own log button in app.js) -
- * same colour-by-level convention as .log-table above, compact rows
- * instead of a table (ostnoctua's web/log.js's own .w-log-row shape). */
+/* --------------------------------------------------------- log sections
+ * Shared by the per-module floating panel (views.js's
+ * buildModuleLogsBody(), one per module like Values/Tilt - app.js's own
+ * Panels.make() call) and GlobalDatastore's own embedded backend-wide
+ * Logs section (buildLogsPanel()) - same colour-by-level convention as
+ * .log-table above, compact rows instead of a table (ostnoctua's
+ * web/log.js's own .w-log-row shape). .log-source-filter only exists in
+ * the latter - the per-module panel has no emitter picker, it's always
+ * exactly the one module that owns it. */
 .log-panel-body { display: flex; flex-direction: column; gap: var(--space-2); }
 .log-panel-body .log-toolbar { margin-bottom: 0; }
-.log-panel-body .log-filter-module { flex: 1 1 auto; min-width: 0; }
+/* One toggle-btn per emitter (views.js's buildLogsPanel()), plus All/None
+ * - a wrapping row rather than a single-choice dropdown, so several
+ * emitters can be watched at once. */
+.log-source-filter { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--space-2); }
+.log-source-filter .toggle-btn { display: inline-flex; align-items: center; gap: 5px; }
+/* Each emitter's own worst level, same three colours as every other
+ * level-warning/error/critical dot - dim/neutral rather than hidden
+ * below that so the row of chips doesn't resize itself as entries come
+ * and go. */
+.log-source-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--text-dim); }
+.log-source-dot.level-warning { background: var(--warn); box-shadow: 0 0 6px rgba(var(--busy-rgb), 0.5); }
+.log-source-dot.level-error { background: var(--orange); box-shadow: 0 0 6px rgba(var(--orange-rgb), 0.5); }
+.log-source-dot.level-critical { background: var(--error); box-shadow: 0 0 6px rgba(var(--error-rgb), 0.5); }
 .log-panel-list { display: flex; flex-direction: column; overflow-y: auto; max-height: 50vh; font-size: 12px; font-family: var(--font-mono); }
 .log-panel-row { display: flex; gap: 8px; padding: 2px 4px; border-bottom: 1px solid var(--border-subtle); }
 .log-panel-row:hover { background: var(--bg-hover); }
@@ -610,6 +670,11 @@ input[type="range"]::-moz-range-thumb {
 .log-panel-row.log-warning .log-panel-msg { color: var(--warn); }
 .log-panel-row.log-error .log-panel-msg { color: var(--orange); }
 .log-panel-row.log-critical .log-panel-msg { color: var(--error); }
+/* Trash button's own popup (views.js's openPurgeLogsDialog()) - a plain
+ * checkbox per emitter, scrollable once there are many. */
+.dialog.log-purge-dialog { width: 320px; }
+.log-purge-list { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow-y: auto; margin: var(--space-2) 0; }
+.log-purge-row { display: flex; align-items: center; gap: var(--space-2); padding: 3px 0; cursor: pointer; }
 
 /* -------------------------------------------------------------- connect */
 

@@ -42,9 +42,13 @@ All client command keys are **UPPERCASE** (e.g. `DU`, `SV`, `SA`, `GC`).
 | [`CS`](#cs) | Save the current configuration |
 | [`CD`](#cd) | Delete a saved configuration |
 | [`FS`](#fs) | Select the watched file folder |
+| [`FA`](#fa) | Toggle a webroot item in/out of the export selection |
+| [`FC`](#fc) | Clear the export selection |
+| [`FZ`](#fz) | Zip the current export selection, as a new job |
 | [`ML`](#ml) | Load module |
 | [`MK`](#mk) | Kill (unload) module |
 | [`MR`](#mr) | Rescan the installed module libraries |
+| [`LP`](#lp) | Purge logged messages from one or more emitters |
 | [`QY`](#qy) | Query a module (inter-module mechanism, not client-facing) |
 | [`YA`](#indi) | Start embedded INDI server |
 | [`YZ`](#indi) | Stop embedded INDI server |
@@ -629,6 +633,44 @@ Selects the folder whose file list the server publishes (see [File system]({{% r
 ```
 
 The change is **server-wide** (all clients see the new list). The path is not validated: a non-existent folder yields an empty list.
+
+### `FA` — Toggle an item of the export selection {#fa}
+
+Adds or removes one webroot path (file or folder, same convention as `folders`/`files`) from the server-wide export selection (see [File export]({{% relref "controller.en.md" %}}#file-export)).
+
+```json
+{ "FA": { "item": "/Sequencer/gam Cyg/LIGHT/Luminance", "selected": true } }
+```
+
+### `FC` — Clear the export selection {#fc}
+
+```json
+{ "FC": {} }
+```
+
+### `FZ` — Zip the export selection {#fz}
+
+Snapshots the current selection and starts a new zip job. The selection itself is left untouched, so another `FZ` can be sent right away for a second, independent job from the same (or a since-adjusted) selection.
+
+```json
+{ "FZ": {} }
+```
+
+---
+
+## Logs
+
+### `LP` — Purge logged messages {#lp}
+
+Removes every history entry logged by one or more emitters - a module, but also a non-module context such as `CT` (Controller) or `GlobalDatastore` itself. The server answers by sending every connected client its own, freshly re-translated [`lr`]({{% relref "server-messages.en.md" %}}#lr) message with the full remaining history - clients replace their own log list wholesale rather than removing entries themselves.
+
+```json
+{ "LP": { "sources": ["Focus", "CT"] } }
+```
+
+| Field | Description |
+|---|---|
+| `sources` | Array of emitter names (the same strings seen in a log entry's own `c` field) whose messages should be removed |
 
 ---
 

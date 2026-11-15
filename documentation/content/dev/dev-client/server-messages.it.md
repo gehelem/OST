@@ -46,6 +46,7 @@ Tutte le chiavi degli eventi inviate dal server sono in **minuscolo** (es. `d`, 
 | [`fl`](#fs) | Profilo caricato |
 | [`fc`](#fs) | Profilo modificato (modifiche non salvate) |
 | [`l`](#l) | Voce di log |
+| [`lr`](#lr) | Cronologia dei log sostituita integralmente (risposta a `LP`) |
 | [`uc`](#uc) | Aggiornamento dei dati del controller |
 | [`af`](#af) | File aggiunto |
 | [`df`](#af) | File eliminato |
@@ -580,6 +581,21 @@ Inviato per ogni messaggio di log generato dal server. La chiave è esattamente 
 | `c` | Contesto/fonte (nome del modulo o `"WS"`) |
 | `t` | Testo del messaggio (tradotto nella lingua del client) |
 | `l` | Livello: `0` Debug · `1` Info · `2` Avviso · `3` Errore · `4` Critico |
+
+---
+
+## `lr` — Cronologia dei log sostituita integralmente {#lr}
+
+Inviato a ogni client connesso subito dopo una richiesta di eliminazione [`LP`]({{% relref "client-messages.it.md" %}}#lp), un messaggio per client poiché ciascuno viene ritradotto nella propria lingua. La chiave è esattamente `"lr"`, il valore è la cronologia restante completa, con la stessa struttura delle voci di [`l`](#l) qui sopra. I client sostituiscono integralmente la propria lista dei log invece di rimuovere da soli le voci eliminate - la stessa regola "nessuna mutazione lato client, è sempre il server a dire qual è il nuovo stato" già seguita da ogni altro messaggio di sostituzione integrale di questo protocollo.
+
+```json
+{
+  "lr": [
+    { "d": "2024-01-01T12:00:00.000", "c": "Focus", "t": "Autofocus completed successfully", "l": 1 },
+    { "d": "2024-01-01T12:00:05.000", "c": "Guider", "t": "Guiding started", "l": 1 }
+  ]
+}
+```
 
 ---
 

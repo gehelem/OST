@@ -46,6 +46,7 @@ Toutes les clés d'événements envoyées par le serveur sont en **minuscules** 
 | [`fl`](#fs) | Profil chargé |
 | [`fc`](#fs) | Profil modifié (modifications non sauvegardées) |
 | [`l`](#l) | Entrée de log |
+| [`lr`](#lr) | Historique de logs complet remplacé (réponse à `LP`) |
 | [`uc`](#uc) | Mise à jour des données du contrôleur |
 | [`af`](#af) | Fichier ajouté |
 | [`df`](#af) | Fichier supprimé |
@@ -580,6 +581,21 @@ Envoyé pour chaque message de log généré par le serveur. La clé est exactem
 | `c` | Contexte/source (nom du module ou `"WS"`) |
 | `t` | Texte du message (traduit dans la langue du client) |
 | `l` | Niveau : `0` Debug · `1` Info · `2` Avertissement · `3` Erreur · `4` Critique |
+
+---
+
+## `lr` — Historique de logs complet remplacé {#lr}
+
+Envoyé à chaque client connecté juste après une demande de purge [`LP`]({{% relref "client-messages.fr.md" %}}#lp), un message par client puisque chacun est retraduit dans sa propre langue. La clé est exactement `"lr"`, la valeur est l'historique restant complet, avec la même forme d'entrée que [`l`](#l) ci-dessus. Les clients remplacent entièrement leur propre liste de logs plutôt que de retirer eux-mêmes les entrées purgées - la même règle « pas de mutation côté client, c'est toujours le serveur qui dit quel est le nouvel état » que suit déjà tout autre message à remplacement complet de ce protocole.
+
+```json
+{
+  "lr": [
+    { "d": "2024-01-01T12:00:00.000", "c": "Focus", "t": "Autofocus completed successfully", "l": 1 },
+    { "d": "2024-01-01T12:00:05.000", "c": "Guider", "t": "Guiding started", "l": 1 }
+  ]
+}
+```
 
 ---
 

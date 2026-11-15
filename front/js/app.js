@@ -8,7 +8,7 @@
 
 import { createClient, deriveUrlsFromHost, cleanHost, normalizeMediaUrl } from "../core/index.js";
 import { renderModuleView, buildParamsPanel, setDialogRoot, setQuickNavRoot, getDisableTemplates } from "./render.js";
-import { renderModbar, renderHome, renderLogin, renderLogPanel, tintHeader } from "./views.js";
+import { renderModbar, renderHome, renderLogin, buildModuleLogsBody, tintHeader } from "./views.js";
 import { openCreditsDialog } from "./credits.js";
 import { el, icon, iconButton } from "./dom.js";
 import * as Panels from "./panels.js";
@@ -70,11 +70,11 @@ const serverSslToggleEl = document.getElementById("server-ssl-toggle");
 const serverSslLabelEl = document.getElementById("server-ssl-label");
 const themeToggle = document.getElementById("theme-toggle");
 const loginToggleEl = document.getElementById("login-toggle");
-const logToggleEl = document.getElementById("log-toggle");
-const logBadgeDotEl = document.getElementById("log-badge-dot");
 const paramsToggleEl = document.getElementById("params-toggle");
 const hideAllToggleEl = document.getElementById("hide-all-toggle");
 const reorganizeToggleEl = document.getElementById("reorganize-toggle");
+const moduleLogsToggleEl = document.getElementById("module-logs-toggle");
+const moduleLogsBadgeDotEl = document.getElementById("module-logs-badge-dot");
 const dialogRootEl = document.getElementById("dialog-root");
 const connectBtnLabelEl = document.getElementById("connect-btn-label");
 const activeBackendsTitleEl = document.getElementById("active-backends-title");
@@ -118,7 +118,7 @@ function applyStaticLabels() {
   zoomToggleEl.title = t("chrome.uiSize");
   themeToggle.title = t("chrome.toggleTheme");
   loginToggleEl.title = t("chrome.login");
-  logToggleEl.title = t("chrome.logs");
+  moduleLogsToggleEl.title = t("chrome.logs");
   connectBtnLabelEl.textContent = t("chrome.connect");
   clearCacheBtnLabelEl.textContent = t("chrome.clearCache");
   creditsBtnLabelEl.textContent = t("credits.title");
@@ -200,16 +200,11 @@ function maybeAutoOpenSettingsDialog() {
   openSettingsDialog();
 }
 loginToggleEl.addEventListener("click", () => { const fc = focusedClient(); if (fc) renderLogin(fc); });
-// Gilles, 2026-10-03: "quand on clique depuis un module ca selectionne
-// les messages du module" - isModuleView()/activeView defined further
-// down (function hoisting - this only runs on an actual click, long after
-// the whole module has loaded, so the forward reference is fine). The
-// log panel itself stays scoped to one backend (the focused one, or the
-// first of the pool with nothing focused) - only the badge/toasts below
-// are aggregated across the whole pool (issue #256).
-logToggleEl.addEventListener("click", () => {
-  const fc = focusedClient() || (firstPoolEntry() && firstPoolEntry().client);
-  if (fc) renderLogPanel(fc, isModuleView() ? activeView : null);
+// Same toggle idiom as every other named Panels.make() panel's own
+// quicknav button (views.js's renderQuickNav()) - togglePanel() itself
+// does the show/hide and returns the new visible state.
+moduleLogsToggleEl.addEventListener("click", () => {
+  moduleLogsToggleEl.classList.toggle("active", Panels.togglePanel("logs"));
 });
 
 // ---- top-right collision collapse — Gilles, 2026-10-16: "sur smartphone
@@ -799,18 +794,14 @@ function renderContentNow() {
   // button would be the only thing left in an otherwise-empty bar.
   const noQuicknav = !!(bespoke && bespoke.NO_QUICKNAV);
 
-  // #panel-layer stays visible regardless of isModule now (Gilles,
-  // 2026-10-06: "sur la home, on doit pouvoir ouvrir les logs (sans
-  // selection du module) ==> la il ne se passe rien") - the persistent
-  // log panel (views.js's renderLogPanel(), panels.js's own
-  // `persistent:true`) lives inside #panel-layer and survives
-  // Panels.clear() by design, but hiding its whole ANCESTOR container
-  // whenever a docked view (Home) was active made it invisible and
-  // unclickable there regardless. Safe to leave it always on:
-  // #panel-layer itself is pointer-events:none (panels.css),
-  // so it doesn't block anything over empty space, and Panels.clear()
-  // (above) already wipes every non-persistent (per-module) panel on
-  // every call to this function, docked view or not.
+  // #panel-layer stays visible regardless of isModule now - a DOCKED
+  // template (indipanel) can still have its own Panels.make() panels
+  // (e.g. its own per-module logs panel below), which need to show OVER
+  // #docked-view rather than get hidden along with their whole ANCESTOR
+  // container just because the current view happens to be docked.
+  // #panel-layer itself is pointer-events:none (panels.css), so it
+  // doesn't block anything over empty space, and Panels.clear() (above)
+  // already wipes every panel on every call to this function regardless.
   dockedViewEl.classList.toggle("hidden", isModule && !docked);
   // #quicknav's own visibility follows the module view directly, not
   // whether it has nav entries to show — the actions zone (params) is
@@ -824,6 +815,7 @@ function renderContentNow() {
   hideAllToggleEl.classList.toggle("hidden", docked);
   reorganizeToggleEl.classList.toggle("hidden", docked);
   updateParamsToggle();
+  updateModuleLogsBadge();
 
   if (isModule) {
     activeReorganizeLayout = (bespoke && bespoke.PANEL_LAYOUT) || null;
@@ -849,7 +841,39 @@ function renderContentNow() {
     // this covers every subsequent profile.changed flip without switching
     // views) — client.subscribe() fires immediately too, harmless overlap.
     const unsubParamsWatch = fc.subscribe(fc.topics.module(activeView), updateParamsToggle);
-    contentDispose = () => { result.dispose(); unsubParamsWatch(); };
+    // Same idea for the logs badge - new entries for this module while it
+    // stays open.
+    const unsubLogsBadge = fc.subscribe(fc.topics.logs(), updateModuleLogsBadge);
+    // Per-module logs panel (moduleLogsToggleEl above), built the same way
+    // every bespoke template builds its own Values/Tilt/... panels -
+    // Panels.make() under this module's own (backendId, moduleName) scope,
+    // so its position and collapsed/visible state are remembered per
+    // module like any other panel, instead of one shared slot for all of
+    // them. Rebuilt on the exact same event those panels themselves rebuild
+    // on (topics.module(), not just once at mount), so it survives a
+    // profile reload the same way they do rather than silently vanishing -
+    // skipped entirely for a screen with no quicknav at all (GlobalDatastore
+    // has its own backend-wide Logs section instead).
+    let unsubLogsBody = null;
+    const unsubLogsPanel = noQuicknav ? null : fc.subscribe(fc.topics.module(activeView), (m) => {
+      if (unsubLogsBody) { unsubLogsBody(); unsubLogsBody = null; }
+      if (!m) return;
+      Panels.setScope(fc.backendId + "::" + activeView);
+      const logsBody = Panels.make({
+        id: "logs", title: t("views.logs"), collapsed: true,
+        x: Math.max(20, window.innerWidth - 460), y: Math.max(80, window.innerHeight - 340), w: 420,
+      });
+      unsubLogsBody = buildModuleLogsBody(logsBody, fc, activeView);
+      // Same "active" sync renderQuickNav()'s own buttons do at render
+      // time (isPanelVisible(id)) - this one's static HTML needs it done
+      // by hand instead.
+      moduleLogsToggleEl.classList.toggle("active", Panels.isPanelVisible("logs"));
+    });
+    contentDispose = () => {
+      result.dispose(); unsubParamsWatch(); unsubLogsBadge();
+      if (unsubLogsPanel) unsubLogsPanel();
+      if (unsubLogsBody) unsubLogsBody();
+    };
     updateHideAllToggle();
     return;
   }
@@ -970,22 +994,23 @@ function applyFocusedGrantUI() {
   loginToggleEl.classList.add(session.grantClient === "-1" ? "grant-denied" : session.grantClient === "1" ? "grant-full" : "grant-readonly");
 }
 
-// Gilles, 2026-10-03: "le bouton doit avoir le meme type de pastille que
-// les boutons de modules selon le niveau le plus eleve de tous les
-// messages (jaune=warning orange=error rouge=critical rien sinon)" - now
-// the WORST level across every backend's own log buffer, not just one
-// (issue #256) - independent of whatever the log panel's own module/level
-// filter happens to be set to right now, and of which backend is focused.
-function recomputeLogBadge() {
+// Same pastille look as a module's own .mod-btn-dot (jaune=warning
+// orange=error rouge=critical, rien sinon), but driven by the worst level
+// among THIS module's own log entries only (entry.c === activeView) - a
+// quick glance next to the button that opens them (moduleLogsToggleEl),
+// not the pool-wide aggregate the old #top-right badge tracked (that
+// signal had no equivalent home to move to and is simply gone now).
+function updateModuleLogsBadge() {
+  const fc = focusedClient();
   let worst = 0;
-  for (const entry of backends.values()) {
-    for (const e of entry.client.get(entry.client.topics.logs()) || []) if ((e.l | 0) > worst) worst = e.l | 0;
+  if (isModuleView() && fc) {
+    for (const e of fc.get(fc.topics.logs()) || []) if (e.c === activeView && (e.l | 0) > worst) worst = e.l | 0;
   }
-  logBadgeDotEl.classList.remove("level-warning", "level-error", "level-critical");
-  logBadgeDotEl.classList.toggle("hidden", worst < 2);
-  if (worst === 2) logBadgeDotEl.classList.add("level-warning");
-  else if (worst === 3) logBadgeDotEl.classList.add("level-error");
-  else if (worst >= 4) logBadgeDotEl.classList.add("level-critical");
+  moduleLogsBadgeDotEl.classList.remove("level-warning", "level-error", "level-critical");
+  moduleLogsBadgeDotEl.classList.toggle("hidden", worst < 2);
+  if (worst === 2) moduleLogsBadgeDotEl.classList.add("level-warning");
+  else if (worst === 3) moduleLogsBadgeDotEl.classList.add("level-error");
+  else if (worst >= 4) moduleLogsBadgeDotEl.classList.add("level-critical");
 }
 
 // Per-backend color (issue #256, Gilles: "les titres des widgets ont
@@ -1135,7 +1160,6 @@ function addBackend(host, ssl) {
     // (bug fixed 2026-10-13, back when there was only one backend: a page
     // refresh replayed every toast in the whole history otherwise).
     client.subscribe(client.topics.logs(), (logs) => {
-      recomputeLogBadge();
       const count = (logs || []).length;
       if (seenLogsCount >= 0 && !client.isDumpPending()) {
         for (const e of (logs || []).slice(seenLogsCount)) {
