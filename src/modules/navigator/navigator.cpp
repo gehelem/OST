@@ -453,9 +453,7 @@ void Navigator::Shoot()
 }
 bool Navigator::switchFilterIfNeeded()
 {
-    if (!getBool("filter", "enable"))
-        return false;
-
+    // Assigning devices.filter IS the opt-in: no separate enable flag.
     QString filterDevice = getString("devices", "filter");
     int targetIndex = getInt("filter", "index");
     if (filterDevice.isEmpty() || targetIndex <= 0)
@@ -464,14 +462,14 @@ bool Navigator::switchFilterIfNeeded()
     INDI::BaseDevice dp = getDevice(filterDevice.toStdString().c_str());
     if (!dp.isValid())
     {
-        logWarning("Filter for solving is enabled but %1 is not reachable - solving through whatever filter is currently mounted", {filterDevice});
+        logWarning("Filter wheel %1 is assigned but not reachable - solving through whatever filter is currently mounted", {filterDevice});
         return false;
     }
 
     INDI::PropertyNumber slot = dp.getNumber("FILTER_SLOT");
     if (!slot.isValid())
     {
-        logWarning("Filter for solving is enabled but FILTER_SLOT is not available on %1 - solving through whatever filter is currently mounted", {filterDevice});
+        logWarning("FILTER_SLOT is not available on %1 - solving through whatever filter is currently mounted", {filterDevice});
         return false;
     }
 
