@@ -345,9 +345,9 @@ void IndiModule::updateProperty (INDI::Property property)
             if (expW && mCaptureExposureSeconds > 0.0)
             {
                 double elapsed = mCaptureExposureSeconds - expW->value;
-                getEltPrg("image", "exposureprogress")->setPrgValue(
+                getEltPrg("captureprogress", "exposureprogress")->setPrgValue(
                     100.0 * elapsed / mCaptureExposureSeconds, true);
-                getEltPrg("image", "exposureprogress")->setDynLabel(
+                getEltPrg("captureprogress", "exposureprogress")->setDynLabel(
                     "Exposing " + formatCaptureDuration(elapsed) + " / " + formatCaptureDuration(mCaptureExposureSeconds), true);
             }
         }
@@ -365,8 +365,8 @@ void IndiModule::updateProperty (INDI::Property property)
             // explicitly (QObject::killTimer: Timers cannot be stopped
             // from another thread).
             QMetaObject::invokeMethod(mCaptureTimeoutTimer, &QTimer::stop, Qt::QueuedConnection);
-            getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
-            getEltPrg("image", "exposureprogress")->setDynLabel("Idle", true);
+            getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+            getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Idle", true);
         }
     }
 
@@ -381,16 +381,16 @@ void IndiModule::removeProperty(INDI::Property property)
 void IndiModule::onCaptureTimeout()
 {
     logError("%1 - exposure timeout on %2", {QString("requestCapture"), mCaptureDeviceName});
-    getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
-    getEltPrg("image", "exposureprogress")->setDynLabel("Timeout", true);
+    getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+    getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Timeout", true);
     setStateEvent(OST::Error, "timeout", "capturetimeout", "exposure timeout");
 }
 void IndiModule::abortCapture(const QString &reason)
 {
     if (!mIsImager) return;
     mCaptureTimeoutTimer->stop();
-    getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
-    getEltPrg("image", "exposureprogress")->setDynLabel(reason, true);
+    getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+    getEltPrg("captureprogress", "exposureprogress")->setDynLabel(reason, true);
     setStateEvent(OST::Error, "capturefailed", "capturefailed", reason);
 }
 QString IndiModule::formatCaptureDuration(double seconds)
@@ -719,8 +719,8 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     {
         mCaptureDeviceName = deviceName;
         mCaptureExposureSeconds = wexpose;
-        getEltPrg("image", "exposureprogress")->setPrgValue(0.0, false);
-        getEltPrg("image", "exposureprogress")->setDynLabel("Preparing", true);
+        getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+        getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Preparing", true);
         // +5s: margin over the exposure itself, not a guess at transfer
         // time on top of it - a real BLOB transfer is seconds at most
         // even on a slow link, nowhere near worth padding further.
@@ -812,7 +812,7 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     }
 
     if (mIsImager)
-        getEltPrg("image", "exposureprogress")->setDynLabel(
+        getEltPrg("captureprogress", "exposureprogress")->setDynLabel(
             "Exposing " + formatCaptureDuration(0) + " / " + formatCaptureDuration(wexpose), true);
 
     emit requestCaptureDone();
@@ -1683,14 +1683,27 @@ bool IndiModule::giveMeAnImage()
 
     // Issue #276: shared exposure progress, generic across every imager
     // module instead of each one hand-rolling its own (Sequencer still
-    // keeps its own sequence-wide one on top of this, see newExp()).
-    if (!pmImage->getElts()->contains("exposureprogress"))
+    // keeps its own sequence-wide one on top of this, see newExp()). Its
+    // own property, not an element on "image" - that one also carries
+    // the actual jpeg, and the frontend reloads the image on every
+    // update to the property it belongs to, so a per-frame progress tick
+    // was making the preview flicker on every update.
+    if (!getStore().contains("captureprogress"))
+    {
+        OST::PropertyMulti* dynprop = new OST::PropertyMulti("captureprogress", "Capture progress", OST::ReadOnly,
+                "Control", "", "000Control2225", false, false);
+        createProperty(dynprop);
+    }
+
+    OST::PropertyMulti * pmCaptureProgress = getProperty("captureprogress");
+
+    if (!pmCaptureProgress->getElts()->contains("exposureprogress"))
     {
         OST::ElementPrg* p = new OST::ElementPrg("exposureprogress", "Exposure progress", "01", "");
         p->setPrgType(OST::bar);
         p->setPrgValue(0.0, false);
         p->setDynLabel("Idle", false);
-        pmImage->addElt(p);
+        pmCaptureProgress->addElt(p);
     }
 
     if (!getStore().contains("imgparms"))
