@@ -1,8 +1,8 @@
 {
 "p":{
     "values": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"Control800",
         "permission": 0,
         "label": "Values",
@@ -59,8 +59,8 @@
         }
     },
     "calibrationvalues": {
-        "devcat": "Calibration",
-        "group": "",
+        "level1": "Calibration",
+        "level2": "",
         "order":"Control850",
         "permission": 0,
         "hasprofile": true,
@@ -156,8 +156,8 @@
         }
     },
     "analysis": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"Control355",
         "permission": 0,
         "label": "Session analysis",
@@ -235,8 +235,8 @@
         }
     },
     "peaks": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"Control365",
         "permission": 0,
         "label": "Top periods",
@@ -260,8 +260,8 @@
         }
     },
     "spectrum": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"Control360",
         "permission": 0,
         "label": "RA PE spectrum",
@@ -304,8 +304,8 @@
         }
     },
     "drift": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"Control350",
         "permission": 0,
         "label": "Drift",
@@ -338,8 +338,8 @@
         }
     },
     "guiding": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"Control100",
         "permission": 0,
         "label": "Guiding graph",
@@ -403,8 +403,8 @@
         }
     },
     "calParams": {
-        "devcat": "Calibration",
-        "group": "",
+        "level1": "Calibration",
+        "level2": "",
         "order":"Parameters100",
         "permission": 2,
         "hasprofile":true,
@@ -478,8 +478,8 @@
         }
     },
     "guideParams": {
-        "devcat": "Guiding",
-        "group": "",
+        "level1": "Guiding",
+        "level2": "",
         "order":"Parameters200",
         "permission": 2,
         "rule":2,
@@ -661,8 +661,8 @@
         }
     },
     "decguidealgo": {
-        "devcat": "Guiding",
-        "group": "",
+        "level1": "Guiding",
+        "level2": "",
         "order":"Parameters250",
         "permission": 2,
         "rule": 0,
@@ -701,8 +701,8 @@
         }
     },
     "revCorrections": {
-        "devcat": "Guiding",
-        "group": "",
+        "level1": "Guiding",
+        "level2": "",
         "order":"Parameters300",
         "permission": 2,
         "rule":2,
@@ -726,8 +726,8 @@
         }
     },
         "disCorrections": {
-            "devcat": "Guiding",
-            "group": "",
+            "level1": "Guiding",
+            "level2": "",
             "permission": 2,
             "order":"Parameters400",
             "rule":2,
@@ -765,8 +765,8 @@
             }
     },
     "backlash": {
-        "devcat": "Guiding",
-        "group": "",
+        "level1": "Guiding",
+        "level2": "",
         "order":"Parameters500",
         "permission": 2,
         "rule":2,
@@ -822,8 +822,8 @@
         }
     },
     "analysisparms": {
-        "devcat": "Analysis",
-        "group": "",
+        "level1": "Analysis",
+        "level2": "",
         "order":"Parameters600",
         "permission": 2,
         "hasprofile":true,
@@ -844,8 +844,8 @@
         }
     },
     "sessionlog": {
-        "devcat": "Guiding",
-        "group": "",
+        "level1": "Guiding",
+        "level2": "",
         "order":"Parameters650",
         "permission": 2,
         "hasprofile":true,

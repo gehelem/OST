@@ -1,8 +1,8 @@
 {
 "p":{
     "status": {
-        "devcat": "Status",
-        "group": "",
+        "level1": "Status",
+        "level2": "",
         "permission": 0,
         "label": "Status",
         "order": "00",
@@ -60,8 +60,8 @@
         }
     },
     "input": {
-        "devcat": "Input",
-        "group": "",
+        "level1": "Input",
+        "level2": "",
         "permission": 2,
         "rule": 0,
         "hasprofile": true,
@@ -95,8 +95,8 @@
         }
     },
     "alignment": {
-        "devcat": "Alignment",
-        "group": "",
+        "level1": "Alignment",
+        "level2": "",
         "permission": 2,
         "hasprofile": true,
         "label": "Alignment",
@@ -113,8 +113,8 @@
         }
     },
     "alignmentbackend": {
-        "devcat": "Alignment",
-        "group": "",
+        "level1": "Alignment",
+        "level2": "",
         "permission": 2,
         "rule": 0,
         "hasprofile": true,
@@ -140,8 +140,8 @@
         }
     },
     "preprocess": {
-        "devcat": "Preprocess",
-        "group": "",
+        "level1": "Preprocess",
+        "level2": "",
         "permission": 2,
         "hasprofile": true,
         "label": "Pre-processing",
@@ -174,8 +174,8 @@
         }
     },
     "image": {
-        "devcat": "Status",
-        "group": "",
+        "level1": "Status",
+        "level2": "",
         "permission": 0,
         "label": "Image",
         "order": "20",
@@ -189,8 +189,8 @@
         }
     },
     "stack": {
-        "devcat": "Status",
-        "group": "",
+        "level1": "Status",
+        "level2": "",
         "permission": 0,
         "label": "Stack",
         "order": "15",

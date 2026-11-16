@@ -1,7 +1,7 @@
 ---
 title: Aktualisierungen serverseitig
 weight: 60
-description: "Einen Wert ohne Benutzeraktion verändern, die Anzeige mit devcat/group organisieren, häufig aktualisierte Properties isolieren"
+description: "Einen Wert ohne Benutzeraktion verändern, die Anzeige mit level1/level2 organisieren, häufig aktualisierte Properties isolieren"
 ---
 
 Beispielmodul: [`hellotypes`](https://gitlab.ostserver.fr/ost/ostmodules/-/tree/main/src/modules/examples/hellotypes), Property `live`.
@@ -20,12 +20,12 @@ timer->start(500);
 
 Hier gilt keine Permission-/`directedit`-Regel: dieser Pfad läuft nie über einen Schreibzugriff vom Client, das Modul ändert direkt seinen eigenen Datastore.
 
-## Die Anzeige organisieren: devcat und group
+## Die Anzeige organisieren: level1 und level2
 
-`devcat` erzeugt einen Tab in der Oberfläche; `group` einen Unter-Tab innerhalb eines `devcat`. Zwei Properties, die sich denselben `devcat` teilen, erscheinen im selben Tab, eine unter der anderen.
+`level1` erzeugt einen Tab in der Oberfläche; `level2` einen Unter-Tab innerhalb eines `level1`. Zwei Properties, die sich denselben `level1` teilen, erscheinen im selben Tab, eine unter der anderen.
 
 {{% notice style="tip" title="Ein Tab pro Property, für eine übersichtliche Darstellung" %}}
-Jeder Property einen eigenen `devcat` zu geben vermeidet es, mehrere schwer lesbare Blöcke in demselben Tab zu stapeln — besonders nützlich, sobald eine Seite mehrere unterschiedliche Datenfamilien zeigt (wie dieses Modul).
+Jeder Property einen eigenen `level1` zu geben vermeidet es, mehrere schwer lesbare Blöcke in demselben Tab zu stapeln — besonders nützlich, sobald eine Seite mehrere unterschiedliche Datenfamilien zeigt (wie dieses Modul).
 {{% /notice %}}
 
 ## Häufig aktualisierte Properties isolieren

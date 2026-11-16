@@ -14,7 +14,7 @@ Two settings control what happens when a client writes a value to an element:
 ```json
 "hello": {
   "permission": 2,
-  "devcat": "", "group": "",
+  "level1": "", "level2": "",
   "autoupdate": false,
   "e": {
     "autoname": {

@@ -2,8 +2,8 @@
 "p":{
     "servers": {
         "hasprofile":true,
-        "devcat": "Indi",
-        "group": "",
+        "level1": "Indi",
+        "level2": "",
         "hasprofile": true,
         "hasGrid": true,
         "showGrid": true,
@@ -38,8 +38,8 @@
     "equipments": {
         "label": "Equipments",
         "hasprofile":true,
-        "devcat": "Equipment",
-        "group": "",
+        "level1": "Equipment",
+        "level2": "",
         "hasprofile": true,
         "hasGrid": true,
         "showGrid": true,
@@ -128,9 +128,9 @@
         }
     },
     "locations": {
-        "devcat": "Location",
+        "level1": "Location",
         "order": "",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "hasprofile": true,
         "hasGrid": true,
@@ -183,8 +183,8 @@
     },
     "optics": {
         "label": "Optics",
-        "devcat": "Equipment",
-        "group": "",
+        "level1": "Equipment",
+        "level2": "",
         "order": "Equipment010",
         "permission": 2,
         "hasprofile": true,

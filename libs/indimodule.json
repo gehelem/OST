@@ -4,8 +4,8 @@
 "p":{
     "server": {
         "hasprofile":true,
-        "devcat": "Indi",
-        "group": "",
+        "level1": "Indi",
+        "level2": "",
         "order":"10",
         "permission": 2,
         "label": "Server",
@@ -30,8 +30,8 @@
         }
     },
     "serveractions": {
-        "devcat": "Indi",
-        "group": "",
+        "level1": "Indi",
+        "level2": "",
         "order":"20",
         "permission": 2,
         "rule":0,
@@ -54,8 +54,8 @@
         }
     },
     "devicesactions": {
-        "devcat": "Indi",
-        "group": "",
+        "level1": "Indi",
+        "level2": "",
         "order":"30",
         "permission": 2,
         "rule":2,
@@ -86,8 +86,8 @@
         }
     },
     "startup": {
-        "devcat": "Indi",
-        "group": "",
+        "level1": "Indi",
+        "level2": "",
         "order":"40",
         "permission": 2,
         "rule":2,

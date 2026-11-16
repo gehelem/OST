@@ -21,8 +21,8 @@ This is an important difference from INDI, where a "vector" (the equivalent of a
   "hello": {
     "label": "Hello",
     "permission": 0,
-    "devcat": "",
-    "group": "",
+    "level1": "",
+    "level2": "",
     "order": "1",
     "hasprofile": false,
     "e": {
@@ -39,7 +39,7 @@ This is an important difference from INDI, where a "vector" (the equivalent of a
 ```
 
 - **`permission`**: `0` = read-only, `1` = write-only (never actually used — see below), `2` = read/write.
-- **`devcat`**/**`group`**: position in the display tree on the client side — top level and sub-level. Left empty here, since a single property needs no grouping at all. See [Server-side updates]({{% relref "live.en.md" %}}) for their practical use, and [Creating properties dynamically]({{% relref "dynamic.en.md" %}}) for the naming pitfall between JSON and C++.
+- **`level1`**/**`level2`**: position in the display tree on the client side — top level and sub-level. Left empty here, since a single property needs no grouping at all. See [Server-side updates]({{% relref "live.en.md" %}}) for their practical use.
 - **`hasprofile`**: whether this property can be saved/loaded as a named profile — see [Profiles]({{% relref "profiles.en.md" %}}).
 - **`e`**: the property's elements, keyed by name. Each element has at least `type`, `label`, `order`.
 

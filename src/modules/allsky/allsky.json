@@ -1,8 +1,8 @@
 {
 "p":{
     "timelapse": {
-        "devcat": "Results",
-        "group": "",
+        "level1": "Results",
+        "level2": "",
         "order":"AAAResults200",
         "permission": 0,
         "label": "Timelapse",
@@ -16,8 +16,8 @@
 
     },
     "autoparms": {
-        "devcat": "Parameters",
-        "group": "",
+        "level1": "Parameters",
+        "level2": "",
         "order":"222Parms115",
         "permission": 2,
         "rule":2,
@@ -91,8 +91,8 @@
         }
     },
     "keogram": {
-        "devcat": "Results",
-        "group": "",
+        "level1": "Results",
+        "level2": "",
         "order":"AAAResults999",
         "permission": 0,
         "label": "Keogram",
@@ -107,7 +107,7 @@
 
     },
     "log": {
-        "devcat": "Results",
+        "level1": "Results",
         "rule":0,
         "order":"AAAResults100",
         "hasGrid":true,
@@ -133,13 +133,13 @@
                     "value":0
                 }
         },
-        "group": "",
+        "level2": "",
         "permission": 0,
         "label": "Log"
     },
     "archives": {
-        "devcat": "Archives",
-        "group": "",
+        "level1": "Archives",
+        "level2": "",
         "order":"CCCArchives",
         "permission": 2,
         "autoupdate": false,
@@ -173,8 +173,8 @@
         }
     },
     "type": {
-        "devcat": "Schedule",
-        "group": "",
+        "level1": "Schedule",
+        "level2": "",
         "order":"BBBSchedule0",
         "permission": 2,
         "hasprofile":true,
@@ -205,8 +205,8 @@
         }
     },
     "daily": {
-        "devcat": "Schedule",
-        "group": "",
+        "level1": "Schedule",
+        "level2": "",
         "order":"BBBSchedule1",
         "permission": 2,
         "hasprofile":true,
@@ -229,8 +229,8 @@
         }
     },
     "coming": {
-        "devcat": "Schedule",
-        "group": "",
+        "level1": "Schedule",
+        "level2": "",
         "order":"BBBSchedule3",
         "permission": 0,
         "label": "Events to come",
@@ -248,8 +248,8 @@
         }
     },
     "geo": {
-        "devcat": "Schedule",
-        "group": "",
+        "level1": "Schedule",
+        "level2": "",
         "order":"BBBSchedule4",
         "permission": 2,
         "hasprofile":true,
@@ -285,8 +285,8 @@
         }
     },
     "gps": {
-        "devcat": "Schedule",
-        "group": "",
+        "level1": "Schedule",
+        "level2": "",
         "order":"BBBSchedule5",
         "permission": 2,
         "hasprofile":false,
@@ -303,8 +303,8 @@
         }
     },
     "geogps": {
-        "devcat": "Schedule",
-        "group": "",
+        "level1": "Schedule",
+        "level2": "",
         "order":"BBBSchedule6",
         "permission": 0,
         "hasprofile":false,
@@ -344,8 +344,8 @@
         }
     },
     "keepimages": {
-        "devcat": "Schedule",
-        "group": "",
+        "level1": "Schedule",
+        "level2": "",
         "order":"BBBSchedule6",
         "permission": 2,
         "hasprofile":true,
@@ -361,8 +361,8 @@
         }
     },
     "measures": {
-        "devcat": "Meteo",
-        "group": "",
+        "level1": "Meteo",
+        "level2": "",
         "order":"CCCMeteo010",
         "permission": 0,
         "hasprofile":false,
@@ -401,8 +401,8 @@
         }
     },
     "history": {
-        "devcat": "Meteo",
-        "group": "",
+        "level1": "Meteo",
+        "level2": "",
         "order":"CCCMeteo020",
         "permission": 0,
         "hasprofile":false,

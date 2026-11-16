@@ -1,7 +1,7 @@
 ---
 title: Actualizaciones del lado del servidor
 weight: 60
-description: "Hacer evolucionar un valor sin acción del usuario, organizar la visualización con devcat/group, aislar las propiedades de actualización frecuente"
+description: "Hacer evolucionar un valor sin acción del usuario, organizar la visualización con level1/level2, aislar las propiedades de actualización frecuente"
 ---
 
 Módulo de ejemplo: [`hellotypes`](https://gitlab.ostserver.fr/ost/ostmodules/-/tree/main/src/modules/examples/hellotypes), propiedad `live`.
@@ -20,12 +20,12 @@ timer->start(500);
 
 Aquí no se aplica ninguna regla de permiso/`directedit`: este camino nunca pasa por una escritura del cliente, el módulo modifica directamente su propio datastore.
 
-## Organizar la visualización: devcat y group
+## Organizar la visualización: level1 y level2
 
-`devcat` crea una pestaña en la interfaz; `group`, una subpestaña dentro de un `devcat`. Dos propiedades que comparten el mismo `devcat` aparecen en la misma pestaña, una debajo de la otra.
+`level1` crea una pestaña en la interfaz; `level2`, una subpestaña dentro de un `level1`. Dos propiedades que comparten el mismo `level1` aparecen en la misma pestaña, una debajo de la otra.
 
 {{% notice style="tip" title="Una pestaña por propiedad, para una lectura simple" %}}
-Dar un `devcat` distinto a cada propiedad evita apilar varios bloques poco legibles en una misma pestaña — especialmente útil en cuanto una página presenta varias familias de datos distintas (como este módulo).
+Dar un `level1` distinto a cada propiedad evita apilar varios bloques poco legibles en una misma pestaña — especialmente útil en cuanto una página presenta varias familias de datos distintas (como este módulo).
 {{% /notice %}}
 
 ## Aislar las propiedades de actualización frecuente

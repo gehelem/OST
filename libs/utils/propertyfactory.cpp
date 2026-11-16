@@ -33,8 +33,8 @@ namespace  OST
  * @par Required Fields in pData:
  * - "label": QString - Display label
  * - "permission": int - Permission level (0/1/2)
- * - "devcat": QString - Device category (level1 hierarchy)
- * - "group": QString - Property group (level2 hierarchy)
+ * - "level1": QString - First hierarchy level (device category)
+ * - "level2": QString - Second hierarchy level (property group)
  * - "order": QString - Sort order string
  * - "hasprofile": bool - Whether to persist in profiles
  * - "hasGrid": bool - Whether property supports grid
@@ -94,8 +94,8 @@ PropertyMulti *PropertyFactory::createProperty(const QString &pKey, const QVaria
     auto *pProperty = new PropertyMulti(pKey,
                                         pData["label"].toString(),
                                         IntToPermission(pData["permission"].toInt()),
-                                        pData["devcat"].toString(),
-                                        pData["group"].toString(),
+                                        pData["level1"].toString(),
+                                        pData["level2"].toString(),
                                         pData["order"].toString(),
                                         pData["hasprofile"].toBool(),
                                         pData["hasGrid"].toBool()

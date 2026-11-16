@@ -1,8 +1,8 @@
 {
 "p":{
     "analysis": {
-        "devcat": "Parameters",
-        "group": "",
+        "level1": "Parameters",
+        "level2": "",
         "order": "Parameters200",
         "permission": 2,
         "hasprofile": true,
@@ -36,9 +36,9 @@
         }
     },
     "fileselect": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "000Control115",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "hasprofile":false,
         "rule":0,
@@ -56,8 +56,8 @@
         }
     },
     "parameters": {
-        "devcat": "Parameters",
-        "group": "",
+        "level1": "Parameters",
+        "level2": "",
         "permission": 2,
         "hasprofile":true,
         "order":"000Control114",
@@ -94,8 +94,8 @@
         }
     },
     "focusparams": {
-        "devcat": "Parameters",
-        "group": "",
+        "level1": "Parameters",
+        "level2": "",
         "permission": 2,
         "hasprofile": true,
         "order": "Parameters100",
@@ -115,8 +115,8 @@
         }
     },
     "focushome": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order": "Control045",
         "permission": 0,
         "hasprofile": false,
@@ -137,8 +137,8 @@
         }
     },
     "states": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order": "Control050",
         "permission": 0,
         "hasprofile": false,
@@ -162,8 +162,8 @@
         }
     },
     "correction": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order": "Control060",
         "permission": 0,
         "hasprofile": false,
@@ -212,8 +212,8 @@
         }
     },
     "sharpness": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order": "Control065",
         "permission": 0,
         "hasprofile": false,
@@ -229,8 +229,8 @@
         }
     },
     "screws": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order": "Control070",
         "permission": 0,
         "hasprofile": false,
@@ -263,8 +263,8 @@
         "hasGrid": true,
         "showGrid": true,
         "showElts": false,
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order": "Control080",
         "permission": 0,
         "hasprofile": false,
@@ -297,8 +297,8 @@
         }
     },
     "hfr": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"AAAResults999",
         "permission": 0,
         "label": "HFR map",
@@ -312,8 +312,8 @@
         }
     },
     "shape": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"AAAResults999",
         "permission": 0,
         "label": "Shape map",
@@ -327,8 +327,8 @@
         }
     },
     "corners": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"AAAResults999",
         "permission": 0,
         "label": "Corners map",
@@ -342,8 +342,8 @@
         }
     },
     "collim": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"AAAResults999",
         "permission": 0,
         "label": "Collimation map",
