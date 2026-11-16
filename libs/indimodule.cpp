@@ -1403,12 +1403,6 @@ bool IndiModule::loadImageFromFits(const QString &path, const std::function<void
 
 using namespace SolverHostProtocol;
 
-// Above solverhost.cpp's own internal safety nets (20s for findstars,
-// 30s for solvefield) - this one is the last resort for a child stuck
-// before even reaching its own QEventLoop, so it only needs to be larger
-// than the longest of those, not tightly tuned to either.
-static const int kSolverTimeoutMs = 35000;
-
 QProcess *IndiModule::ensureSolverProcess()
 {
     if (mSolverProc)
@@ -1566,7 +1560,7 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
     // findStars() can be reached from a thread other than this module's
     // own (e.g. driven by a state machine step off an INDI property
     // update) - see mSolverTimeoutTimer's own comment in indimodule.h.
-    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kSolverTimeoutMs); }, Qt::AutoConnection);
+    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kParentSolverTimeoutMs); }, Qt::AutoConnection);
     return true;
 }
 
@@ -1627,7 +1621,7 @@ bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildReque
     };
 
     proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
-    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kSolverTimeoutMs); }, Qt::AutoConnection);
+    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kParentSolverTimeoutMs); }, Qt::AutoConnection);
     return true;
 }
 

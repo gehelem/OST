@@ -83,7 +83,7 @@ static QJsonObject runFindStars(const QJsonObject &req)
     QEventLoop loop;
     bool ok = false;
     QObject::connect(&solver, &Solver::successSEP, &loop, [&]() { ok = true; loop.quit(); });
-    QTimer::singleShot(20000, &loop, &QEventLoop::quit); // safety net
+    QTimer::singleShot(SolverHostProtocol::kFindStarsTimeoutMs, &loop, &QEventLoop::quit); // safety net
 
     SSolver::Parameters params = req.contains("params")
                                   ? parametersFromJson(req["params"].toObject())
@@ -162,7 +162,7 @@ static QJsonObject runSolveField(const QJsonObject &req)
     bool ok = false, failed = false;
     QObject::connect(&solver, &Solver::successSolve, &loop, [&]() { ok = true; loop.quit(); });
     QObject::connect(&solver, &Solver::failSolve, &loop, [&]() { failed = true; loop.quit(); });
-    QTimer::singleShot(30000, &loop, &QEventLoop::quit); // safety net
+    QTimer::singleShot(SolverHostProtocol::kSolveFieldTimeoutMs, &loop, &QEventLoop::quit); // safety net
 
     SSolver::Parameters params = req.contains("params")
                                   ? parametersFromJson(req["params"].toObject())

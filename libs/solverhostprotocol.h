@@ -22,6 +22,21 @@
 namespace SolverHostProtocol
 {
 
+// Single source of truth for the per-command safety nets solverhost.cpp
+// runs internally AND the margin IndiModule's own parent-side watchdog
+// (mSolverTimeoutTimer) waits beyond them - previously two separate
+// hard-coded numbers tied together only by a comment, so raising one
+// without the other would make the parent start killing jobs the child
+// itself considers still healthy.
+constexpr int kFindStarsTimeoutMs = 20000;
+constexpr int kSolveFieldTimeoutMs = 30000;
+// The parent never knows which command is in flight by the time its
+// watchdog fires, so it uses one value - the longer of the two, plus a
+// margin to actually stay a last resort rather than racing the child's
+// own net.
+constexpr int kParentSolverTimeoutMs =
+    (kFindStarsTimeoutMs > kSolveFieldTimeoutMs ? kFindStarsTimeoutMs : kSolveFieldTimeoutMs) + 5000;
+
 inline QJsonObject statisticToJson(const FITSImage::Statistic &s)
 {
     QJsonObject o;
