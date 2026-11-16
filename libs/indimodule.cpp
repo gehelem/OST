@@ -1488,6 +1488,7 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
     QProcess *proc = ensureSolverProcess();
     FITSImage::Statistic stats = mAnalysisImage->getStats();
     QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
+    mPendingShmPath = shmPath;
 
     QJsonObject req;
     req["cmd"] = "findstars";
@@ -1546,6 +1547,7 @@ bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildReque
     QProcess *proc = ensureSolverProcess();
     FITSImage::Statistic stats = mAnalysisImage->getStats();
     QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
+    mPendingShmPath = shmPath;
 
     SolveFieldRequest sreq = buildRequest();
 
@@ -1618,6 +1620,11 @@ void IndiModule::releaseSolver()
     // already nulled out below - confirmed worth guarding explicitly
     // after tonight's earlier crash from a related ordering mistake.
     disconnect(mSolverProc, nullptr, this, nullptr);
+    // Only reached with mPendingSolverCallback still set when it was
+    // discarded unfired (an abort) - every path that actually invokes it
+    // already deletes mPendingShmPath's file itself.
+    if (mPendingSolverCallback && !mPendingShmPath.isEmpty())
+        QFile::remove(mPendingShmPath);
     mPendingSolverCallback = nullptr;
     QProcess *proc = mSolverProc;
     mSolverProc = nullptr;

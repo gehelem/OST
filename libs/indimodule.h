@@ -329,6 +329,13 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // line is always the reply to the most recently sent command -
         // no request-id tracking needed.
         std::function<void(const QJsonObject &)> mPendingSolverCallback;
+        // The /dev/shm path behind the request mPendingSolverCallback is
+        // waiting on - mPendingSolverCallback itself already deletes it
+        // on every path that actually invokes it (response, timeout,
+        // crash), but releaseSolver() called directly while a request is
+        // still in flight (e.g. a module-level abort) discards the
+        // callback unfired, which used to leak this file.
+        QString mPendingShmPath;
         // Covers the whole round-trip, not just the child's own internal
         // safety net (solverhost.cpp's 20s/30s QTimer inside its own
         // QEventLoop) - that one only fires once the child reaches its
