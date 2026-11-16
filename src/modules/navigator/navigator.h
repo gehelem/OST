@@ -51,6 +51,13 @@ class MODULE_INIT Navigator : public IndiModule
         void initIndi(void);
 
         void Shoot();
+        // Sends FILTER_SLOT and returns true if a switch was actually
+        // needed (Shoot() must wait for it - see onUpdateProperty()'s own
+        // FILTER_SLOT/mWaitingFilter handling) - false means Shoot() can
+        // go straight to doCapture() (disabled, no filter wheel assigned,
+        // or already on the right slot).
+        bool switchFilterIfNeeded();
+        void doCapture();
         void SMAlert();
         void updateSearchList(void);
         void slewToSelection(void);
@@ -86,6 +93,7 @@ class MODULE_INIT Navigator : public IndiModule
         double mTargetRAnow;
         double mTargetDECnow;
         bool mWaitingSlew;
+        bool mWaitingFilter;
 
 
 };

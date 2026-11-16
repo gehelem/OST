@@ -33,7 +33,8 @@ Navigator::Navigator(QString name, QString label, QString profile, QVariantMap a
       mTargetDEC(0.0),
       mTargetRAnow(0.0),
       mTargetDECnow(0.0),
-      mWaitingSlew(false)
+      mWaitingSlew(false),
+      mWaitingFilter(false)
 {
 
     loadOstPropertiesFromFile(":navigator.json");
@@ -343,6 +344,16 @@ void Navigator::onUpdateProperty(INDI::Property property)
         return;
     }
 
+    if (property.getDeviceName() == getString("devices", "filter") &&
+            QString(property.getName()) == "FILTER_SLOT" &&
+            property.getState() == IPS_OK &&
+            mWaitingFilter)
+    {
+        mWaitingFilter = false;
+        doCapture();
+        return;
+    }
+
     if (strcmp(property.getName(), "CCD1") == 0)
     {
         newBLOB(property);
@@ -431,6 +442,48 @@ void Navigator::onUpdateProperty(INDI::Property property)
     }
 }
 void Navigator::Shoot()
+{
+    // Issue #253 - switchFilterIfNeeded() returns true as soon as it has
+    // sent FILTER_SLOT: doCapture() then runs once onUpdateProperty() sees
+    // that switch reach IPS_OK (mWaitingFilter), not immediately here.
+    if (switchFilterIfNeeded())
+        return;
+
+    doCapture();
+}
+bool Navigator::switchFilterIfNeeded()
+{
+    if (!getBool("filter", "enable"))
+        return false;
+
+    QString filterDevice = getString("devices", "filter");
+    int targetIndex = getInt("filter", "index");
+    if (filterDevice.isEmpty() || targetIndex <= 0)
+        return false;
+
+    INDI::BaseDevice dp = getDevice(filterDevice.toStdString().c_str());
+    if (!dp.isValid())
+    {
+        logWarning("Filter for solving is enabled but %1 is not reachable - solving through whatever filter is currently mounted", {filterDevice});
+        return false;
+    }
+
+    INDI::PropertyNumber slot = dp.getNumber("FILTER_SLOT");
+    if (!slot.isValid())
+    {
+        logWarning("Filter for solving is enabled but FILTER_SLOT is not available on %1 - solving through whatever filter is currently mounted", {filterDevice});
+        return false;
+    }
+
+    if ((int)slot[0].getValue() == targetIndex)
+        return false;
+
+    mWaitingFilter = true;
+    logInfo("Switching to filter %1 before solving", {getEltInt("filter", "index")->getLov().value(targetIndex)});
+    sendModNewNumber(filterDevice, "FILTER_SLOT", "FILTER_SLOT_VALUE", targetIndex);
+    return true;
+}
+void Navigator::doCapture()
 {
     if (!setFocalLengthAndDiameter())
     {
