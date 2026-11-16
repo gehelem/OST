@@ -329,6 +329,19 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // line is always the reply to the most recently sent command -
         // no request-id tracking needed.
         std::function<void(const QJsonObject &)> mPendingSolverCallback;
+        // Covers the whole round-trip, not just the child's own internal
+        // safety net (solverhost.cpp's 20s/30s QTimer inside its own
+        // QEventLoop) - that one only fires once the child reaches its
+        // solve/extraction loop, so a child stuck before that point (or
+        // whose event loop never spins at all) would otherwise leave the
+        // caller waiting forever. Started from findStars()/solveField(),
+        // which may run on a thread other than this module's own (same
+        // reasoning as the Shoot()-after-slew fix), so arming it goes
+        // through invokeMethod; every path that stops it (a response
+        // arriving, the child crashing, releaseSolver()) already runs on
+        // this module's own thread, so those stay direct calls.
+        void onSolverTimeout();
+        QTimer *mSolverTimeoutTimer = nullptr;
 
 
         void newDevice      (INDI::BaseDevice dp) override;

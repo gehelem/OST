@@ -15,6 +15,10 @@ IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap
     mCaptureTimeoutTimer->setSingleShot(true);
     connect(mCaptureTimeoutTimer, &QTimer::timeout, this, &IndiModule::onCaptureTimeout);
 
+    mSolverTimeoutTimer = new QTimer(this);
+    mSolverTimeoutTimer->setSingleShot(true);
+    connect(mSolverTimeoutTimer, &QTimer::timeout, this, &IndiModule::onSolverTimeout);
+
     setMetadata("baseindiGithash", QString::fromStdString(Version::GIT_SHA1));
     setMetadata("baseindiGitdate", QString::fromStdString(Version::GIT_DATE));
     setMetadata("baseindiGitmessage", QString::fromStdString(Version::GIT_COMMIT_SUBJECT));
@@ -1395,6 +1399,12 @@ bool IndiModule::loadImageFromFits(const QString &path, const std::function<void
 
 using namespace SolverHostProtocol;
 
+// Above solverhost.cpp's own internal safety nets (20s for findstars,
+// 30s for solvefield) - this one is the last resort for a child stuck
+// before even reaching its own QEventLoop, so it only needs to be larger
+// than the longest of those, not tightly tuned to either.
+static const int kSolverTimeoutMs = 35000;
+
 QProcess *IndiModule::ensureSolverProcess()
 {
     if (mSolverProc)
@@ -1410,6 +1420,7 @@ QProcess *IndiModule::ensureSolverProcess()
     {
         if (status == QProcess::CrashExit && mPendingSolverCallback)
         {
+            mSolverTimeoutTimer->stop();
             auto cb = mPendingSolverCallback;
             mPendingSolverCallback = nullptr;
             QJsonObject err;
@@ -1449,6 +1460,7 @@ void IndiModule::onSolverProcessOutput()
             continue;
         if (mPendingSolverCallback)
         {
+            mSolverTimeoutTimer->stop();
             auto cb = mPendingSolverCallback;
             mPendingSolverCallback = nullptr;
             cb(QJsonDocument::fromJson(line).object());
@@ -1507,6 +1519,10 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
     };
 
     proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
+    // findStars() can be reached from a thread other than this module's
+    // own (e.g. driven by a state machine step off an INDI property
+    // update) - see mSolverTimeoutTimer's own comment in indimodule.h.
+    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kSolverTimeoutMs); }, Qt::AutoConnection);
     return true;
 }
 
@@ -1564,11 +1580,26 @@ bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildReque
     };
 
     proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
+    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kSolverTimeoutMs); }, Qt::AutoConnection);
     return true;
+}
+
+void IndiModule::onSolverTimeout()
+{
+    if (!mPendingSolverCallback)
+        return;
+    auto cb = mPendingSolverCallback;
+    mPendingSolverCallback = nullptr;
+    QJsonObject err;
+    err["ok"] = false;
+    err["error"] = "solver process unresponsive";
+    cb(err);
+    releaseSolver();
 }
 
 void IndiModule::releaseSolver()
 {
+    mSolverTimeoutTimer->stop();
     if (!mSolverProc)
         return;
     // Disconnect first: readyReadStandardOutput/finished could otherwise
