@@ -1418,14 +1418,18 @@ QProcess *IndiModule::ensureSolverProcess()
     connect(mSolverProc, &QProcess::finished, this,
             [this](int, QProcess::ExitStatus status)
     {
-        if (status == QProcess::CrashExit && mPendingSolverCallback)
+        // Any exit (crash or clean) while a request is still in flight
+        // means that request's response will never arrive - the process
+        // is gone either way, so the two cases get the same handling,
+        // only the message differs.
+        if (mPendingSolverCallback)
         {
             mSolverTimeoutTimer->stop();
             auto cb = mPendingSolverCallback;
             mPendingSolverCallback = nullptr;
             QJsonObject err;
             err["ok"] = false;
-            err["error"] = "solver process crashed";
+            err["error"] = status == QProcess::CrashExit ? "solver process crashed" : "solver process exited unexpectedly";
             cb(err);
         }
     });
