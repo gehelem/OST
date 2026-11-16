@@ -1432,6 +1432,13 @@ QProcess *IndiModule::ensureSolverProcess()
             err["error"] = status == QProcess::CrashExit ? "solver process crashed" : "solver process exited unexpectedly";
             cb(err);
         }
+        // This handler only ever runs for a death releaseSolver() did not
+        // cause (it disconnects this very signal first) - mSolverProc
+        // must not keep pointing at an already-dead process, or the next
+        // ensureSolverProcess() call would hand callers a QProcess that
+        // can never respond again instead of spawning a fresh one.
+        mSolverProc->deleteLater();
+        mSolverProc = nullptr;
     });
     QString logPath = getWebroot() + "/" + getModuleName() + "_solver.log";
     mSolverProc->start(QCoreApplication::applicationDirPath() + "/ostsolverhost",
