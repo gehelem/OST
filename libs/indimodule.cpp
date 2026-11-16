@@ -1699,7 +1699,7 @@ bool IndiModule::giveMeAnImage()
 
     if (!pmCaptureProgress->getElts()->contains("exposureprogress"))
     {
-        OST::ElementPrg* p = new OST::ElementPrg("exposureprogress", "Exposure progress", "01", "");
+        OST::ElementPrg* p = new OST::ElementPrg("exposureprogress", "Exp.", "01", "");
         p->setPrgType(OST::bar);
         p->setPrgValue(0.0, false);
         p->setDynLabel("Idle", false);
