@@ -3,6 +3,10 @@
 #include "indimodule.h"
 #include "version.cc"
 #include <common.h>
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
     : Basemodule(name, label, profile, availableModuleLibs)
@@ -1411,6 +1415,26 @@ QProcess *IndiModule::ensureSolverProcess()
         return mSolverProc;
     mSolverProc = new QProcess(this);
     mSolverProc->setProcessChannelMode(QProcess::SeparateChannels);
+#ifdef Q_OS_UNIX
+    // setChildProcessModifier() (Qt 6.0, Unix-only - not the newer Qt 6.6
+    // setUnixProcessParameters()/CloseFileDescriptors) runs between
+    // fork() and exec(), async-signal-safe calls only. Marking every
+    // descriptor above stderr close-on-exec here, parent-side, closes a
+    // gap solverhost.cpp's own startup cleanup cannot: nothing in the
+    // child - not the dynamic loader, not Qt's static initializers, not
+    // a crash before main() even runs - ever sees the server's sockets.
+    // solverhost.cpp's own cleanup stays as a second guard.
+    mSolverProc->setChildProcessModifier([]()
+    {
+#ifdef CLOSE_RANGE_CLOEXEC
+        if (::close_range(3, ~0U, CLOSE_RANGE_CLOEXEC) == 0)
+            return;
+#endif
+        const long maxFd = ::sysconf(_SC_OPEN_MAX);
+        for (long fd = 3; fd < maxFd; ++fd)
+            ::fcntl(int(fd), F_SETFD, FD_CLOEXEC);
+    });
+#endif
     connect(mSolverProc, &QProcess::readyReadStandardOutput, this, &IndiModule::onSolverProcessOutput);
     // A crash (or kill from outside releaseSolver(), e.g. an OOM kill)
     // must not leave a caller waiting forever for a signal that will
