@@ -48,6 +48,35 @@
 
         }
     },
+    "filter": {
+        "level1": "Parameters",
+        "order": "Param0010",
+        "level2": "",
+        "permission": 2,
+        "hasprofile":true,
+        "rule":0,
+        "label": "Filter for solving",
+        "e": {
+            "enable": {
+                "autoupdate":true,
+                "directedit":true,
+                "type": "bool",
+                "label": "Use a specific filter for solving",
+                "order": "1",
+                "value":false,
+                "hint":"Switch to the filter below before solving, instead of solving through whatever filter is currently mounted"
+            },
+            "index": {
+                "autoupdate":true,
+                "directedit":true,
+                "type": "int",
+                "label": "Filter",
+                "order": "2",
+                "value":0,
+                "hint":"Filter slot to switch to before solving - populated from the filter wheel"
+            }
+        }
+    },
     "slaves": {
       "label": "Slaves",
       "permission": 2,
