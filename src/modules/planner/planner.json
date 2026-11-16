@@ -3,8 +3,8 @@
   "progress": {
     "label": "Progress",
     "permission": 0,
-    "devcat": "Control",
-    "group": "",
+    "level1": "Control",
+    "level2": "",
     "order": "001",
     "hasprofile": false,
     "e": {
@@ -20,8 +20,8 @@
   "slaves": {
     "label": "Slaves",
     "permission": 2,
-    "devcat": "Slaves",
-    "group": "",
+    "level1": "Slaves",
+    "level2": "",
     "order": "100",
     "hasprofile": true,
     "e": {
@@ -52,8 +52,8 @@
   "visibility": {
     "label": "Visibility constraints",
     "permission": 2,
-    "devcat": "Visibility",
-    "group": "",
+    "level1": "Visibility",
+    "level2": "",
     "order": "060",
     "hasprofile": true,
     "e": {
@@ -98,8 +98,8 @@
   "planning": {
     "label": "Planning",
     "permission": 2,
-    "devcat": "Planning",
-    "group": "",
+    "level1": "Planning",
+    "level2": "",
     "autoupdate": false,
     "order": "050",
     "hasprofile": true,
@@ -148,8 +148,8 @@
   "liveplanning": {
     "label": "Live planning",
     "permission": 0,
-    "devcat": "Planning",
-    "group": "",
+    "level1": "Planning",
+    "level2": "",
     "autoupdate": false,
     "order": "055",
     "hasprofile": false,

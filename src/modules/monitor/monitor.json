@@ -3,8 +3,8 @@
     "parms": {
         "label": "Parameters",
         "permission": 2,
-        "devcat": "Configuration",
-        "group": "",
+        "level1": "Configuration",
+        "level2": "",
         "order": "10",
         "hasprofile": true,
         "e": {
@@ -37,8 +37,8 @@
     "filter": {
         "label": "View filter",
         "permission": 2,
-        "devcat": "Configuration",
-        "group": "",
+        "level1": "Configuration",
+        "level2": "",
         "order": "20",
         "hasprofile": false,
         "e": {
@@ -47,8 +47,8 @@
     "slaves": {
         "label": "Monitored modules",
         "permission": 2,
-        "devcat": "Configuration",
-        "group": "",
+        "level1": "Configuration",
+        "level2": "",
         "order": "10",
         "hasprofile": true,
         "e": {
@@ -144,9 +144,9 @@
     },
     "archive": {
         "label": "Archived sessions",
-        "devcat": "Archive",
+        "level1": "Archive",
         "order": "90",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "showElts": false,
         "hasGrid": true,
@@ -174,9 +174,9 @@
     },
     "events": {
         "label": "Events",
-        "devcat": "Monitor",
+        "level1": "Monitor",
         "order": "100",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "showElts": false,
         "hasGrid": true,

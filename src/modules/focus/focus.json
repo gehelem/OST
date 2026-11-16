@@ -4,9 +4,9 @@
         "hasGrid":true,
         "showGrid":false,
         "showElts":false,
-        "devcat": "Control",
+        "level1": "Control",
         "order":"Control100",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "label": "Values",
         "graphType":"XY",
@@ -105,9 +105,9 @@
         }
     },
     "results": {
-        "devcat": "Control",
+        "level1": "Control",
         "order":"Control050",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "label": "Final result",
         "e": {
@@ -130,8 +130,8 @@
         }
     },
     "parameters": {
-        "devcat": "Focus",
-        "group": "",
+        "level1": "Focus",
+        "level2": "",
         "permission": 2,
         "hasprofile":true,
         "order":"222Parms000",
@@ -288,8 +288,8 @@
         }
     },
     "progress":{
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "permission": 0,
         "order":"Control010",
         "label":"Progress",
@@ -305,9 +305,9 @@
         }
     },
     "zones": {
-        "devcat": "Control",
+        "level1": "Control",
         "order":"Control090",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "hasGrid":true,
         "showGrid":true,

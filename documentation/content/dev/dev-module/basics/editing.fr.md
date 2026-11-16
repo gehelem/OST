@@ -14,7 +14,7 @@ Deux réglages contrôlent ce qui se passe quand un client écrit une valeur sur
 ```json
 "hello": {
   "permission": 2,
-  "devcat": "", "group": "",
+  "level1": "", "level2": "",
   "autoupdate": false,
   "e": {
     "autoname": {

@@ -1,8 +1,8 @@
 {
 "p":{
     "progress":{
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "permission": 0,
         "order":2,
         "label":"Progress",
@@ -72,8 +72,8 @@
         "hasGrid":true,
         "showGrid":true,
         "showElts":false,
-        "devcat": "Sequence",
-        "group": "",
+        "level1": "Sequence",
+        "level2": "",
         "permission": 2,
         "order":1,
         "grid":0,
@@ -110,8 +110,8 @@
         "hasGrid":true,
         "showGrid":true,
         "showElts":false,
-        "devcat": "Sequence",
-        "group": "",
+        "level1": "Sequence",
+        "level2": "",
         "permission": 0,
         "order":15,
         "grid":0,
@@ -216,8 +216,8 @@
         }
     },
     "object":{
-            "devcat": "Parameters",
-            "group": "Sequence",
+            "level1": "Parameters",
+            "level2": "Sequence",
             "permission": 2,
             "order":5,
             "label":"Object",
@@ -250,8 +250,8 @@
     "slaves": {
         "label": "Slaves",
         "permission": 2,
-        "devcat": "Slaves",
-        "group": "",
+        "level1": "Slaves",
+        "level2": "",
         "order": "100",
         "hasprofile": true,
         "e": {
@@ -281,8 +281,8 @@
     },
 
     "parameters": {
-        "devcat": "Sequence",
-        "group": "",
+        "level1": "Sequence",
+        "level2": "",
         "permission": 2,
         "order": 0,
         "hasprofile": true,
@@ -346,8 +346,8 @@
     },
 
     "guideparameters": {
-        "devcat": "Guide",
-        "group": "",
+        "level1": "Guide",
+        "level2": "",
         "permission": 2,
         "order": 0,
         "hasprofile": true,
@@ -425,8 +425,8 @@
     },
 
     "focusparameters": {
-        "devcat": "Focus",
-        "group": "",
+        "level1": "Focus",
+        "level2": "",
         "permission": 2,
         "order": 0,
         "hasprofile": true,
@@ -474,8 +474,8 @@
         }
     },
     "focusprofiles": {
-        "devcat": "Focus",
-        "group": "",
+        "level1": "Focus",
+        "level2": "",
         "permission": 2,
         "order": 6,
         "hasGrid": true,

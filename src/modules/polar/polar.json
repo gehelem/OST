@@ -1,9 +1,9 @@
 {
 "p":{
     "values": {
-        "devcat": "Control",
+        "level1": "Control",
         "order":"Control100",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "label": "Values",
         "e": {
@@ -64,9 +64,9 @@
         }
     },
     "errors": {
-        "devcat": "Control",
+        "level1": "Control",
         "order":"Control050",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "label": "Polar error",
         "e": {
@@ -115,8 +115,8 @@
         }
     },
     "states": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"Control055",
         "permission": 0,
         "hasprofile":false,

@@ -1,9 +1,9 @@
 {
 "p":{
     "selection": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control000",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "rule":0,
         "label": "Indi widgets to watch",
@@ -62,9 +62,9 @@
         }
     },
     "search": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control000",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "rule":0,
         "label": "Indi widgets to search",
@@ -94,8 +94,8 @@
         }
     },
     "commongraph": {
-        "devcat": "Common graph",
-        "group": "",
+        "level1": "Common graph",
+        "level2": "",
         "order":"CCCMeteo020",
         "permission": 0,
         "hasprofile":false,

@@ -3,8 +3,8 @@
     "slaves": {
       "label": "Slaves",
       "permission": 2,
-      "devcat": "Slaves",
-      "group": "",
+      "level1": "Slaves",
+      "level2": "",
       "order": "100",
       "hasprofile": true,
       "e": {
@@ -22,9 +22,9 @@
       }
     },
     "mountstate": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control0000",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "rule":2,
         "label": "Mount state",
@@ -59,9 +59,9 @@
         }
     },
     "domestate": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control0000",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "rule":2,
         "label": "Dome state",
@@ -79,9 +79,9 @@
         }
     },
     "weatherstate": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control0000",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "rule":2,
         "label": "Weather state",
@@ -94,8 +94,8 @@
         }
     },
     "coming": {
-        "devcat": "Control",
-        "group": "",
+        "level1": "Control",
+        "level2": "",
         "order":"",
         "permission": 0,
         "label": "Events to come",
@@ -113,9 +113,9 @@
         }
     },
     "weatherrules": {
-        "devcat": "Behaviour",
+        "level1": "Behaviour",
         "order": "01",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "rule":0,
         "hasprofile":true,
@@ -138,9 +138,9 @@
         }
     },
     "timerules": {
-        "devcat": "Behaviour",
+        "level1": "Behaviour",
         "order": "01",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "rule":0,
         "hasprofile":true,

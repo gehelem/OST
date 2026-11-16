@@ -1,9 +1,9 @@
 {
 "p":{
     "centeringparams": {
-        "devcat": "Parameters",
+        "level1": "Parameters",
         "order": "Param0000",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "hasprofile":true,
         "rule":2,
@@ -51,8 +51,8 @@
     "slaves": {
       "label": "Slaves",
       "permission": 2,
-      "devcat": "Slaves",
-      "group": "",
+      "level1": "Slaves",
+      "level2": "",
       "order": "100",
       "hasprofile": true,
       "e": {
@@ -70,9 +70,9 @@
       }
     },
     "search": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control0000",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "hasprofile":false,
         "rule":0,
@@ -90,9 +90,9 @@
         }
     },
     "results": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control0005",
-        "group": "",
+        "level2": "",
         "permission": 2,
         "grid":0,
         "gridLimit":255,
@@ -159,9 +159,9 @@
         }
     },
     "selectnow": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control0008",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "rule":0,
         "label": "Selection converted to now",
@@ -199,9 +199,9 @@
         }
     },
     "mountposition": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control0000",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "rule":0,
         "label": "Mount position",
@@ -221,9 +221,9 @@
         }
     },
     "gpslocation": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control0050",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "rule":0,
         "label": "GPS Location",
@@ -249,9 +249,9 @@
         }
     },
     "gpstime": {
-        "devcat": "Control",
+        "level1": "Control",
         "order": "Control0060",
-        "group": "",
+        "level2": "",
         "permission": 0,
         "rule":0,
         "label": "GPS Date and time",

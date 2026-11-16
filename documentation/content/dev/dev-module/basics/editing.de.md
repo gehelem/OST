@@ -14,7 +14,7 @@ Zwei Einstellungen steuern, was passiert, wenn ein Client einen Wert auf ein Ele
 ```json
 "hello": {
   "permission": 2,
-  "devcat": "", "group": "",
+  "level1": "", "level2": "",
   "autoupdate": false,
   "e": {
     "autoname": {

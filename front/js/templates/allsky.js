@@ -4,14 +4,14 @@
 // capability sequencer.cpp itself uses - abortsequence/startsequence
 // actions, image + parms + optic, all generic to any IndiModule):
 //
-// - keogram: single result image (devcat "Results").
-// - timelapse: single result video (devcat "Results").
-// - log: read-only grid + graph (time/snr, devcat "Results").
+// - keogram: single result image (level1 "Results").
+// - timelapse: single result video (level1 "Results").
+// - log: read-only grid + graph (time/snr, level1 "Results").
 // - measures: live weather readings, paired with "coming" (next
 //   sunrise/sunset) in the same panel body - same extra-pairing idiom as
 //   parkmanager.js's own weatherstate+coming.
-// - history: weather readings over time, grid + graph (devcat "Meteo").
-// - archives: past days' keogram/stack/timelapse, a real grid (devcat
+// - history: weather readings over time, grid + graph (level1 "Meteo").
+// - archives: past days' keogram/stack/timelapse, a real grid (level1
 //   "Archives").
 //
 // type/daily/geo/autoparms/keepimages are all hasprofile:true (schedule

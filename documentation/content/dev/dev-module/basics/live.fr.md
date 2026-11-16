@@ -1,7 +1,7 @@
 ---
 title: Mises à jour côté serveur
 weight: 60
-description: "Faire évoluer une valeur sans action utilisateur, organiser l'affichage avec devcat/group, isoler les propriétés à mise à jour fréquente"
+description: "Faire évoluer une valeur sans action utilisateur, organiser l'affichage avec level1/level2, isoler les propriétés à mise à jour fréquente"
 ---
 
 Module d'exemple : [`hellotypes`](https://gitlab.ostserver.fr/ost/ostmodules/-/tree/main/src/modules/examples/hellotypes), propriété `live`.
@@ -20,12 +20,12 @@ timer->start(500);
 
 Aucune règle de permission/`directedit` ne s'applique ici : ce chemin ne passe jamais par une écriture client, le module modifie directement son propre datastore.
 
-## Organiser l'affichage : devcat et group
+## Organiser l'affichage : level1 et level2
 
-`devcat` crée un onglet dans l'interface ; `group`, un sous-onglet à l'intérieur d'un `devcat`. Deux propriétés qui partagent le même `devcat` apparaissent dans le même onglet, l'une sous l'autre.
+`level1` crée un onglet dans l'interface ; `level2`, un sous-onglet à l'intérieur d'un `level1`. Deux propriétés qui partagent le même `level1` apparaissent dans le même onglet, l'une sous l'autre.
 
 {{% notice style="tip" title="Un onglet par propriété, pour une lecture simple" %}}
-Donner un `devcat` distinct à chaque propriété évite d'empiler plusieurs blocs peu lisibles dans un même onglet — surtout utile dès qu'une page présente plusieurs familles de données différentes (comme ce module).
+Donner un `level1` distinct à chaque propriété évite d'empiler plusieurs blocs peu lisibles dans un même onglet — surtout utile dès qu'une page présente plusieurs familles de données différentes (comme ce module).
 {{% /notice %}}
 
 ## Isoler les propriétés à mise à jour fréquente

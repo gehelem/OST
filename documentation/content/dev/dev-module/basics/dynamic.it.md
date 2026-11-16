@@ -22,10 +22,6 @@ message->setValue("Hello, world!");
 pm->addElt(message);
 ```
 
-{{% notice style="info" title="level1/level2 in C++, devcat/group in JSON" %}}
-Il costruttore di `PropertyMulti` denomina i suoi due parametri di gerarchia `level1`/`level2` (ed è anche il nome restituito al client nel dump JSON). Ma la **chiave JSON** di un file `.json` di modulo è `devcat`/`group`, non `level1`/`level2` — due nomi diversi per la stessa cosa, secondo che si scriva C++ o JSON. Una confusione facile da fare.
-{{% /notice %}}
-
 Ogni tipo di elemento ha lo stesso schema di costruttore: `ElementXxx(chiave, etichetta, ordine, tooltip)`. `addElt()` deve essere chiamato dopo `createProperty()`.
 
 Per `ElementInt`/`ElementFloat`, i vincoli numerici (`min`/`max`/`step`/`format` — stesse chiavi del JSON, vedi [Il catalogo dei tipi]({{% relref "types.it.md" %}})) si impostano dopo la costruzione, tramite setter dedicati:

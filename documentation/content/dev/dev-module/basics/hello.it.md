@@ -21,8 +21,8 @@ Il modello dei dati di un modulo è una gerarchia a due livelli:
   "hello": {
     "label": "Hello",
     "permission": 0,
-    "devcat": "",
-    "group": "",
+    "level1": "",
+    "level2": "",
     "order": "1",
     "hasprofile": false,
     "e": {
@@ -39,7 +39,7 @@ Il modello dei dati di un modulo è una gerarchia a due livelli:
 ```
 
 - **`permission`**: `0` = solo lettura, `1` = solo scrittura (mai usato in pratica — vedi più avanti), `2` = lettura/scrittura.
-- **`devcat`**/**`group`**: posizione nell'albero di visualizzazione lato client — primo livello e sottolivello. Lasciati vuoti qui, una singola proprietà non ha bisogno di alcun raggruppamento. Vedi [Aggiornamenti lato server]({{% relref "live.it.md" %}}) per il loro uso concreto, e [Creare proprietà dinamicamente]({{% relref "dynamic.it.md" %}}) per l'insidia di nomenclatura tra JSON e C++.
+- **`level1`**/**`level2`**: posizione nell'albero di visualizzazione lato client — primo livello e sottolivello. Lasciati vuoti qui, una singola proprietà non ha bisogno di alcun raggruppamento. Vedi [Aggiornamenti lato server]({{% relref "live.it.md" %}}) per il loro uso concreto.
 - **`hasprofile`**: se questa proprietà può essere salvata/caricata come profilo con nome — vedi [I profili]({{% relref "profiles.it.md" %}}).
 - **`e`**: gli elementi della proprietà, per chiave. Ogni elemento ha come minimo `type`, `label`, `order`.
 

@@ -14,7 +14,7 @@ Dos ajustes controlan lo que ocurre cuando un cliente escribe un valor en un ele
 ```json
 "hello": {
   "permission": 2,
-  "devcat": "", "group": "",
+  "level1": "", "level2": "",
   "autoupdate": false,
   "e": {
     "autoname": {

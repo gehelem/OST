@@ -29,8 +29,8 @@
 },
 "p":{
     "modulesstatus": {
-        "devcat": "Status",
-        "group": "",
+        "level1": "Status",
+        "level2": "",
         "badge": true,
         "hasGrid":true,
         "showGrid":true,
@@ -53,7 +53,7 @@
         "order":"00"
     },
     "extextRO": {
-        "devcat": "Examples",
+        "level1": "Examples",
         "badge": true,
         "e": {
             "extext1": {
@@ -77,14 +77,14 @@
                 "label": "Text 4"
             }
         },
-        "group": "Texts",
+        "level2": "Texts",
         "permission": 0,
         "label": "Text example - read only",
         "order":"00"
     },
     "extextRW": {
         "hasprofile":true,
-        "devcat": "Examples",
+        "level1": "Examples",
         "e": {
             "extext1": {
                 "autoupdate":true,
@@ -122,7 +122,7 @@
                 ]
             }
         },
-        "group": "Texts",
+        "level2": "Texts",
         "permission": 2,
         "label": "Text example - read/write",
         "order":"01"
@@ -131,7 +131,7 @@
     "numbersRW": {
         "hasprofile":true,
         "hasGrid":true,
-        "devcat": "Examples",
+        "level1": "Examples",
         "e": {
             "n1": {
                 "autoupdate":true,
@@ -184,14 +184,14 @@
                 "listOfValues":"dummylov3"
             }
         },
-        "group": "Numbers",
+        "level2": "Numbers",
         "permission": 2,
         "order": "99",
         "label": "Numbers example - read/write"
     },
     "boolsRW0": {
         "hasprofile":true,
-        "devcat": "Examples",
+        "level1": "Examples",
         "rule":0,
         "e": {
             "b1": {
@@ -219,14 +219,14 @@
                 "label": "Bool 4"
             }
         },
-        "group": "Booleans",
+        "level2": "Booleans",
         "permission": 2,
         "label": "One of many",
         "order": "99"
     },
     "boolsRW1": {
         "hasprofile":true,
-        "devcat": "Examples",
+        "level1": "Examples",
         "rule":1,
         "e": {
             "b1": {
@@ -254,14 +254,14 @@
                 "label": "Bool 4"
             }
         },
-        "group": "Booleans",
+        "level2": "Booleans",
         "permission": 2,
         "order": "99",
         "label": "At most one"
     },
     "boolsRW2": {
         "hasprofile":true,
-        "devcat": "Examples",
+        "level1": "Examples",
         "rule":2,
         "order": "99",
         "e": {
@@ -290,7 +290,7 @@
                 "label": "Bool 4"
             }
         },
-        "group": "Booleans",
+        "level2": "Booleans",
         "permission": 2,
         "order": "99",
         "label": "Any"
@@ -298,7 +298,7 @@
     ,
     "mixedRW": {
         "hasprofile":true,
-        "devcat": "Examples",
+        "level1": "Examples",
         "rule":0,
         "e": {
             "b1": {
@@ -368,15 +368,15 @@
             }
 
         },
-        "group": "Mixed",
+        "level2": "Mixed",
         "permission": 2,
         "order": "99",
         "label": "Mixed types - read/write"
     },
     "datesreadonly": {
         "hasprofile":true,
-        "devcat": "Dates",
-        "group": "",
+        "level1": "Dates",
+        "level2": "",
         "rule":0,
         "permission": 0,
         "order": "10",
@@ -402,8 +402,8 @@
     },
     "datesRW": {
         "hasprofile":true,
-        "devcat": "Dates",
-        "group": "",
+        "level1": "Dates",
+        "level2": "",
         "rule":0,
         "permission": 2,
         "order": "20",
@@ -433,8 +433,8 @@
     },
     "datesRWDE": {
         "hasprofile":true,
-        "devcat": "Dates",
-        "group": "",
+        "level1": "Dates",
+        "level2": "",
         "rule":0,
         "permission": 2,
         "order": "30",
@@ -467,8 +467,8 @@
         "hasGrid":true,
         "showGrid":true,
         "showElts":false,
-        "devcat": "Dates",
-        "group": "",
+        "level1": "Dates",
+        "level2": "",
         "rule":0,
         "permission": 2,
         "order": "40",
@@ -498,8 +498,8 @@
     },
     "timessreadonly": {
         "hasprofile":true,
-        "devcat": "Times",
-        "group": "",
+        "level1": "Times",
+        "level2": "",
         "rule":0,
         "permission": 0,
         "order": "10",
@@ -527,8 +527,8 @@
 
     "timesRW": {
         "hasprofile":true,
-        "devcat": "Times",
-        "group": "",
+        "level1": "Times",
+        "level2": "",
         "rule":0,
         "permission": 2,
         "order": "20",
@@ -560,8 +560,8 @@
     },
     "timesRWDE": {
         "hasprofile":true,
-        "devcat": "Times",
-        "group": "",
+        "level1": "Times",
+        "level2": "",
         "rule":0,
         "permission": 2,
         "order": "30",
@@ -596,8 +596,8 @@
         "hasGrid":true,
         "showGrid":true,
         "showElts":false,
-        "devcat": "Times",
-        "group": "",
+        "level1": "Times",
+        "level2": "",
         "rule":0,
         "permission": 2,
         "order": "40",
@@ -627,7 +627,7 @@
         }
     },
     "actions2": {
-        "devcat": "Examples",
+        "level1": "Examples",
         "rule":1,
         "e": {
             "shoot": {
@@ -656,14 +656,14 @@
             }
 
         },
-        "group": "Images",
+        "level2": "Images",
         "permission": 2,
         "order": "99",
         "label": "Actions"
     },
     "parameters": {
-        "devcat": "Examples",
-        "group": "Images",
+        "level1": "Examples",
+        "level2": "Images",
         "permission": 2,
         "label": "Parameters",
         "order": "99",
@@ -681,8 +681,8 @@
         }
     },
     "testimage": {
-        "devcat": "Examples",
-        "group": "Images",
+        "level1": "Examples",
+        "level2": "Images",
         "permission": 0,
         "hasGrid":true,
         "showGrid":true,
@@ -724,8 +724,8 @@
     },
     "testgrid": {
         "hasArray":true,
-        "devcat": "Examples",
-        "group": "Grids",
+        "level1": "Examples",
+        "level2": "Grids",
         "permission": 2,
         "arrayLimit":5,
         "label": "Grid example",
@@ -779,8 +779,8 @@
     },
     "secondtestgrid": {
         "hasArray":true,
-        "devcat": "Examples",
-        "group": "AAAGrids",
+        "level1": "Examples",
+        "level2": "AAAGrids",
         "permission": 2,
         "gridlimit":5,
         "hasGrid":true,
@@ -814,15 +814,15 @@
     },
     "skychart": {
         "label": "Skychart",
-        "devcat": "Examples",
-        "group": "Images",
+        "level1": "Examples",
+        "level2": "Images",
         "order": "99",
         "e": {}
     },
     "search": {
-        "devcat": "Examples",
+        "level1": "Examples",
         "order": "Catalog00",
-        "group": "Catalog",
+        "level2": "Catalog",
         "permission": 2,
         "rule":0,
         "label": "",
@@ -846,9 +846,9 @@
         }
     },
     "results": {
-        "devcat": "Examples",
+        "level1": "Examples",
         "order": "Catalog10",
-        "group": "Catalog",
+        "level2": "Catalog",
         "permission": 0,
         "hasArray":true,
         "gridlimit":255,
@@ -912,9 +912,9 @@
         }
     },
     "selection": {
-        "devcat": "Examples",
+        "level1": "Examples",
         "order": "Catalog15",
-        "group": "Catalog",
+        "level2": "Catalog",
         "permission": 2,
         "rule":0,
         "label": "Selection",
@@ -946,9 +946,9 @@
         }
     },
     "lovevents":{
-        "devcat": "Examples",
+        "level1": "Examples",
         "order": "00",
-        "group": "List of values",
+        "level2": "List of values",
         "permission": 2,
         "rule":2,
         "label": "Test list of values",
@@ -971,9 +971,9 @@
         }
     },
     "lovscopes":{
-        "devcat": "Examples",
+        "level1": "Examples",
         "order": "01",
-        "group": "List of values",
+        "level2": "List of values",
         "permission": 2,
         "rule":2,
         "label": "LOV scopes (local / module / controller)",
@@ -1018,8 +1018,8 @@
     "agrid": {
         "showElts":true,
         "showGrid":true,
-        "devcat": "Grids",
-        "group": "",
+        "level1": "Grids",
+        "level2": "",
         "permission": 2,
         "arrayLimit":10,
         "hasprofile":true,
@@ -1122,8 +1122,8 @@
     "agraphXY": {
         "hasArray":true,
         "order":10,
-        "devcat": "Graphes",
-        "group": "",
+        "level1": "Graphes",
+        "level2": "",
         "permission": 2,
         "gridLimit":5,
         "label": "Graph example  - X/Y",
@@ -1163,8 +1163,8 @@
     "agraphDY": {
         "hasArray":true,
         "order":11,
-        "devcat": "Graphes",
-        "group": "",
+        "level1": "Graphes",
+        "level2": "",
         "permission": 2,
         "arrayLimit":5,
         "label": "Graph example - Date - Y",
@@ -1203,8 +1203,8 @@
     "agraphPHD": {
         "hasArray":true,
         "order":13,
-        "devcat": "Graphes",
-        "group": "",
+        "level1": "Graphes",
+        "level2": "",
         "permission": 2,
         "arrayLimit":5,
         "label": "Graph example - PHD",
@@ -1281,8 +1281,8 @@
     "agrapSXY": {
         "hasArray":true,
         "order":0,
-        "devcat": "Graphes",
-        "group": "",
+        "level1": "Graphes",
+        "level2": "",
         "permission": 2,
         "gridLimit":20,
         "label": "Graph example  - Serie X/Y",
@@ -1342,8 +1342,8 @@
     "agraphSDY": {
         "hasArray":true,
         "order":1,
-        "devcat": "Graphes",
-        "group": "",
+        "level1": "Graphes",
+        "level2": "",
         "permission": 2,
         "arrayLimit":5,
         "label": "Graph example - Serie - Date - Y",
