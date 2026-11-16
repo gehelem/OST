@@ -442,7 +442,14 @@ void Navigator::onUpdateProperty(INDI::Property property)
         {
             mWaitingSlew = false;
             logInfo("Slew finished");
-            Shoot();
+            // onUpdateProperty() runs on the module's own INDI client
+            // thread (see indimodule.cpp's CCD1/mCaptureTimeoutTimer
+            // comment) - Shoot() ends up starting mCaptureTimeoutTimer,
+            // which lives on the main thread, so a plain call here hits
+            // the same cross-thread violation already fixed on the
+            // stop() side (QObject::startTimer: Timers cannot be started
+            // from another thread).
+            QMetaObject::invokeMethod(this, &Navigator::Shoot, Qt::QueuedConnection);
         }
     }
 }
