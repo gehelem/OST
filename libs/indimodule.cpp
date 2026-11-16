@@ -1579,8 +1579,23 @@ void IndiModule::releaseSolver()
     mPendingSolverCallback = nullptr;
     QProcess *proc = mSolverProc;
     mSolverProc = nullptr;
-    proc->kill();
-    proc->deleteLater();
+    // kill() is async and the child is normally still alive here (blocked
+    // reading its next stdin command) - deleting proc right away raced its
+    // actual exit (confirmed live: QProcess: Destroyed while process is
+    // still running). Deleting from the process's own finished() instead
+    // guarantees it is really gone; a crashed child is already
+    // NotRunning by the time releaseSolver() runs (via the finished
+    // handler in ensureSolverProcess()), so finished() would never fire
+    // again - delete it directly in that case instead.
+    if (proc->state() == QProcess::NotRunning)
+    {
+        proc->deleteLater();
+    }
+    else
+    {
+        connect(proc, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), proc, &QObject::deleteLater);
+        proc->kill();
+    }
 }
 
 bool IndiModule::giveMeAnImage()
