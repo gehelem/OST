@@ -263,6 +263,10 @@ int main(int argc, char **argv)
             resp["error"] = "unknown command: " + cmd;
         }
 
+        // Echoed back so the parent can tell this response apart from a
+        // stray line on stdout - see IndiModule::onSolverProcessOutput().
+        resp["id"] = req["id"];
+
         out << QJsonDocument(resp).toJson(QJsonDocument::Compact) << "\n";
         out.flush();
     }

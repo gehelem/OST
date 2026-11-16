@@ -1469,13 +1469,19 @@ void IndiModule::onSolverProcessOutput()
         mSolverRecvBuf.remove(0, nl + 1);
         if (line.trimmed().isEmpty())
             continue;
-        if (mPendingSolverCallback)
+        if (!mPendingSolverCallback)
+            continue;
+        QJsonObject obj = QJsonDocument::fromJson(line).object();
+        if (obj["id"].toInt(-1) != mPendingSolverRequestId)
         {
-            mSolverTimeoutTimer->stop();
-            auto cb = mPendingSolverCallback;
-            mPendingSolverCallback = nullptr;
-            cb(QJsonDocument::fromJson(line).object());
+            logWarning(QString("Ignoring unexpected solver output (request id mismatch): %1")
+                       .arg(QString::fromUtf8(line.left(200))));
+            continue;
         }
+        mSolverTimeoutTimer->stop();
+        auto cb = mPendingSolverCallback;
+        mPendingSolverCallback = nullptr;
+        cb(obj);
     }
 }
 
@@ -1489,9 +1495,11 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
     FITSImage::Statistic stats = mAnalysisImage->getStats();
     QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
     mPendingShmPath = shmPath;
+    mPendingSolverRequestId = ++mNextSolverRequestId;
 
     QJsonObject req;
     req["cmd"] = "findstars";
+    req["id"] = mPendingSolverRequestId;
     req["imagePath"] = shmPath;
     req["stats"] = statisticToJson(stats);
     req["zones"] = zones;
@@ -1548,11 +1556,13 @@ bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildReque
     FITSImage::Statistic stats = mAnalysisImage->getStats();
     QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
     mPendingShmPath = shmPath;
+    mPendingSolverRequestId = ++mNextSolverRequestId;
 
     SolveFieldRequest sreq = buildRequest();
 
     QJsonObject req;
     req["cmd"] = "solvefield";
+    req["id"] = mPendingSolverRequestId;
     req["imagePath"] = shmPath;
     req["stats"] = statisticToJson(stats);
     req["params"] = parametersToJson(sreq.params);

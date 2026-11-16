@@ -325,10 +325,17 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         QProcess *mSolverProc = nullptr;
         QByteArray mSolverRecvBuf;
         // At most one job is ever in flight per child (the child's own
-        // main loop handles one command at a time), so the next complete
-        // line is always the reply to the most recently sent command -
-        // no request-id tracking needed.
+        // main loop handles one command at a time), so there is only
+        // ever one request to match a response against.
         std::function<void(const QJsonObject &)> mPendingSolverCallback;
+        // Guards against a stray non-JSON line on the child's stdout
+        // (e.g. a diagnostic print some library sends straight to stdout
+        // instead of stderr) being mistaken for the real response - the
+        // child echoes back whatever id it was sent, and a line whose id
+        // does not match is dropped instead of consuming
+        // mPendingSolverCallback.
+        int mNextSolverRequestId = 1;
+        int mPendingSolverRequestId = -1;
         // The /dev/shm path behind the request mPendingSolverCallback is
         // waiting on - mPendingSolverCallback itself already deletes it
         // on every path that actually invokes it (response, timeout,
