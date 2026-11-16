@@ -29,9 +29,12 @@
 #include <QJsonObject>
 #include <QTextStream>
 #include <QTimer>
+#include <QVector>
 #include <solver.h>
 #include <clocale>
 #include <cstdio>
+#include <dirent.h>
+#include <unistd.h>
 
 using namespace SolverHostProtocol;
 
@@ -213,8 +216,38 @@ static QJsonObject runSolveField(const QJsonObject &req)
     return resp;
 }
 
+// QProcess::start() (Qt 6.4 here, no setChildProcessModifier()/
+// setUnixProcessParameters() - both arrived in Qt 6.6) does not close
+// the parent's other open descriptors before exec(), so this process
+// inherits everything ostserver had open at spawn time - confirmed live
+// via /proc/<pid>/fd: every listening/INDI socket ostserver holds,
+// duplicated here with nothing of ours ever touching them. Closing
+// them ourselves, first thing, is the only option available on this Qt
+// version; must run before QCoreApplication's own construction, which
+// opens descriptors of its own (eventfd, etc.) that do need to survive.
+// fd 0/1 are this process's own stdin/stdout (the JSON protocol) and
+// 2 is stderr - everything above that came from the parent.
+static void closeInheritedFileDescriptors()
+{
+    DIR *dir = opendir("/proc/self/fd");
+    if (!dir)
+        return;
+    QVector<int> fds;
+    while (dirent *entry = readdir(dir))
+    {
+        bool ok = false;
+        int fd = QByteArray(entry->d_name).toInt(&ok);
+        if (ok && fd > 2 && fd != dirfd(dir))
+            fds.append(fd);
+    }
+    closedir(dir);
+    for (int fd : fds)
+        close(fd);
+}
+
 int main(int argc, char **argv)
 {
+    closeInheritedFileDescriptors();
     QCoreApplication app(argc, argv);
 
     // QGuiApplication (used by ostserver itself) resets LC_NUMERIC to "C"
