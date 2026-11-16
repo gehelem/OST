@@ -57,23 +57,14 @@
         "rule":0,
         "label": "Filter for solving",
         "e": {
-            "enable": {
-                "autoupdate":true,
-                "directedit":true,
-                "type": "bool",
-                "label": "Use a specific filter for solving",
-                "order": "1",
-                "value":false,
-                "hint":"Switch to the filter below before solving, instead of solving through whatever filter is currently mounted"
-            },
             "index": {
                 "autoupdate":true,
                 "directedit":true,
                 "type": "int",
                 "label": "Filter",
-                "order": "2",
+                "order": "1",
                 "value":0,
-                "hint":"Filter slot to switch to before solving - populated from the filter wheel"
+                "hint":"Filter slot to switch to before solving - populated from the assigned filter wheel, leave unselected to solve through whatever filter is currently mounted"
             }
         }
     },
