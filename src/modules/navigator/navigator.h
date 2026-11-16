@@ -24,7 +24,7 @@ class MODULE_INIT Navigator : public IndiModule
         ~Navigator();
         void onNewDevice      (INDI::BaseDevice dp) override     {} ;
         void onRemoveDevice   (INDI::BaseDevice dp) override     {} ;
-        void onNewProperty    (INDI::Property property) override {} ;
+        void onNewProperty    (INDI::Property property) override;
         void onRemoveProperty (INDI::Property property) override {} ;
         void onUpdateProperty (INDI::Property property);
 
@@ -58,6 +58,12 @@ class MODULE_INIT Navigator : public IndiModule
         void correctOffset(double solvedRA, double solvedDEC);
         bool checkCentering(double solvedRA, double solvedDEC, double targetRA, double targetDEC);
         void syncMountIfNeeded(double solvedRA, double solvedDEC);
+
+        // Rebuilds filter.index's LOV from the filter wheel's FILTER_NAME -
+        // see sequencer.cpp's own refreshFilterLov() for the reasoning
+        // behind clearing first and re-reading on both newProperty() and
+        // updateProperty() (late/placeholder FILTER_NAME definitions).
+        void refreshFilterLov();
 
 
         QString mState = "idle";

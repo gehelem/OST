@@ -49,8 +49,17 @@ Navigator::Navigator(QString name, QString label, QString profile, QVariantMap a
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
     giveMeADevice("mount", "Mount", INDI::BaseDevice::TELESCOPE_INTERFACE);
     giveMeADevice("gps", "GPS", INDI::BaseDevice::GPS_INTERFACE);
+    // Optional: issue #253, lets navigator switch to a known-good filter
+    // before solving instead of solving through whatever narrowband filter
+    // was left mounted by a previous session.
+    giveMeADevice("filter", "Filter wheel", INDI::BaseDevice::FILTER_INTERFACE);
+    getEltString("devices", "filter")->setLovConstrained(true);
+    getEltString("devices", "filter")->setNullable(true);
+    getEltInt("filter", "index")->setLovConstrained(true);
+    getEltInt("filter", "index")->setNullable(true);
 
     defineMeAsNavigator();
+    refreshFilterLov();
 
     // Was unconditional here, ignoring "startup" entirely - now decided by
     // IndiModule::onAfterInit() (indiatstart/devatstart/confsatstart),
@@ -147,6 +156,13 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
     {
         updateSearchList();
     }
+
+    // Covers reassigning devices.filter to a device that is already
+    // connected (its FILTER_NAME already defined, so no newProperty()/
+    // updateProperty() event will ever fire for it again on its own) -
+    // same subtlety sequencer.cpp's own onExternalEvent() already handles.
+    if (event.prpkey == "devices")
+        refreshFilterLov();
 
 
     //    if (getModuleName() == e.module)
@@ -302,9 +318,30 @@ void Navigator::OnNewImage()
         stellarSolver.start();
     }
 }
+void Navigator::onNewProperty(INDI::Property property)
+{
+    if (property.getDeviceName() == getString("devices", "filter") &&
+            QString(property.getName()) == "FILTER_NAME")
+    {
+        refreshFilterLov();
+    }
+}
+
 void Navigator::onUpdateProperty(INDI::Property property)
 {
     //if (mState == "idle") return;
+
+    // FILTER_NAME can be (re)defined once with placeholder names, then
+    // updated in place once the driver's saved config actually loads
+    // (CONFIG_LOAD, sent right after connect) - same subtlety as
+    // sequencer.cpp's own onUpdateProperty(), must not be missed here or
+    // filter.index's LOV sticks on stale/placeholder names.
+    if (property.getDeviceName() == getString("devices", "filter") &&
+            QString(property.getName()) == "FILTER_NAME")
+    {
+        refreshFilterLov();
+        return;
+    }
 
     if (strcmp(property.getName(), "CCD1") == 0)
     {
@@ -789,4 +826,27 @@ void Navigator::addTargeToPlanner()
 
     otherModuleCreateLine(getString("slaves", "plannermodule"), "planning", eltData);
 
+}
+
+void Navigator::refreshFilterLov()
+{
+    // Always clear first: a filter device that was unassigned or went
+    // invalid must not leave stale filter names in the LOV (same reasoning
+    // as sequencer.cpp's own refreshFilterLov()).
+    getEltInt("filter", "index")->lovClear();
+
+    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+    if (!dp.isValid())
+        return;
+
+    INDI::PropertyText txt = dp.getText("FILTER_NAME");
+    if (!txt.isValid())
+        return;
+
+    for (unsigned int i = 0; i < txt.count(); i++)
+    {
+        // INDI FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's
+        // i-th (0-based) text element.
+        getEltInt("filter", "index")->lovAdd((int)(i + 1), txt[i].getText());
+    }
 }
