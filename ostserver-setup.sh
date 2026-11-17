@@ -164,7 +164,16 @@ preflight_checks()
         warnings="${warnings}- something is already listening on port 80. nginx (if this install adds it) may fail to start until that's freed.\n\n"
     fi
 
-    [ -n "${warnings}" ] && wt_msg "Before we start, a couple of things worth knowing about this machine:\n\n${warnings}Nothing has been changed yet - this is only a heads-up."
+    # set -e note: this function's own return status is whatever its
+    # last statement leaves behind - without the explicit "true" below,
+    # the no-warnings case (the common one) would make this function
+    # itself return failure, and since it's called as a bare statement
+    # in do_fresh_install(), that silently killed the whole script right
+    # after the very first dialog. Caught live on real Fedora hardware.
+    if [ -n "${warnings}" ]; then
+        wt_msg "Before we start, a couple of things worth knowing about this machine:\n\n${warnings}Nothing has been changed yet - this is only a heads-up."
+    fi
+    true
 }
 
 # ---------------------------------------------------------------------
@@ -586,7 +595,14 @@ print_summary()
     echo ""
     echo "Done."
     echo "Web UI: http://${this_machine}/"
-    has_component "documentation" && echo "Documentation: http://${this_machine}/documentation/"
+    # Same set -e trap as preflight_checks() above: without the trailing
+    # "true", a profile without the documentation component would make
+    # this function - and whatever bare-called it last - return failure
+    # and die silently right here.
+    if has_component "documentation"; then
+        echo "Documentation: http://${this_machine}/documentation/"
+    fi
+    true
 }
 
 # ---------------------------------------------------------------------
