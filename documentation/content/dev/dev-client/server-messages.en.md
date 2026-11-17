@@ -601,7 +601,7 @@ Sent to every connected client right after an [`LP`]({{% relref "client-messages
 
 ## `uc` — Controller data update {#uc}
 
-Sent when global controller data changes: profiles, configurations, active INDI drivers, file lists (`files`, `folders`), system load (`systemwatcher`, every 10 s by default). Key starts with `"uc"`. The possible keys are described in [Controller, GlobalDatastore and files]({{% relref "controller.en.md" %}}).
+Sent when global controller data changes: profiles, configurations, active INDI drivers, USB-serial devices for pairing (`serialdevices`), file lists (`files`, `folders`), system load (`systemwatcher`, every 10 s by default). Key starts with `"uc"`. The possible keys are described in [Controller, GlobalDatastore and files]({{% relref "controller.en.md" %}}).
 
 ```json
 {

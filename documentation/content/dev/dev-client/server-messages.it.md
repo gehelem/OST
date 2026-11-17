@@ -601,7 +601,7 @@ Inviato a ogni client connesso subito dopo una richiesta di eliminazione [`LP`](
 
 ## `uc` — Aggiornamento dei dati del controller {#uc}
 
-Inviato quando i dati globali del controller cambiano: profili, configurazioni, driver INDI attivi, elenchi di file (`files`, `folders`), carico del sistema (`systemwatcher`, ogni 10 s per impostazione predefinita). La chiave inizia con `"uc"`. Le chiavi possibili sono descritte in [Controller, GlobalDatastore e file]({{% relref "controller.it.md" %}}).
+Inviato quando i dati globali del controller cambiano: profili, configurazioni, driver INDI attivi, dispositivi seriali USB da abbinare (`serialdevices`), elenchi di file (`files`, `folders`), carico del sistema (`systemwatcher`, ogni 10 s per impostazione predefinita). La chiave inizia con `"uc"`. Le chiavi possibili sono descritte in [Controller, GlobalDatastore e file]({{% relref "controller.it.md" %}}).
 
 ```json
 {

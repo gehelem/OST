@@ -601,7 +601,7 @@ Envoyé à chaque client connecté juste après une demande de purge [`LP`]({{% 
 
 ## `uc` — Mise à jour des données du contrôleur {#uc}
 
-Envoyé lorsque les données globales du contrôleur changent : profils, configurations, drivers INDI actifs, listes de fichiers (`files`, `folders`), charge système (`systemwatcher`, toutes les 10 s par défaut). La clé commence par `"uc"`. Les clés possibles sont décrites dans [Contrôleur, GlobalDatastore et fichiers]({{% relref "controller.fr.md" %}}).
+Envoyé lorsque les données globales du contrôleur changent : profils, configurations, drivers INDI actifs, périphériques série USB à appairer (`serialdevices`), listes de fichiers (`files`, `folders`), charge système (`systemwatcher`, toutes les 10 s par défaut). La clé commence par `"uc"`. Les clés possibles sont décrites dans [Contrôleur, GlobalDatastore et fichiers]({{% relref "controller.fr.md" %}}).
 
 ```json
 {
