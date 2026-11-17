@@ -423,7 +423,12 @@ install_indi_drivers()
             # Fedora has actually been verified. Saying so beats
             # guessing a package name that fails or silently installs
             # nothing.
-            echo "No bundled third-party INDI drivers package exists for ${OS_ID} - install the ones you need individually (AUR for Arch, RPM Fusion/COPR for Fedora if available)."
+            # Already surfaced up front as a blocking dialog (see
+            # do_fresh_install()) - this is just the same fact left in
+            # the scrollback at the point it's actually relevant, in red
+            # so it still stands out if someone's reading the log after
+            # the fact rather than watching live.
+            echo -e "\033[0;31mNo bundled third-party INDI drivers package exists for ${OS_ID} - install the ones you need individually (AUR for Arch, RPM Fusion/COPR for Fedora if available).\033[0m"
             ;;
     esac
 }
@@ -627,6 +632,13 @@ do_fresh_install()
     # (possibly long-running) install work starts below.
     choose_source_and_channel
     choose_profile
+    # Shown immediately, not buried 15 minutes into package manager
+    # output once install_indi_drivers() actually runs - caught live
+    # (Gilles: the warning only appeared after everything else had
+    # already installed, easy to miss scrolling by).
+    if [ "${OS_ID}" != "ubuntu" ] && has_component "indi-drivers"; then
+        wt_msg "Heads up: no bundled third-party INDI drivers package exists for ${OS_ID}.\n\nYou'll need to install the ones you actually use individually (AUR for Arch, RPM Fusion/COPR for Fedora if available) - this script won't do it for you."
+    fi
     has_component "astrometry" && choose_narrowfield_indexes
 
     install_prereqs
