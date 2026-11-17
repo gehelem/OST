@@ -914,12 +914,12 @@ void Controller::onExternalEvent(OST::ExtEvent event)
         }
         case OST::ExtEvType::YW:
         {
-            if (!event.data.contains("key") || !event.data.contains("binary"))
+            if (!event.data.contains("key") || !event.data.contains("port") || !event.data.contains("binary"))
             {
                 logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
                 return;
             };
-            pairSerialDevice(event.data["key"].toString(), event.data["binary"].toString());
+            pairSerialDevice(event.data["key"].toString(), event.data["port"].toString(), event.data["binary"].toString());
             return;
         }
         case OST::ExtEvType::MR:
@@ -1384,8 +1384,14 @@ void Controller::startAndScan()
     // keyed the same way (see scanSerialDevices()).
     for (const QVariant &v : scanSerialDevices())
     {
-        const QString binary = v.toMap()["knownBinary"].toString();
-        if (!binary.isEmpty()) binariesToStart.insert(binary);
+        const QVariantMap dev = v.toMap();
+        const QString binary = dev["knownBinary"].toString();
+        if (binary.isEmpty()) continue;
+        binariesToStart.insert(binary);
+        // Read fresh every scan, not just at pairing time - /dev/ttyUSBx
+        // can differ from one boot to the next even for the same
+        // physical adapter.
+        _pendingSerialPortByBinary[binary] = dev["devnode"].toString();
     }
 
     for (const QString &binary : binariesToStart)
@@ -1455,11 +1461,11 @@ QVariantList Controller::scanSerialDevices() const
     }
     return result;
 }
-void Controller::pairSerialDevice(const QString &pKey, const QString &pBinary)
+void Controller::pairSerialDevice(const QString &pKey, const QString &pPort, const QString &pBinary)
 {
-    if (pKey.isEmpty() || pBinary.isEmpty())
+    if (pKey.isEmpty() || pPort.isEmpty() || pBinary.isEmpty())
     {
-        mLogger->error("pairSerialDevice: empty key or binary");
+        mLogger->error("pairSerialDevice: empty key, port or binary");
         return;
     }
 
@@ -1468,7 +1474,8 @@ void Controller::pairSerialDevice(const QString &pKey, const QString &pBinary)
     pairings[pKey] = pBinary;
     dbmanager->setDbProfile("usbserialpairing", "default", pairings);
 
-    mLogger->info("pairSerialDevice: paired " + pKey + " -> " + pBinary);
+    mLogger->info("pairSerialDevice: paired " + pKey + " -> " + pBinary + " on " + pPort);
+    _pendingSerialPortByBinary[pBinary] = pPort;
     startIndiDriver(pBinary);
 }
 void Controller::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
@@ -2018,6 +2025,18 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
 
     if (_pendingMdpdBinaries.remove(best->binary))
         mLogger->info("Resolved started driver " + best->binary + " as live device " + deviceName);
+
+    // Tier 2 only: the port must be set before CONNECT goes out below, or
+    // the driver tries whatever default/autodetect it has instead of the
+    // one the user actually confirmed. take() both reads and clears it -
+    // one-shot per registration, same binary pending twice would mean two
+    // distinct physical units and only the first registrant should get it.
+    const QString pendingPort = _pendingSerialPortByBinary.take(best->binary);
+    if (!pendingPort.isEmpty())
+    {
+        _indiBus->requestSetPort(deviceName, pendingPort);
+        mLogger->info("Set " + deviceName + " port to " + pendingPort);
+    }
 
     if (_pendingAutoConnectBinaries.contains(best->binary))
     {

@@ -61,6 +61,18 @@ void IndiBusClient::requestLoadConfig(const QString &deviceName)
     sendNewSwitch(prop);
 }
 
+void IndiBusClient::requestSetPort(const QString &deviceName, const QString &port)
+{
+    INDI::BaseDevice dp = getDevice(deviceName.toStdString().c_str());
+    INDI::PropertyText prop = dp.getText("DEVICE_PORT");
+    if (!prop.isValid())
+        return;
+    for (std::size_t i = 0; i < prop.size(); i++)
+        if (strcmp(prop[i].name, "PORT") == 0)
+            prop[i].setText(port.toStdString().c_str());
+    sendNewText(prop);
+}
+
 void IndiBusClient::updateProperty(INDI::Property property)
 {
     if (strcmp(property.getName(), "CONNECTION") != 0) return;
