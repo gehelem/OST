@@ -28,8 +28,15 @@ _configure() {
     USER_HOME=$(getent passwd "${INSTALL_USER}" | cut -d: -f6)
     OST_DIR="${USER_HOME}/.ost"
 
-    sed -i "s/^User=.*/User=${INSTALL_USER}/" /usr/lib/systemd/system/ostserver.service
-    sed -i "s|^WorkingDirectory=.*|WorkingDirectory=${OST_DIR}|" /usr/lib/systemd/system/ostserver.service
+    # Drop-in, not a sed patch of the shipped unit file - see
+    # ostserver.service's own header comment for why (not a package
+    # conffile, reinstalled verbatim on every upgrade regardless).
+    mkdir -p /etc/systemd/system/ostserver.service.d
+    cat > /etc/systemd/system/ostserver.service.d/local.conf << EOF
+[Service]
+User=${INSTALL_USER}
+WorkingDirectory=${OST_DIR}
+EOF
 
     mkdir -p "${OST_DIR}"
     chown "${INSTALL_USER}" "${OST_DIR}"
