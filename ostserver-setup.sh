@@ -515,6 +515,37 @@ ensure_curl()
 }
 
 # ---------------------------------------------------------------------
+# sudo keep-alive - some steps run a good while unattended (an Arch AUR
+# build compiling real code, or a multi-GB astrometry index download on
+# any distro), and sudo's own cached credential can expire partway
+# through. Without this, pacman/makepkg/apt/dnf/wget's own internal
+# sudo call can hit an expired credential and reprompt buried in the
+# middle of that work - miss it and the whole step has to restart from
+# scratch, not just resume. sudo -v up front, then refreshed every 60s
+# in the background for the rest of the script's run, keeps every
+# later sudo call - ours or a tool's own internal one, same tty, same
+# session - already authenticated when it happens.
+# ---------------------------------------------------------------------
+SUDO_KEEPALIVE_PID=""
+start_sudo_keepalive()
+{
+    sudo -v
+    (
+        while kill -0 "$$" 2>/dev/null; do
+            sudo -n true 2>/dev/null
+            sleep 60
+        done
+    ) &
+    SUDO_KEEPALIVE_PID=$!
+}
+
+stop_sudo_keepalive()
+{
+    [ -n "${SUDO_KEEPALIVE_PID}" ] && kill "${SUDO_KEEPALIVE_PID}" 2>/dev/null
+    true
+}
+
+# ---------------------------------------------------------------------
 # Preflight: STATE_FILE missing only ever means "this script hasn't set
 # anything up" - it says nothing about the machine itself. A manual
 # install done before this script existed, or a machine already doing
@@ -1134,6 +1165,9 @@ main()
     check_supported_matrix
     ensure_whiptail
     ensure_curl
+
+    start_sudo_keepalive
+    trap stop_sudo_keepalive EXIT
 
     if [ -f "${STATE_FILE}" ]; then
         do_update
