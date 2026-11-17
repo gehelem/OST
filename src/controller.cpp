@@ -1303,7 +1303,7 @@ static const QList<UdevRuleSource> KNOWN_UDEV_RULE_SOURCES =
 {
     { { "/etc/udev/rules.d/eaf.rules", "/usr/lib/udev/rules.d/99-indigo_focuser_asi.rules" }, "indi_asi_focuser" },      // ZWO EAF
     { { "/etc/udev/rules.d/efw.rules", "/usr/lib/udev/rules.d/99-indigo_wheel_asi.rules" }, "indi_asi_wheel" },          // ZWO EFW
-    { { "/etc/udev/rules.d/99-player_one_astronomy.rules", "/usr/lib/udev/rules.d/99-player_one_astronomy.rules" }, "indi_playerone_efw" }, // PlayerOne wheel
+    { { "/etc/udev/rules.d/99-player_one_astronomy.rules", "/usr/lib/udev/rules.d/99-player_one_astronomy.rules" }, "indi_playerone_wheel" }, // PlayerOne wheel
     { { "/usr/lib/udev/rules.d/85-qhyccd.rules", "/etc/udev/rules.d/85-qhyccd.rules" }, "indi_qhy_ccd" },                // every QHY camera model, listed individually
 };
 // Vendors with no device-type split (every unit is a camera): fallback
@@ -1373,9 +1373,20 @@ void Controller::startAndScan()
 
         const QString pairKey = vendorId + ":" + productId;
         if (pairToBinary.contains(pairKey))
+        {
+            mLogger->info("startAndScan: " + pairKey + " (" + dev["product"].toString() + ") matched udev rule -> " + pairToBinary[pairKey]);
             binariesToStart.insert(pairToBinary[pairKey]);
+        }
         else if (DEFAULT_VENDOR_BINARY.contains(vendorId))
+        {
+            mLogger->info("startAndScan: " + pairKey + " (" + dev["product"].toString() + ") no specific product match, vendor default -> " +
+                           DEFAULT_VENDOR_BINARY[vendorId]);
             binariesToStart.insert(DEFAULT_VENDOR_BINARY[vendorId]);
+        }
+        else
+        {
+            mLogger->info("startAndScan: " + pairKey + " (" + dev["product"].toString() + ") not a known vendor, skipped");
+        }
     }
 
     // Tier 2: USB-serial adapters (focusers, etc.) that can't be told
