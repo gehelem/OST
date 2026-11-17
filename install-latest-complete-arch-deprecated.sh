@@ -1,5 +1,10 @@
 #!/bin/bash
 #
+# DEPRECATED - replaced by ostserver-setup.sh (interactive, covers
+# Ubuntu/Fedora/Arch and updates in one script). Kept only so an
+# existing bookmark/curl command does not 404; do not link to this one
+# from new docs.
+#
 # Arch Linux equivalent of install-latest-complete.sh (issue #230).
 #
 # The AUR package itself (arch/PKGBUILD + arch/ostserver.install /
