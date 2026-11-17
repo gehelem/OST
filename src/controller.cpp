@@ -1268,36 +1268,53 @@ QVariantList Controller::scanUsbDevices() const
     }
     return usbDevices;
 }
-// vendorId (as read from /sys/.../idVendor, lowercase hex, no "0x") -> INDI
-// driver binaries that could plausibly register a device from that vendor.
-// Deliberately keyed by vendor, not by vendor+product: ZWO's own SDKs
-// (ASICamera2/EFW/EAF) each expose their own GetProductIDs() and do their
-// own matching once started - indi_asi_ccd, indi_asi_wheel and
-// indi_asi_focuser all share vendor 03c3, and the udev rules that ship with
-// indi-3rdparty (e.g. libasi/99-asi.rules) likewise only ever match on
-// idVendor, never idProduct. Starting a candidate whose actual hardware
-// isn't present is harmless: it just never registers a device, and
-// startIndiDriver() already skips a binary that's already running.
-static const QMap<QString, QStringList> KNOWN_USB_VENDOR_DRIVERS =
+// One known USB vendor's driver resolution rule: defaultBinary covers any
+// idProduct not explicitly listed (the common case - a camera SKU, since
+// those number in the hundreds and keep growing with every new model),
+// productOverrides pins the handful of idProducts that belong to a
+// different kind of device entirely (filter wheel, focuser).
+struct VendorDriverRule
 {
-    { "03c3", { "indi_asi_ccd", "indi_asi_wheel", "indi_asi_focuser" } }, // ZWO
-    { "a0a0", { "indi_playerone_ccd", "indi_playerone_efw" } },          // PlayerOne
+    QString defaultBinary;
+    QMap<QString, QString> productOverrides; // idProduct (lowercase hex, no "0x") -> binary
+};
+// vendorId (as read from /sys/.../idVendor, lowercase hex, no "0x") -> rule.
+// ZWO's wheel/focuser idProducts come straight from the vendor's own SDK
+// (EFWGetProductIDs()/EAFGetProductIDs(), dumped from the installed
+// libEFWFilter.so.1.7.0/libEAFFocuser.so.1.7.7: 2 and 1 entries
+// respectively, vs. 156 for ASIGetProductIDs() and rising) - small, stable
+// sets worth hardcoding, unlike the camera side. PlayerOne's filter wheel
+// idProduct comes from indi-3rdparty's own libplayerone/
+// 99-player_one_astronomy.rules; no equivalent public enumeration API was
+// found for its camera side, so it only gets the one override.
+static const QMap<QString, VendorDriverRule> KNOWN_USB_VENDOR_DRIVERS =
+{
+    { "03c3", { "indi_asi_ccd", { {"1f01", "indi_asi_wheel"}, {"1f02", "indi_asi_wheel"}, {"1f10", "indi_asi_focuser"} } } }, // ZWO
+    { "a0a0", { "indi_playerone_ccd", { {"f001", "indi_playerone_efw"} } } }, // PlayerOne
 };
 void Controller::startAndScan()
 {
-    QSet<QString> vendorsSeen;
+    // One binary per distinct device kind actually present, not one per
+    // physical unit - two ASI cameras still only need indi_asi_ccd started
+    // once, it enumerates every attached camera itself.
+    QSet<QString> binariesToStart;
     for (const QVariant &v : scanUsbDevices())
     {
-        const QString vendorId = v.toMap()["vendorId"].toString().toLower();
-        if (vendorId.isEmpty() || vendorsSeen.contains(vendorId)) continue;
-        vendorsSeen.insert(vendorId);
+        const QVariantMap dev = v.toMap();
+        const QString vendorId = dev["vendorId"].toString().toLower();
+        if (vendorId.isEmpty()) continue;
 
-        const auto it = KNOWN_USB_VENDOR_DRIVERS.constFind(vendorId);
-        if (it == KNOWN_USB_VENDOR_DRIVERS.constEnd()) continue;
+        const auto ruleIt = KNOWN_USB_VENDOR_DRIVERS.constFind(vendorId);
+        if (ruleIt == KNOWN_USB_VENDOR_DRIVERS.constEnd()) continue;
 
-        mLogger->info("startAndScan: known vendor " + vendorId + " detected, trying " + it->join(", "));
-        for (const QString &binary : it.value())
-            startIndiDriver(binary);
+        const QString productId = dev["productId"].toString().toLower();
+        binariesToStart.insert(ruleIt->productOverrides.value(productId, ruleIt->defaultBinary));
+    }
+
+    for (const QString &binary : binariesToStart)
+    {
+        mLogger->info("startAndScan: starting " + binary);
+        startIndiDriver(binary);
     }
 }
 void Controller::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
