@@ -62,6 +62,7 @@ Alle Client-Befehlsschlüssel stehen in **GROSSBUCHSTABEN** (z. B. `DU`, `SV`, `
 | [`YX`](#indi) | Angeschlossene USB-Hardware scannen und passende Treiber starten |
 | [`YQ`](#indi) | Angeschlossene USB-Seriell-Geräte für manuelles Pairing auflisten |
 | [`YW`](#indi) | Treiber eines USB-Seriell-Geräts bestätigen |
+| [`YV`](#indi) | Zuordnung eines USB-Seriell-Geräts aufheben |
 
 ---
 
@@ -679,7 +680,7 @@ Entfernt jeden Verlaufseintrag, der von einem oder mehreren Emittern protokollie
 
 ## Steuerung des eingebetteten INDI-Servers {#indi}
 
-`YA` bis `YK` sowie `YX`, `YQ` und `YW` sind nur verfügbar, wenn der Server über eine eingebettete INDI-Instanz verfügt. `YT` ist die Ausnahme - siehe unten.
+`YA` bis `YK` sowie `YX`, `YQ`, `YW` und `YV` sind nur verfügbar, wenn der Server über eine eingebettete INDI-Instanz verfügt. `YT` ist die Ausnahme - siehe unten.
 
 | Befehl | Beschreibung |
 |---|---|
@@ -695,10 +696,11 @@ Entfernt jeden Verlaufseintrag, der von einem oder mehreren Emittern protokollie
 | `YX` | Angeschlossene USB-Hardware scannen und jeden zu einem bekannten Gerät passenden Treiber starten (`{"YX": {}}`) |
 | `YQ` | Aktuell angeschlossene USB-Seriell-Geräte auflisten, für manuelles Pairing (`{"YQ": {}}`) |
 | `YW` | Treiber eines USB-Seriell-Geräts bestätigen (`{"YW": {"key": "<pairingKey>", "port": "<devnode>", "binary": "<binary>"}}`) |
+| `YV` | Zuordnung eines USB-Seriell-Geräts aufheben (`{"YV": {"key": "<pairingKey>"}}`) |
 
 `YA` und `YZ` haben keinen Payload (`{"YA": {}}`). Bei `YL`, `YR`, `YS`, `YC` und `YD` ist `driver` das Feld `binary` eines Eintrags aus `controllerdata.indidrivers`. Bei `YK` ist `name` ein Schlüssel von `controllerdata.indiconfigurations` (siehe [Controller]({{% relref "controller.de.md" %}})) — es startet alle unter diesem Namen gespeicherten Treiber, unabhängig von `CL`/`CS`, die die aktiven Treiber stattdessen in eine Modulkonfiguration bündeln. Bei `YT` ist `pid` das Feld `pid` eines Eintrags aus `controllerdata.systemwatcher.indiosprocesses`.
 
-`YX`, `YQ` und `YW` sind die Befehle zur automatischen Hardware-Erkennung — siehe [Automatische Hardware-Erkennung]({{% relref "controller.de.md" %}}#hardware-auto-detect) für das vollständige Bild. Kurz gesagt: `YX` hat keinen Payload und startet, genau wie `YL` es täte, jeden Treiber, der zur gefundenen USB-Hardware passt. `YQ` (ebenfalls ohne Payload) listet USB-Seriell-Geräte in `controllerdata.serialdevices` auf, da sich ein generischer Adapter allein anhand seiner Vendor-/Product-ID nicht identifizieren lässt. `YW` hinterlegt den Treiber eines Geräts: `key` und `port` stammen aus `pairingKey` und `devnode` des passenden Eintrags in `controllerdata.serialdevices`, `binary` wird auf dieselbe Weise gewählt wie bei `YL`.
+`YX`, `YQ`, `YW` und `YV` sind die Befehle zur automatischen Hardware-Erkennung — siehe [Automatische Hardware-Erkennung]({{% relref "controller.de.md" %}}#hardware-auto-detect) für das vollständige Bild. Kurz gesagt: `YX` hat keinen Payload und startet, genau wie `YL` es täte, jeden Treiber, der zur gefundenen USB-Hardware passt. `YQ` (ebenfalls ohne Payload) listet USB-Seriell-Geräte in `controllerdata.serialdevices` auf, da sich ein generischer Adapter allein anhand seiner Vendor-/Product-ID nicht identifizieren lässt. `YW` hinterlegt den Treiber eines Geräts: `key` und `port` stammen aus `pairingKey` und `devnode` des passenden Eintrags in `controllerdata.serialdevices`, `binary` wird auf dieselbe Weise gewählt wie bei `YL`. `YV` macht eine `YW`-Zuordnung allein anhand von `key` rückgängig - es vergisst nur den Eintrag, ein für dieses Gerät bereits gestarteter Treiber läuft weiter (`YS` stoppt ihn bei Bedarf separat).
 
 {{% notice style="tip" title="YW setzt auch den Port des Geräts, bevor es sich verbindet" %}}
 Sobald der über `YW` gestartete Treiber sein Gerät registriert, setzt der Server dessen INDI-Eigenschaft `DEVICE_PORT` auf den gepaarten Port, bevor eine automatische Verbindung stattfindet — hier ist nichts für einen Client zu tun, das geschieht vollständig serverseitig.

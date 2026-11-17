@@ -62,6 +62,7 @@ Todas las claves de comandos de cliente están en **MAYÚSCULAS** (ej. `DU`, `SV
 | [`YX`](#indi) | Escanear el hardware USB conectado e iniciar los drivers correspondientes |
 | [`YQ`](#indi) | Listar los dispositivos USB-serie conectados para emparejamiento manual |
 | [`YW`](#indi) | Confirmar el driver de un dispositivo USB-serie |
+| [`YV`](#indi) | Eliminar el emparejamiento de un dispositivo USB-serie |
 
 ---
 
@@ -679,7 +680,7 @@ Elimina toda entrada del historial registrada por uno o varios emisores - un mó
 
 ## Control del servidor INDI embebido {#indi}
 
-De `YA` a `YK`, más `YX`, `YQ` y `YW`, solo están disponibles cuando el servidor dispone de una instancia INDI embebida. `YT` es la excepción - ver más abajo.
+De `YA` a `YK`, más `YX`, `YQ`, `YW` y `YV`, solo están disponibles cuando el servidor dispone de una instancia INDI embebida. `YT` es la excepción - ver más abajo.
 
 | Comando | Descripción |
 |---|---|
@@ -695,10 +696,11 @@ De `YA` a `YK`, más `YX`, `YQ` y `YW`, solo están disponibles cuando el servid
 | `YX` | Escanear el hardware USB conectado e iniciar todos los drivers que coincidan con un dispositivo conocido (`{"YX": {}}`) |
 | `YQ` | Listar los dispositivos USB-serie actualmente conectados, para emparejamiento manual (`{"YQ": {}}`) |
 | `YW` | Confirmar el driver de un dispositivo USB-serie (`{"YW": {"key": "<pairingKey>", "port": "<devnode>", "binary": "<binary>"}}`) |
+| `YV` | Eliminar el emparejamiento de un dispositivo USB-serie (`{"YV": {"key": "<pairingKey>"}}`) |
 
 `YA` y `YZ` no tienen payload (`{"YA": {}}`). Para `YL`, `YR`, `YS`, `YC` y `YD`, `driver` es el campo `binary` de una entrada de `controllerdata.indidrivers`. Para `YK`, `name` es una clave de `controllerdata.indiconfigurations` (ver [Controlador]({{% relref "controller.es.md" %}})) — inicia todos los drivers guardados bajo ese nombre, independientemente de `CL`/`CS`, que en cambio agrupan los drivers activos en una configuración de módulos. Para `YT`, `pid` es el campo `pid` de una entrada de `controllerdata.systemwatcher.indiosprocesses`.
 
-`YX`, `YQ` y `YW` son los comandos de autodetección de hardware — ver [Autodetección de hardware]({{% relref "controller.es.md" %}}#hardware-auto-detect) para el panorama completo. En resumen: `YX` no tiene payload e inicia el driver que coincida con el hardware USB que encuentra, exactamente igual que haría `YL`. `YQ` (tampoco con payload) lista los dispositivos USB-serie en `controllerdata.serialdevices`, ya que un adaptador genérico no puede identificarse solo por su vendor/product id. `YW` registra el driver de un dispositivo: `key` y `port` provienen de los campos `pairingKey` y `devnode` de la entrada correspondiente de `controllerdata.serialdevices`, `binary` se elige de la misma forma que para `YL`.
+`YX`, `YQ`, `YW` y `YV` son los comandos de autodetección de hardware — ver [Autodetección de hardware]({{% relref "controller.es.md" %}}#hardware-auto-detect) para el panorama completo. En resumen: `YX` no tiene payload e inicia el driver que coincida con el hardware USB que encuentra, exactamente igual que haría `YL`. `YQ` (tampoco con payload) lista los dispositivos USB-serie en `controllerdata.serialdevices`, ya que un adaptador genérico no puede identificarse solo por su vendor/product id. `YW` registra el driver de un dispositivo: `key` y `port` provienen de los campos `pairingKey` y `devnode` de la entrada correspondiente de `controllerdata.serialdevices`, `binary` se elige de la misma forma que para `YL`. `YV` deshace un emparejamiento de `YW` solo con `key` - únicamente olvida el registro, un driver ya iniciado para ese dispositivo sigue funcionando (`YS` lo detiene por separado, si se desea).
 
 {{% notice style="tip" title="YW también fija el puerto del dispositivo antes de conectarlo" %}}
 Una vez que el driver iniciado mediante `YW` registra su dispositivo, el servidor ajusta su propiedad INDI `DEVICE_PORT` al puerto emparejado antes de que ocurra cualquier conexión automática — nada que el cliente deba hacer aquí, es enteramente del lado del servidor.
