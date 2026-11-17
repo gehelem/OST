@@ -321,7 +321,14 @@ download_gitlab_package()
     local file="${pkg}_${channel}_$(gitlab_suffix)"
     local url="${GENERIC_REGISTRY}/${channel}/${channel}/${file}"
 
-    echo "Downloading ${file}..."
+    # Every call site captures this function's output via $(...) to get
+    # the filename back - stdout has to carry that value and nothing
+    # else, so this status line goes to stderr instead (still shows up
+    # live for the user, just not captured). Caught live on real Fedora
+    # hardware: without this, the "Downloading ..." line and wget's own
+    # output ended up prepended to $file, and dnf was handed a mangled
+    # multi-line filename instead of the real one.
+    echo "Downloading ${file}..." >&2
     if ! wget --output-document="${file}" "${url}"; then
         echo "ERROR: ${file} was not published for version '${channel}' - pick 'latest' or a more recent version." >&2
         exit 1
