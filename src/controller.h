@@ -175,6 +175,7 @@ class Controller : public QObject
         void startAndScan();
         QVariantList scanSerialDevices() const;
         void pairSerialDevice(const QString &pKey, const QString &pPort, const QString &pBinary);
+        void unpairSerialDevice(const QString &pKey);
         QVariantList activeIndiDriversToVariant() const
         {
             QVariantList list;

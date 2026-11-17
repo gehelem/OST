@@ -922,6 +922,16 @@ void Controller::onExternalEvent(OST::ExtEvent event)
             pairSerialDevice(event.data["key"].toString(), event.data["port"].toString(), event.data["binary"].toString());
             return;
         }
+        case OST::ExtEvType::YV:
+        {
+            if (!event.data.contains("key"))
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            unpairSerialDevice(event.data["key"].toString());
+            return;
+        }
         case OST::ExtEvType::MR:
         {
             checkModules(true);
@@ -1488,6 +1498,31 @@ void Controller::pairSerialDevice(const QString &pKey, const QString &pPort, con
     mLogger->info("pairSerialDevice: paired " + pKey + " -> " + pBinary + " on " + pPort);
     _pendingSerialPortByBinary[pBinary] = pPort;
     startIndiDriver(pBinary);
+}
+void Controller::unpairSerialDevice(const QString &pKey)
+{
+    if (pKey.isEmpty())
+    {
+        mLogger->error("unpairSerialDevice: empty key");
+        return;
+    }
+
+    QJsonObject pairings;
+    dbmanager->getDbProfile("usbserialpairing", "default", pairings);
+    if (!pairings.contains(pKey))
+    {
+        mLogger->warning("unpairSerialDevice: no pairing for " + pKey);
+        return;
+    }
+    pairings.remove(pKey);
+    dbmanager->setDbProfile("usbserialpairing", "default", pairings);
+
+    // Same convention as deleteConfiguration(): only the saved record
+    // goes away. A driver already started for this device, if any, keeps
+    // running - stopping it is a separate, explicit action (the existing
+    // stop button in the active drivers list), not implied by forgetting
+    // the pairing.
+    mLogger->info("unpairSerialDevice: removed pairing for " + pKey);
 }
 void Controller::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
