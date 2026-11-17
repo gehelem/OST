@@ -109,6 +109,11 @@ class Controller : public QObject
         // as soon as it appears (issue #273's auto-connect-after-start,
         // now itself event-driven instead of a fixed-delay guess).
         QSet<QString> _pendingAutoConnectBinaries;
+        // Binary -> serial port to set on it once its next device
+        // registers, consumed one-shot in onIndiBusDeviceRegistered() -
+        // tier 2 (manually paired USB-serial devices) only, populated by
+        // pairSerialDevice() and by startAndScan()'s own tier 2 lookup.
+        QMap<QString, QString> _pendingSerialPortByBinary;
         WShandler   *wshandler;
         DBManager   *dbmanager;
         OST::Logger *mLogger;
@@ -166,6 +171,11 @@ class Controller : public QObject
         const IndiDriverInfo *bestCatalogMatchForLiveName(const QString &deviceLabel);
         QVariantList scanIndiOsProcesses() const;
         void killIndiProcess(qint64 pPid);
+        QVariantList scanUsbDevices() const;
+        void startAndScan();
+        QVariantList scanSerialDevices() const;
+        void pairSerialDevice(const QString &pKey, const QString &pPort, const QString &pBinary);
+        void unpairSerialDevice(const QString &pKey);
         QVariantList activeIndiDriversToVariant() const
         {
             QVariantList list;

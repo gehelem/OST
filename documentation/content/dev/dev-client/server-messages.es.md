@@ -601,7 +601,7 @@ Enviado a cada cliente conectado justo después de una solicitud de purga [`LP`]
 
 ## `uc` — Actualización de los datos del controlador {#uc}
 
-Enviado cuando cambian los datos globales del controlador: perfiles, configuraciones, drivers INDI activos, listas de archivos (`files`, `folders`), carga del sistema (`systemwatcher`, cada 10 s por defecto). La clave empieza por `"uc"`. Las claves posibles se describen en [Controlador, GlobalDatastore y archivos]({{% relref "controller.es.md" %}}).
+Enviado cuando cambian los datos globales del controlador: perfiles, configuraciones, drivers INDI activos, dispositivos serie USB para emparejar (`serialdevices`), listas de archivos (`files`, `folders`), carga del sistema (`systemwatcher`, cada 10 s por defecto). La clave empieza por `"uc"`. Las claves posibles se describen en [Controlador, GlobalDatastore y archivos]({{% relref "controller.es.md" %}}).
 
 ```json
 {

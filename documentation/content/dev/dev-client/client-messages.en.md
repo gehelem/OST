@@ -59,6 +59,10 @@ All client command keys are **UPPERCASE** (e.g. `DU`, `SV`, `SA`, `GC`).
 | [`YD`](#indi) | Disconnect an INDI driver's device |
 | [`YK`](#indi) | Load a saved INDI driver configuration |
 | [`YT`](#indi) | Kill a raw OS-level INDI process (diagnostic) |
+| [`YX`](#indi) | Scan connected USB hardware and start matching drivers |
+| [`YQ`](#indi) | List connected USB-serial devices for manual pairing |
+| [`YW`](#indi) | Confirm a USB-serial device's driver |
+| [`YV`](#indi) | Remove a USB-serial device's pairing |
 
 ---
 
@@ -676,7 +680,7 @@ Removes every history entry logged by one or more emitters - a module, but also 
 
 ## Embedded INDI server control {#indi}
 
-`YA` through `YK` are only available when the server has an embedded INDI instance. `YT` is the odd one out — see below.
+`YA` through `YK`, plus `YX`, `YQ`, `YW` and `YV`, are only available when the server has an embedded INDI instance. `YT` is the odd one out — see below.
 
 | Command | Description |
 |---|---|
@@ -689,8 +693,18 @@ Removes every history entry logged by one or more emitters - a module, but also 
 | `YD` | Disconnect an INDI driver's device (`{"YD": {"driver": "<binary>"}}`) |
 | `YK` | Load a saved INDI driver configuration (`{"YK": {"name": "<configuration name>"}}`) |
 | `YT` | Kill a raw OS-level `indiserver`/`indi_*` process by PID (`{"YT": {"pid": <pid>}}`) |
+| `YX` | Scan connected USB hardware and start every driver that matches a known device (`{"YX": {}}`) |
+| `YQ` | List USB-serial devices currently connected, for manual pairing (`{"YQ": {}}`) |
+| `YW` | Confirm a USB-serial device's driver (`{"YW": {"key": "<pairingKey>", "port": "<devnode>", "binary": "<binary>"}}`) |
+| `YV` | Remove a USB-serial device's pairing (`{"YV": {"key": "<pairingKey>"}}`) |
 
 `YA` and `YZ` have no payload (`{"YA": {}}`). For `YL`, `YR`, `YS`, `YC` and `YD`, `driver` is the `binary` field of an entry of `controllerdata.indidrivers`. For `YK`, `name` is a key of `controllerdata.indiconfigurations` (see [Controller]({{% relref "controller.en.md" %}})) — it starts every driver saved under that name, independently of `CL`/`CS`, which bundle the active drivers into a module configuration instead. For `YT`, `pid` is the `pid` field of an entry of `controllerdata.systemwatcher.indiosprocesses`.
+
+`YX`, `YQ`, `YW` and `YV` are the hardware auto-detect commands — see [Hardware auto-detect]({{% relref "controller.en.md" %}}#hardware-auto-detect) for the full picture. In short: `YX` has no payload and starts whichever driver matches the USB hardware it finds, exactly as `YL` would. `YQ` (no payload either) lists USB-serial devices on `controllerdata.serialdevices`, since a generic adapter cannot be identified from its vendor/product id alone. `YW` records a device's driver: `key` and `port` come from the matching `controllerdata.serialdevices` entry's `pairingKey` and `devnode`, `binary` is picked the same way as for `YL`. `YV` undoes a `YW` pairing by `key` alone - it only forgets the record, a driver already started for that device keeps running (`YS` stops it separately, if wanted).
+
+{{% notice style="tip" title="YW also sets the device's port before it connects" %}}
+Once the driver started through `YW` registers its device, the server sets its `DEVICE_PORT` INDI property to the paired port before any auto-connect happens — nothing for a client to do here, this is entirely server-side.
+{{% /notice %}}
 
 {{% notice style="tip" title="Loading a driver does not connect its device" %}}
 `YL` only starts the driver's process - the device still has to be connected before it is usable, with `YC` (the INDI `CONNECTION.CONNECT` property). This is a separate step on purpose: INDI itself models "process running" and "device connected" independently. Like `YA`/`YZ`, `YC`/`YD` have no dedicated acknowledgment of their own (see the warning above): there is currently no `controllerdata` field reporting whether a driver's device is actually connected, only whether its process is active (`indiactivedrivers`).

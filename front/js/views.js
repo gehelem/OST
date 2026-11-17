@@ -963,6 +963,97 @@ function openIndiConfigDialog(client) {
   document.getElementById("dialog-root").appendChild(overlay);
 }
 
+// ---- USB-serial manual pairing (tier 2, issue #282) ------------------------
+// A generic USB-serial adapter's own idVendor/idProduct says nothing about
+// what's actually wired to it (see Controller::scanSerialDevices()'s own
+// doc comment) - list whatever's connected right now (YQ) and let the user
+// say what each one is (YW). Same catalogue search idiom as
+// buildIndiPanel's own manageControlsBottom below, confined to whichever
+// device row is currently being paired instead of one search box for the
+// whole dialog.
+function openSerialPairingDialog(client) {
+  const list = el("ul");
+  let pairingKeyOpen = null; // the one row currently showing its own driver search, if any
+
+  function normalizeForSearch(s) {
+    return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  }
+
+  function render(devices) {
+    devices = devices || [];
+    list.innerHTML = "";
+    if (!devices.length) {
+      list.appendChild(el("li", { class: "muted small", text: t("views.noSerialDevices") }));
+      return;
+    }
+    for (const dev of devices) {
+      const li = el("li");
+      const label = `${dev.devnode} — ${dev.manufacturer || dev.product || (dev.vendorId + ":" + dev.productId)}`;
+      li.appendChild(el("span", { class: "spacer small", text: label }));
+      if (dev.knownBinary) {
+        li.appendChild(el("span", { class: "muted small mono", text: dev.knownBinary }));
+        li.appendChild(el("button", {
+          class: "btn btn-sm",
+          onclick: () => { client.indiUnpairSerialDevice(dev.pairingKey); client.indiListSerialDevices(); },
+        }, t("views.unpairDevice")));
+      } else {
+        li.appendChild(el("button", {
+          class: "btn btn-sm",
+          onclick: () => { pairingKeyOpen = pairingKeyOpen === dev.pairingKey ? null : dev.pairingKey; render(devices); },
+        }, t("views.pairDevice")));
+      }
+      list.appendChild(li);
+      if (pairingKeyOpen !== dev.pairingKey) continue;
+
+      const searchInput = el("input", { type: "text", class: "field-input", placeholder: t("views.indiDriverSearchPlaceholder") });
+      const results = el("ul");
+      searchInput.addEventListener("input", () => {
+        const query = normalizeForSearch(searchInput.value.trim());
+        results.innerHTML = "";
+        if (query.length < 3) return;
+        const drivers = client.get(client.topics.controllerData("indidrivers")) || [];
+        for (const d of drivers) {
+          if (!normalizeForSearch(`${d.label} (${d.family})`).includes(query)) continue;
+          const rli = el("li");
+          rli.appendChild(el("span", { class: "spacer small", text: `${d.label} (${d.family})` }));
+          rli.appendChild(el("button", {
+            class: "btn btn-sm btn-primary",
+            onclick: () => {
+              client.indiPairSerialDevice(dev.pairingKey, dev.devnode, d.binary);
+              pairingKeyOpen = null;
+              // The server already has the new pairing stored by the time
+              // this reply comes back (pairSerialDevice() persists before
+              // starting the driver) - re-asking now, rather than waiting
+              // for some other trigger, is what actually shows it in this
+              // same dialog as paired instead of leaving it looking stuck.
+              client.indiListSerialDevices();
+            },
+          }, t("views.confirmPairing")));
+          results.appendChild(rli);
+        }
+      });
+      list.appendChild(el("li", {}, [searchInput, results]));
+    }
+  }
+
+  const unsubscribe = client.subscribe(client.topics.controllerData("serialdevices"), render);
+  client.indiListSerialDevices();
+
+  const overlay = el("div", { class: "dialog-overlay" });
+  const close = () => { unsubscribe(); overlay.remove(); };
+  const dialog = el("div", { class: "dialog" }, [
+    el("h3", { text: t("views.serialPairingTitle") }),
+    el("div", { class: "muted small", text: t("views.serialPairingHint") }),
+    el("section", { class: "panel" }, [list]),
+    el("div", { class: "dialog-actions" }, [
+      el("button", { class: "btn", onclick: close }, t("common.close")),
+    ]),
+  ]);
+  overlay.appendChild(dialog);
+  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
+  document.getElementById("dialog-root").appendChild(overlay);
+}
+
 // indiserver: "N" means OST isn't managing INDI at all (a separately-run
 // indiserver, or none). Starting/stopping/loading a driver process goes
 // through a FIFO only OST's own embedded instance owns, so that part stays
@@ -998,7 +1089,13 @@ export function buildIndiPanel(client, scope, onChange) {
   // would just fail silently, same reasoning as the rest of this panel's
   // own enabled/disabled split.
   const indiLoadConfigBtn = el("button", { class: "btn btn-sm hidden", onclick: () => openIndiConfigDialog(client) }, [icon("folder_open", { small: true }), t("views.loadIndiConfiguration")]);
+  // Hardware auto-detect (issue #282) - same "only once the embedded
+  // server is actually running" gating as loadConfigBtn above: scanning
+  // just writes "start <binary>" to the same FIFO loading a driver does.
+  const scanHardwareBtn = el("button", { class: "btn btn-sm hidden", onclick: () => client.indiStartAndScan() }, [icon("usb", { small: true }), t("views.scanKnownHardware")]);
+  const pairSerialBtn = el("button", { class: "btn btn-sm hidden", onclick: () => openSerialPairingDialog(client) }, [icon("cable", { small: true }), t("views.pairSerialDevices")]);
   manageControlsTop.appendChild(el("div", { class: "form-row" }, [indiServerToggleBtn, indiLoadConfigBtn]));
+  manageControlsTop.appendChild(el("div", { class: "form-row" }, [scanHardwareBtn, pairSerialBtn]));
   indiSec.appendChild(manageControlsTop);
 
   // Active drivers (indiactivedrivers) - shown either way, see this
@@ -1074,6 +1171,8 @@ export function buildIndiPanel(client, scope, onChange) {
       indiServerToggleBtn.textContent = running ? t("views.stopServer") : t("views.startServer");
       indiServerToggleBtn.onclick = running ? () => client.indiStop() : () => client.indiStart();
       indiLoadConfigBtn.classList.toggle("hidden", !running);
+      scanHardwareBtn.classList.toggle("hidden", !running);
+      pairSerialBtn.classList.toggle("hidden", !running);
     }
     const activeDrivers = client.get(client.topics.controllerData("indiactivedrivers")) || [];
     connectAllBtn.disabled = activeDrivers.length === 0;
@@ -1099,7 +1198,12 @@ export function buildIndiPanel(client, scope, onChange) {
         actions.appendChild(iconButton("stop", t("views.stop"), () => client.indiStopDriver(d.binary), { danger: true }));
       }
       li.appendChild(actions);
-      li.appendChild(el("span", { class: "spacer small indi-driver-label", text: `${d.label} (${d.family})` }));
+      // d.name (controller.cpp's activeIndiDriversToVariant()) is the
+      // live device name, not the generic catalogue label - always at
+      // least as specific, and the only way to tell two physical units
+      // of the same mdpd driver apart (e.g. two PlayerOne cameras would
+      // otherwise both read "PlayerOne CCD" here).
+      li.appendChild(el("span", { class: "spacer small indi-driver-label", text: `${d.name} (${d.family})` }));
       activeDriversList.appendChild(li);
     }
     if (onChange) onChange();

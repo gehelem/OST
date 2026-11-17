@@ -601,7 +601,7 @@ Wird an jeden verbundenen Client gesendet, direkt nach einer [`LP`]({{% relref "
 
 ## `uc` — Update der Controller-Daten {#uc}
 
-Wird gesendet, wenn sich globale Controller-Daten ändern: Profile, Konfigurationen, aktive INDI-Treiber, Dateilisten (`files`, `folders`), Systemlast (`systemwatcher`, standardmäßig alle 10 s). Der Schlüssel beginnt mit `"uc"`. Die möglichen Schlüssel sind in [Controller, GlobalDatastore und Dateien]({{% relref "controller.de.md" %}}) beschrieben.
+Wird gesendet, wenn sich globale Controller-Daten ändern: Profile, Konfigurationen, aktive INDI-Treiber, USB-Seriell-Geräte zur Zuordnung (`serialdevices`), Dateilisten (`files`, `folders`), Systemlast (`systemwatcher`, standardmäßig alle 10 s). Der Schlüssel beginnt mit `"uc"`. Die möglichen Schlüssel sind in [Controller, GlobalDatastore und Dateien]({{% relref "controller.de.md" %}}) beschrieben.
 
 ```json
 {

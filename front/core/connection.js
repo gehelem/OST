@@ -261,6 +261,22 @@ export class Connection {
   indiConnectDriver(binary) { this.send("YC", { driver: binary }); }
   indiDisconnectDriver(binary) { this.send("YD", { driver: binary }); }
   indiLoadConfiguration(name) { this.send("YK", { name }); }
+  // Hardware auto-detect (issue #282). Tier 1: scans connected USB
+  // devices against known vendor/product udev rules and starts whatever
+  // driver matches, no user input needed.
+  indiStartAndScan() { this.send("YX", {}); }
+  // Tier 2: lists currently connected USB-serial devices (controllerdata
+  // "serialdevices") for manual pairing - a generic adapter's own
+  // idVendor/idProduct says nothing about what's wired to it.
+  indiListSerialDevices() { this.send("YQ", {}); }
+  // Confirms a tier 2 pairing (pairingKey/devnode from a "serialdevices"
+  // entry) - the server starts the driver and remembers the pairing for
+  // every later scan.
+  indiPairSerialDevice(key, port, binary) { this.send("YW", { key, port, binary }); }
+  // Forgets a tier 2 pairing - the driver already running, if any, is
+  // untouched (same convention as deleteConfiguration: only the saved
+  // record goes away, stop it separately if that is also wanted).
+  indiUnpairSerialDevice(key) { this.send("YV", { key }); }
   // Diagnostic taskmanager (issue #272) - kills a raw OS-level
   // indiserver/indi_* process by PID, independent of _indiserver mode.
   indiKillProcess(pid) { this.send("YT", { pid }); }

@@ -43,6 +43,11 @@ class IndiBusClient : public QObject, public INDI::BaseClient
         // themselves (Gilles, 2026-11-11: suspected on certain drivers,
         // confirmed looking flaky on a filter wheel).
         void requestLoadConfig(const QString &deviceName);
+        // Sets DEVICE_PORT.PORT - used right after a tier-2 (manually
+        // paired USB-serial) driver registers, before it gets connected,
+        // so it actually points at the port the user confirmed instead of
+        // whatever default/autodetect the driver would otherwise try.
+        void requestSetPort(const QString &deviceName, const QString &port);
 
     signals:
         void busConnected();

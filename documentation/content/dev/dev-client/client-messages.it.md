@@ -59,6 +59,10 @@ Tutte le chiavi dei comandi client sono in **MAIUSCOLO** (es. `DU`, `SV`, `SA`, 
 | [`YD`](#indi) | Disconnettere il device di un driver INDI |
 | [`YK`](#indi) | Caricare una configurazione di driver INDI salvata |
 | [`YT`](#indi) | Terminare un processo INDI grezzo a livello OS (diagnostica) |
+| [`YX`](#indi) | Analizzare l'hardware USB connesso e avviare i driver corrispondenti |
+| [`YQ`](#indi) | Elencare i dispositivi USB-seriali connessi per l'abbinamento manuale |
+| [`YW`](#indi) | Confermare il driver di un dispositivo USB-seriale |
+| [`YV`](#indi) | Rimuovere l'abbinamento di un dispositivo USB-seriale |
 
 ---
 
@@ -676,7 +680,7 @@ Rimuove ogni voce della cronologia registrata da uno o più emittenti - un modul
 
 ## Controllo del server INDI integrato {#indi}
 
-Da `YA` a `YK` sono disponibili solo quando il server dispone di un'istanza INDI integrata. `YT` è l'eccezione - vedi sotto.
+Da `YA` a `YK`, più `YX`, `YQ`, `YW` e `YV`, sono disponibili solo quando il server dispone di un'istanza INDI integrata. `YT` è l'eccezione - vedi sotto.
 
 | Comando | Descrizione |
 |---|---|
@@ -689,8 +693,18 @@ Da `YA` a `YK` sono disponibili solo quando il server dispone di un'istanza INDI
 | `YD` | Disconnettere il device di un driver INDI (`{"YD": {"driver": "<binary>"}}`) |
 | `YK` | Caricare una configurazione di driver INDI salvata (`{"YK": {"name": "<nome configurazione>"}}`) |
 | `YT` | Terminare per PID un processo grezzo `indiserver`/`indi_*` a livello OS (`{"YT": {"pid": <pid>}}`) |
+| `YX` | Analizzare l'hardware USB connesso e avviare ogni driver che corrisponde a un dispositivo noto (`{"YX": {}}`) |
+| `YQ` | Elencare i dispositivi USB-seriali attualmente connessi, per l'abbinamento manuale (`{"YQ": {}}`) |
+| `YW` | Confermare il driver di un dispositivo USB-seriale (`{"YW": {"key": "<pairingKey>", "port": "<devnode>", "binary": "<binary>"}}`) |
+| `YV` | Rimuovere l'abbinamento di un dispositivo USB-seriale (`{"YV": {"key": "<pairingKey>"}}`) |
 
 `YA` e `YZ` non hanno payload (`{"YA": {}}`). Per `YL`, `YR`, `YS`, `YC` e `YD`, `driver` è il campo `binary` di una voce di `controllerdata.indidrivers`. Per `YK`, `name` è una chiave di `controllerdata.indiconfigurations` (vedi [Controller]({{% relref "controller.it.md" %}})) — avvia tutti i driver salvati con quel nome, indipendentemente da `CL`/`CS`, che invece raggruppano i driver attivi in una configurazione di moduli. Per `YT`, `pid` è il campo `pid` di una voce di `controllerdata.systemwatcher.indiosprocesses`.
+
+`YX`, `YQ`, `YW` e `YV` sono i comandi di rilevamento automatico dell'hardware — vedi [Rilevamento automatico dell'hardware]({{% relref "controller.it.md" %}}#hardware-auto-detect) per il quadro completo. In breve: `YX` non ha payload e avvia qualunque driver corrisponda all'hardware USB trovato, esattamente come farebbe `YL`. `YQ` (anch'esso senza payload) elenca i dispositivi USB-seriali in `controllerdata.serialdevices`, poiché un adattatore generico non può essere identificato dal solo vendor/product id. `YW` registra il driver di un dispositivo: `key` e `port` provengono rispettivamente da `pairingKey` e `devnode` della voce corrispondente di `controllerdata.serialdevices`, `binary` viene scelto allo stesso modo di `YL`. `YV` annulla un abbinamento fatto con `YW` usando solo `key` - dimentica soltanto il record, un driver già avviato per quel dispositivo continua a funzionare (`YS` lo ferma separatamente, se necessario).
+
+{{% notice style="tip" title="YW imposta anche la porta del device prima che si connetta" %}}
+Una volta che il driver avviato tramite `YW` registra il proprio device, il server imposta la sua proprietà INDI `DEVICE_PORT` sulla porta abbinata prima che avvenga qualsiasi auto-connessione — nulla da fare per il client, è interamente lato server.
+{{% /notice %}}
 
 {{% notice style="tip" title="Caricare un driver non connette il suo device" %}}
 `YL` avvia solo il processo del driver - il device deve ancora essere connesso prima di essere utilizzabile, con `YC` (la proprietà INDI `CONNECTION.CONNECT`). È un passaggio separato di proposito: INDI stesso modella "processo attivo" e "device connesso" in modo indipendente. Come `YA`/`YZ`, `YC`/`YD` non hanno un riscontro dedicato (vedi l'avviso sopra): al momento non esiste alcun campo `controllerdata` che indichi se il device di un driver è effettivamente connesso, solo se il suo processo è attivo (`indiactivedrivers`).

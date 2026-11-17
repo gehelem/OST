@@ -17,6 +17,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QDir>
+#include <QTextStream>
 #include <QDateTime>
 #include "model/element/common.h"
 #include "libs/utils/modulejsondumper.h"
@@ -901,6 +902,36 @@ void Controller::onExternalEvent(OST::ExtEvent event)
             killIndiProcess(static_cast<qint64>(event.data["pid"].toDouble()));
             return;
         }
+        case OST::ExtEvType::YX:
+        {
+            startAndScan();
+            return;
+        }
+        case OST::ExtEvType::YQ:
+        {
+            updateControllerData("serialdevices", scanSerialDevices());
+            return;
+        }
+        case OST::ExtEvType::YW:
+        {
+            if (!event.data.contains("key") || !event.data.contains("port") || !event.data.contains("binary"))
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            pairSerialDevice(event.data["key"].toString(), event.data["port"].toString(), event.data["binary"].toString());
+            return;
+        }
+        case OST::ExtEvType::YV:
+        {
+            if (!event.data.contains("key"))
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            unpairSerialDevice(event.data["key"].toString());
+            return;
+        }
         case OST::ExtEvType::MR:
         {
             checkModules(true);
@@ -1208,6 +1239,290 @@ void Controller::checkIndiDrivers(void)
     });
 
     mLogger->info("Found " + QString::number(_indiDrivers.size()) + " INDI drivers");
+}
+QVariantList Controller::scanUsbDevices() const
+{
+    auto readSysFile = [](const QString & path) -> QString
+    {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) return QString();
+        return QString(f.readAll()).trimmed();
+    };
+
+    QDir usbDir("/sys/bus/usb/devices");
+    const QStringList entries = usbDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    QVariantList usbDevices;
+    for (const QString &entry : entries)
+    {
+        // Interface sub-entries look like "1-1:1.0" - only whole devices
+        // (plain bus-port paths, or "usbN" for a root hub) have a speed.
+        if (entry.contains(':')) continue;
+
+        const QString base = "/sys/bus/usb/devices/" + entry;
+        const QString speedStr = readSysFile(base + "/speed");
+        if (speedStr.isEmpty()) continue;
+
+        const double speedMbps = speedStr.toDouble();
+        QString speedLabel;
+        if (speedMbps >= 10000)     speedLabel = "USB 3.1 Gen2+ (10+ Gbps)";
+        else if (speedMbps >= 5000) speedLabel = "USB 3.0 (5 Gbps)";
+        else if (speedMbps >= 480)  speedLabel = "USB 2.0 (480 Mbps)";
+        else if (speedMbps >= 12)   speedLabel = "USB 1.1 (12 Mbps)";
+        else                        speedLabel = "USB 1.0 (1.5 Mbps)";
+
+        const QString manufacturer = readSysFile(base + "/manufacturer");
+        const QString vendorId     = readSysFile(base + "/idVendor");
+        const QString productId    = readSysFile(base + "/idProduct");
+        QString product = readSysFile(base + "/product");
+        if (product.isEmpty())
+            product = "USB device " + vendorId + ":" + productId;
+
+        QVariantMap dev;
+        dev["port"]         = entry;
+        dev["bus"]          = readSysFile(base + "/busnum");
+        dev["vendorId"]     = vendorId;
+        dev["productId"]    = productId;
+        dev["manufacturer"] = manufacturer;
+        dev["product"]      = product;
+        dev["speedMbps"]    = speedMbps;
+        dev["speed"]        = speedLabel;
+        // idVendor, not manufacturer: the manufacturer string file is
+        // often empty for a root hub, but the kernel's virtual root hub
+        // devices always use its reserved vendor id 1d6b.
+        dev["isRootHub"]    = (vendorId.compare("1d6b", Qt::CaseInsensitive) == 0);
+        usbDevices.append(dev);
+    }
+    return usbDevices;
+}
+// One role (filter wheel, focuser, a whole camera line...) backed by a
+// udev rules file that pins exact idVendor+idProduct pairs for it. These
+// files ship with the vendor SDK package or indi-3rdparty/INDIGO's own
+// udev-rules package and get updated by apt/dnf/pacman right along with
+// the driver itself - reading them fresh at scan time means a new camera
+// model or a new wheel/focuser PID is picked up the moment the package is
+// upgraded, no OST release needed. Several candidate paths per role: the
+// vendor's own file and indi-3rdparty's/INDIGO's equivalent duplicate the
+// same pairs under different names depending on what got installed -
+// first one found wins.
+struct UdevRuleSource
+{
+    QStringList candidatePaths;
+    QString binary;
+};
+static const QList<UdevRuleSource> KNOWN_UDEV_RULE_SOURCES =
+{
+    { { "/etc/udev/rules.d/eaf.rules", "/usr/lib/udev/rules.d/99-indigo_focuser_asi.rules" }, "indi_asi_focuser" },      // ZWO EAF
+    { { "/etc/udev/rules.d/efw.rules", "/usr/lib/udev/rules.d/99-indigo_wheel_asi.rules" }, "indi_asi_wheel" },          // ZWO EFW
+    { { "/etc/udev/rules.d/99-player_one_astronomy.rules", "/usr/lib/udev/rules.d/99-player_one_astronomy.rules" }, "indi_playerone_wheel" }, // PlayerOne wheel
+    { { "/usr/lib/udev/rules.d/85-qhyccd.rules", "/etc/udev/rules.d/85-qhyccd.rules" }, "indi_qhy_ccd" },                // every QHY camera model, listed individually
+};
+// Vendors with no device-type split (every unit is a camera): fallback
+// for a device whose exact idVendor+idProduct pair isn't pinned by any
+// KNOWN_UDEV_RULE_SOURCES entry above, but the vendor itself is
+// recognized (e.g. a ZWO camera model newer than this machine's installed
+// asi.rules bothers to list, since that file only ever grants permissions
+// at the vendor level). Deliberately not extended to QHY: several of its
+// legacy models reuse generic USB-controller vendor ids (16c0 and
+// friends, shared with unrelated hardware) - only exact pairs from
+// 85-qhyccd.rules count as QHY, no safe vendor-wide default for it.
+static const QMap<QString, QString> DEFAULT_VENDOR_BINARY =
+{
+    { "03c3", "indi_asi_ccd" },       // ZWO
+    { "a0a0", "indi_playerone_ccd" }, // PlayerOne
+};
+// Pulls every idVendor+idProduct pair appearing together on one line of a
+// udev rules file (the format all the files above actually use) - a line
+// with only idVendor (a bare permission grant, no specific product) isn't
+// a device-identifying pair and is skipped.
+static QList<QPair<QString, QString>> parseUdevVendorProductPairs(const QString &path)
+{
+    QList<QPair<QString, QString>> pairs;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return pairs;
+
+    static const QRegularExpression vendorRe("ATTRS?\\{idVendor\\}==\"([0-9a-fA-F]{4})\"");
+    static const QRegularExpression productRe("ATTRS?\\{idProduct\\}==\"([0-9a-fA-F]{4})\"");
+
+    QTextStream in(&f);
+    while (!in.atEnd())
+    {
+        const QString line = in.readLine();
+        const auto vMatch = vendorRe.match(line);
+        const auto pMatch = productRe.match(line);
+        if (vMatch.hasMatch() && pMatch.hasMatch())
+            pairs.append({ vMatch.captured(1).toLower(), pMatch.captured(1).toLower() });
+    }
+    return pairs;
+}
+void Controller::startAndScan()
+{
+    // vendorId:productId -> binary, sourced fresh from whichever of the
+    // known udev rules files are actually installed right now.
+    QMap<QString, QString> pairToBinary;
+    for (const UdevRuleSource &src : KNOWN_UDEV_RULE_SOURCES)
+    {
+        for (const QString &path : src.candidatePaths)
+        {
+            if (!QFile::exists(path)) continue;
+            for (const auto &pair : parseUdevVendorProductPairs(path))
+                pairToBinary[pair.first + ":" + pair.second] = src.binary;
+            break; // first installed candidate for this role wins
+        }
+    }
+
+    // One binary per distinct device kind actually present, not one per
+    // physical unit - two ASI cameras still only need indi_asi_ccd started
+    // once, it enumerates every attached camera itself.
+    QSet<QString> binariesToStart;
+    for (const QVariant &v : scanUsbDevices())
+    {
+        const QVariantMap dev = v.toMap();
+        const QString vendorId  = dev["vendorId"].toString().toLower();
+        const QString productId = dev["productId"].toString().toLower();
+        if (vendorId.isEmpty()) continue;
+
+        const QString pairKey = vendorId + ":" + productId;
+        if (pairToBinary.contains(pairKey))
+        {
+            mLogger->info("startAndScan: " + pairKey + " (" + dev["product"].toString() + ") matched udev rule -> " + pairToBinary[pairKey]);
+            binariesToStart.insert(pairToBinary[pairKey]);
+        }
+        else if (DEFAULT_VENDOR_BINARY.contains(vendorId))
+        {
+            mLogger->info("startAndScan: " + pairKey + " (" + dev["product"].toString() + ") no specific product match, vendor default -> " +
+                           DEFAULT_VENDOR_BINARY[vendorId]);
+            binariesToStart.insert(DEFAULT_VENDOR_BINARY[vendorId]);
+        }
+        else
+        {
+            mLogger->info("startAndScan: " + pairKey + " (" + dev["product"].toString() + ") not a known vendor, skipped");
+        }
+    }
+
+    // Tier 2: USB-serial adapters (focusers, etc.) that can't be told
+    // apart from idVendor/idProduct alone - resolved here from whatever
+    // pairing the user already confirmed once through pairSerialDevice(),
+    // keyed the same way (see scanSerialDevices()).
+    for (const QVariant &v : scanSerialDevices())
+    {
+        const QVariantMap dev = v.toMap();
+        const QString binary = dev["knownBinary"].toString();
+        if (binary.isEmpty()) continue;
+        binariesToStart.insert(binary);
+        // Read fresh every scan, not just at pairing time - /dev/ttyUSBx
+        // can differ from one boot to the next even for the same
+        // physical adapter.
+        _pendingSerialPortByBinary[binary] = dev["devnode"].toString();
+    }
+
+    for (const QString &binary : binariesToStart)
+    {
+        mLogger->info("startAndScan: starting " + binary);
+        startIndiDriver(binary);
+    }
+}
+QVariantList Controller::scanSerialDevices() const
+{
+    auto readSysFile = [](const QString & path) -> QString
+    {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) return QString();
+        return QString(f.readAll()).trimmed();
+    };
+
+    QJsonObject pairings;
+    dbmanager->getDbProfile("usbserialpairing", "default", pairings);
+
+    QVariantList result;
+    QDir ttyDir("/sys/class/tty");
+    const QStringList entries = ttyDir.entryList(QStringList() << "ttyUSB*" << "ttyACM*", QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &ttyName : entries)
+    {
+        // ttyUSB0/device is a symlink into the USB interface node (e.g.
+        // .../3-5/3-5:1.0) - idVendor/idProduct/serial live one level up,
+        // on the actual device node, same tree scanUsbDevices() walks
+        // from the other direction.
+        QDir climb(QFileInfo("/sys/class/tty/" + ttyName + "/device").canonicalFilePath());
+        QString vendorId, productId;
+        for (int i = 0; i < 4 && !climb.path().isEmpty() && climb.path() != "/"; ++i)
+        {
+            vendorId = readSysFile(climb.filePath("idVendor"));
+            if (!vendorId.isEmpty())
+            {
+                productId = readSysFile(climb.filePath("idProduct"));
+                break;
+            }
+            climb.cdUp();
+        }
+        if (vendorId.isEmpty()) continue; // not a USB-backed tty
+
+        const QString serial = readSysFile(climb.filePath("serial"));
+        const QString manufacturer = readSysFile(climb.filePath("manufacturer"));
+        QString product = readSysFile(climb.filePath("product"));
+        if (product.isEmpty())
+            product = "USB device " + vendorId + ":" + productId;
+
+        // Stable pairing key: the adapter's own USB serial number when it
+        // has one programmed, otherwise its physical bus/port path -
+        // unlike /dev/ttyUSBx, neither shifts just because some other
+        // device happened to enumerate first on this boot. A cheap
+        // unbranded adapter with no programmed serial falls back to the
+        // port, which does break if the cable moves to a different port.
+        const QString pairingKey = serial.isEmpty() ? QFileInfo(climb.path()).fileName() : serial;
+
+        QVariantMap dev;
+        dev["devnode"]      = "/dev/" + ttyName;
+        dev["vendorId"]     = vendorId;
+        dev["productId"]    = productId;
+        dev["manufacturer"] = manufacturer;
+        dev["product"]      = product;
+        dev["pairingKey"]   = pairingKey;
+        dev["knownBinary"]  = pairings.value(pairingKey).toString(); // empty if never paired
+        result.append(dev);
+    }
+    return result;
+}
+void Controller::pairSerialDevice(const QString &pKey, const QString &pPort, const QString &pBinary)
+{
+    if (pKey.isEmpty() || pPort.isEmpty() || pBinary.isEmpty())
+    {
+        mLogger->error("pairSerialDevice: empty key, port or binary");
+        return;
+    }
+
+    QJsonObject pairings;
+    dbmanager->getDbProfile("usbserialpairing", "default", pairings);
+    pairings[pKey] = pBinary;
+    dbmanager->setDbProfile("usbserialpairing", "default", pairings);
+
+    mLogger->info("pairSerialDevice: paired " + pKey + " -> " + pBinary + " on " + pPort);
+    _pendingSerialPortByBinary[pBinary] = pPort;
+    startIndiDriver(pBinary);
+}
+void Controller::unpairSerialDevice(const QString &pKey)
+{
+    if (pKey.isEmpty())
+    {
+        mLogger->error("unpairSerialDevice: empty key");
+        return;
+    }
+
+    QJsonObject pairings;
+    dbmanager->getDbProfile("usbserialpairing", "default", pairings);
+    if (!pairings.contains(pKey))
+    {
+        mLogger->warning("unpairSerialDevice: no pairing for " + pKey);
+        return;
+    }
+    pairings.remove(pKey);
+    dbmanager->setDbProfile("usbserialpairing", "default", pairings);
+
+    // Same convention as deleteConfiguration(): only the saved record
+    // goes away. A driver already started for this device, if any, keeps
+    // running - stopping it is a separate, explicit action (the existing
+    // stop button in the active drivers list), not implied by forgetting
+    // the pairing.
+    mLogger->info("unpairSerialDevice: removed pairing for " + pKey);
 }
 void Controller::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
@@ -1756,6 +2071,18 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
 
     if (_pendingMdpdBinaries.remove(best->binary))
         mLogger->info("Resolved started driver " + best->binary + " as live device " + deviceName);
+
+    // Tier 2 only: the port must be set before CONNECT goes out below, or
+    // the driver tries whatever default/autodetect it has instead of the
+    // one the user actually confirmed. take() both reads and clears it -
+    // one-shot per registration, same binary pending twice would mean two
+    // distinct physical units and only the first registrant should get it.
+    const QString pendingPort = _pendingSerialPortByBinary.take(best->binary);
+    if (!pendingPort.isEmpty())
+    {
+        _indiBus->requestSetPort(deviceName, pendingPort);
+        mLogger->info("Set " + deviceName + " port to " + pendingPort);
+    }
 
     if (_pendingAutoConnectBinaries.contains(best->binary))
     {
@@ -2378,59 +2705,7 @@ void Controller::onSystemWatch()
 
     // --- USB devices (negotiated speed, to catch a USB3 device stuck on a
     // USB2 port/cable/hub) ---
-    {
-        auto readSysFile = [](const QString & path) -> QString
-        {
-            QFile f(path);
-            if (!f.open(QIODevice::ReadOnly)) return QString();
-            return QString(f.readAll()).trimmed();
-        };
-
-        QDir usbDir("/sys/bus/usb/devices");
-        const QStringList entries = usbDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-        QVariantList usbDevices;
-        for (const QString &entry : entries)
-        {
-            // Interface sub-entries look like "1-1:1.0" - only whole devices
-            // (plain bus-port paths, or "usbN" for a root hub) have a speed.
-            if (entry.contains(':')) continue;
-
-            const QString base = "/sys/bus/usb/devices/" + entry;
-            const QString speedStr = readSysFile(base + "/speed");
-            if (speedStr.isEmpty()) continue;
-
-            const double speedMbps = speedStr.toDouble();
-            QString speedLabel;
-            if (speedMbps >= 10000)     speedLabel = "USB 3.1 Gen2+ (10+ Gbps)";
-            else if (speedMbps >= 5000) speedLabel = "USB 3.0 (5 Gbps)";
-            else if (speedMbps >= 480)  speedLabel = "USB 2.0 (480 Mbps)";
-            else if (speedMbps >= 12)   speedLabel = "USB 1.1 (12 Mbps)";
-            else                        speedLabel = "USB 1.0 (1.5 Mbps)";
-
-            const QString manufacturer = readSysFile(base + "/manufacturer");
-            const QString vendorId     = readSysFile(base + "/idVendor");
-            const QString productId    = readSysFile(base + "/idProduct");
-            QString product = readSysFile(base + "/product");
-            if (product.isEmpty())
-                product = "USB device " + vendorId + ":" + productId;
-
-            QVariantMap dev;
-            dev["port"]         = entry;
-            dev["bus"]          = readSysFile(base + "/busnum");
-            dev["vendorId"]     = vendorId;
-            dev["productId"]    = productId;
-            dev["manufacturer"] = manufacturer;
-            dev["product"]      = product;
-            dev["speedMbps"]    = speedMbps;
-            dev["speed"]        = speedLabel;
-            // idVendor, not manufacturer: the manufacturer string file is
-            // often empty for a root hub, but the kernel's virtual root hub
-            // devices always use its reserved vendor id 1d6b.
-            dev["isRootHub"]    = (vendorId.compare("1d6b", Qt::CaseInsensitive) == 0);
-            usbDevices.append(dev);
-        }
-        data["usb"] = usbDevices;
-    }
+    data["usb"] = scanUsbDevices();
 
     // --- INDI server ---
     // issue #274 rethink: _indiBus is a persistent, event-driven

@@ -348,6 +348,10 @@ enum class ExtEvType
     YD,        /*!< Embedded Indi server : disconnect device */
     YK,        /*!< Embedded Indi server : load a saved INDI configuration */
     YT,        /*!< Embedded Indi server : kill a raw OS-level indiserver/indi_* process (diagnostic) */
+    YX,        /*!< Embedded Indi server : scan connected USB hardware and start matching drivers */
+    YQ,        /*!< Embedded Indi server : list connected USB-serial devices for manual pairing */
+    YW,        /*!< Embedded Indi server : confirm a USB-serial device <-> driver pairing */
+    YV,        /*!< Embedded Indi server : remove a USB-serial device <-> driver pairing */
     MR,        /*!< Rescan module libraries */
     LP,        /*!< purge logged messages from one or more emitters */
 };
@@ -439,6 +443,14 @@ inline QString ExtEvToString(ExtEvType ev)
             return "YK";
         case OST::ExtEvType::YT:
             return "YT";
+        case OST::ExtEvType::YX:
+            return "YX";
+        case OST::ExtEvType::YQ:
+            return "YQ";
+        case OST::ExtEvType::YW:
+            return "YW";
+        case OST::ExtEvType::YV:
+            return "YV";
         case OST::ExtEvType::MR:
             return "MR";
         case OST::ExtEvType::LP:
@@ -501,6 +513,10 @@ inline ExtEvType StrToExtEvent(QString s)
     if (s == "YD") return  ExtEvType::YD;
     if (s == "YK") return  ExtEvType::YK;
     if (s == "YT") return  ExtEvType::YT;
+    if (s == "YX") return  ExtEvType::YX;
+    if (s == "YQ") return  ExtEvType::YQ;
+    if (s == "YW") return  ExtEvType::YW;
+    if (s == "YV") return  ExtEvType::YV;
     if (s == "MR") return  ExtEvType::MR;
     if (s == "LP") return  ExtEvType::LP;
     return  ExtEvType::ZZ;
