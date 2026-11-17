@@ -17,6 +17,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QDir>
+#include <QTextStream>
 #include <QDateTime>
 #include "model/element/common.h"
 #include "libs/utils/modulejsondumper.h"
@@ -1268,32 +1269,82 @@ QVariantList Controller::scanUsbDevices() const
     }
     return usbDevices;
 }
-// One known USB vendor's driver resolution rule: defaultBinary covers any
-// idProduct not explicitly listed (the common case - a camera SKU, since
-// those number in the hundreds and keep growing with every new model),
-// productOverrides pins the handful of idProducts that belong to a
-// different kind of device entirely (filter wheel, focuser).
-struct VendorDriverRule
+// One role (filter wheel, focuser, a whole camera line...) backed by a
+// udev rules file that pins exact idVendor+idProduct pairs for it. These
+// files ship with the vendor SDK package or indi-3rdparty/INDIGO's own
+// udev-rules package and get updated by apt/dnf/pacman right along with
+// the driver itself - reading them fresh at scan time means a new camera
+// model or a new wheel/focuser PID is picked up the moment the package is
+// upgraded, no OST release needed. Several candidate paths per role: the
+// vendor's own file and indi-3rdparty's/INDIGO's equivalent duplicate the
+// same pairs under different names depending on what got installed -
+// first one found wins.
+struct UdevRuleSource
 {
-    QString defaultBinary;
-    QMap<QString, QString> productOverrides; // idProduct (lowercase hex, no "0x") -> binary
+    QStringList candidatePaths;
+    QString binary;
 };
-// vendorId (as read from /sys/.../idVendor, lowercase hex, no "0x") -> rule.
-// ZWO's wheel/focuser idProducts come straight from the vendor's own SDK
-// (EFWGetProductIDs()/EAFGetProductIDs(), dumped from the installed
-// libEFWFilter.so.1.7.0/libEAFFocuser.so.1.7.7: 2 and 1 entries
-// respectively, vs. 156 for ASIGetProductIDs() and rising) - small, stable
-// sets worth hardcoding, unlike the camera side. PlayerOne's filter wheel
-// idProduct comes from indi-3rdparty's own libplayerone/
-// 99-player_one_astronomy.rules; no equivalent public enumeration API was
-// found for its camera side, so it only gets the one override.
-static const QMap<QString, VendorDriverRule> KNOWN_USB_VENDOR_DRIVERS =
+static const QList<UdevRuleSource> KNOWN_UDEV_RULE_SOURCES =
 {
-    { "03c3", { "indi_asi_ccd", { {"1f01", "indi_asi_wheel"}, {"1f02", "indi_asi_wheel"}, {"1f10", "indi_asi_focuser"} } } }, // ZWO
-    { "a0a0", { "indi_playerone_ccd", { {"f001", "indi_playerone_efw"} } } }, // PlayerOne
+    { { "/etc/udev/rules.d/eaf.rules", "/usr/lib/udev/rules.d/99-indigo_focuser_asi.rules" }, "indi_asi_focuser" },      // ZWO EAF
+    { { "/etc/udev/rules.d/efw.rules", "/usr/lib/udev/rules.d/99-indigo_wheel_asi.rules" }, "indi_asi_wheel" },          // ZWO EFW
+    { { "/etc/udev/rules.d/99-player_one_astronomy.rules", "/usr/lib/udev/rules.d/99-player_one_astronomy.rules" }, "indi_playerone_efw" }, // PlayerOne wheel
+    { { "/usr/lib/udev/rules.d/85-qhyccd.rules", "/etc/udev/rules.d/85-qhyccd.rules" }, "indi_qhy_ccd" },                // every QHY camera model, listed individually
 };
+// Vendors with no device-type split (every unit is a camera): fallback
+// for a device whose exact idVendor+idProduct pair isn't pinned by any
+// KNOWN_UDEV_RULE_SOURCES entry above, but the vendor itself is
+// recognized (e.g. a ZWO camera model newer than this machine's installed
+// asi.rules bothers to list, since that file only ever grants permissions
+// at the vendor level). Deliberately not extended to QHY: several of its
+// legacy models reuse generic USB-controller vendor ids (16c0 and
+// friends, shared with unrelated hardware) - only exact pairs from
+// 85-qhyccd.rules count as QHY, no safe vendor-wide default for it.
+static const QMap<QString, QString> DEFAULT_VENDOR_BINARY =
+{
+    { "03c3", "indi_asi_ccd" },       // ZWO
+    { "a0a0", "indi_playerone_ccd" }, // PlayerOne
+};
+// Pulls every idVendor+idProduct pair appearing together on one line of a
+// udev rules file (the format all the files above actually use) - a line
+// with only idVendor (a bare permission grant, no specific product) isn't
+// a device-identifying pair and is skipped.
+static QList<QPair<QString, QString>> parseUdevVendorProductPairs(const QString &path)
+{
+    QList<QPair<QString, QString>> pairs;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return pairs;
+
+    static const QRegularExpression vendorRe("ATTRS?\\{idVendor\\}==\"([0-9a-fA-F]{4})\"");
+    static const QRegularExpression productRe("ATTRS?\\{idProduct\\}==\"([0-9a-fA-F]{4})\"");
+
+    QTextStream in(&f);
+    while (!in.atEnd())
+    {
+        const QString line = in.readLine();
+        const auto vMatch = vendorRe.match(line);
+        const auto pMatch = productRe.match(line);
+        if (vMatch.hasMatch() && pMatch.hasMatch())
+            pairs.append({ vMatch.captured(1).toLower(), pMatch.captured(1).toLower() });
+    }
+    return pairs;
+}
 void Controller::startAndScan()
 {
+    // vendorId:productId -> binary, sourced fresh from whichever of the
+    // known udev rules files are actually installed right now.
+    QMap<QString, QString> pairToBinary;
+    for (const UdevRuleSource &src : KNOWN_UDEV_RULE_SOURCES)
+    {
+        for (const QString &path : src.candidatePaths)
+        {
+            if (!QFile::exists(path)) continue;
+            for (const auto &pair : parseUdevVendorProductPairs(path))
+                pairToBinary[pair.first + ":" + pair.second] = src.binary;
+            break; // first installed candidate for this role wins
+        }
+    }
+
     // One binary per distinct device kind actually present, not one per
     // physical unit - two ASI cameras still only need indi_asi_ccd started
     // once, it enumerates every attached camera itself.
@@ -1301,14 +1352,15 @@ void Controller::startAndScan()
     for (const QVariant &v : scanUsbDevices())
     {
         const QVariantMap dev = v.toMap();
-        const QString vendorId = dev["vendorId"].toString().toLower();
+        const QString vendorId  = dev["vendorId"].toString().toLower();
+        const QString productId = dev["productId"].toString().toLower();
         if (vendorId.isEmpty()) continue;
 
-        const auto ruleIt = KNOWN_USB_VENDOR_DRIVERS.constFind(vendorId);
-        if (ruleIt == KNOWN_USB_VENDOR_DRIVERS.constEnd()) continue;
-
-        const QString productId = dev["productId"].toString().toLower();
-        binariesToStart.insert(ruleIt->productOverrides.value(productId, ruleIt->defaultBinary));
+        const QString pairKey = vendorId + ":" + productId;
+        if (pairToBinary.contains(pairKey))
+            binariesToStart.insert(pairToBinary[pairKey]);
+        else if (DEFAULT_VENDOR_BINARY.contains(vendorId))
+            binariesToStart.insert(DEFAULT_VENDOR_BINARY[vendorId]);
     }
 
     for (const QString &binary : binariesToStart)
