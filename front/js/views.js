@@ -1194,7 +1194,12 @@ export function buildIndiPanel(client, scope, onChange) {
         actions.appendChild(iconButton("stop", t("views.stop"), () => client.indiStopDriver(d.binary), { danger: true }));
       }
       li.appendChild(actions);
-      li.appendChild(el("span", { class: "spacer small indi-driver-label", text: `${d.label} (${d.family})` }));
+      // d.name (controller.cpp's activeIndiDriversToVariant()) is the
+      // live device name, not the generic catalogue label - always at
+      // least as specific, and the only way to tell two physical units
+      // of the same mdpd driver apart (e.g. two PlayerOne cameras would
+      // otherwise both read "PlayerOne CCD" here).
+      li.appendChild(el("span", { class: "spacer small indi-driver-label", text: `${d.name} (${d.family})` }));
       activeDriversList.appendChild(li);
     }
     if (onChange) onChange();
