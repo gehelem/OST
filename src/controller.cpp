@@ -907,6 +907,21 @@ void Controller::onExternalEvent(OST::ExtEvent event)
             startAndScan();
             return;
         }
+        case OST::ExtEvType::YQ:
+        {
+            updateControllerData("serialdevices", scanSerialDevices());
+            return;
+        }
+        case OST::ExtEvType::YW:
+        {
+            if (!event.data.contains("key") || !event.data.contains("binary"))
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            pairSerialDevice(event.data["key"].toString(), event.data["binary"].toString());
+            return;
+        }
         case OST::ExtEvType::MR:
         {
             checkModules(true);
@@ -1363,11 +1378,98 @@ void Controller::startAndScan()
             binariesToStart.insert(DEFAULT_VENDOR_BINARY[vendorId]);
     }
 
+    // Tier 2: USB-serial adapters (focusers, etc.) that can't be told
+    // apart from idVendor/idProduct alone - resolved here from whatever
+    // pairing the user already confirmed once through pairSerialDevice(),
+    // keyed the same way (see scanSerialDevices()).
+    for (const QVariant &v : scanSerialDevices())
+    {
+        const QString binary = v.toMap()["knownBinary"].toString();
+        if (!binary.isEmpty()) binariesToStart.insert(binary);
+    }
+
     for (const QString &binary : binariesToStart)
     {
         mLogger->info("startAndScan: starting " + binary);
         startIndiDriver(binary);
     }
+}
+QVariantList Controller::scanSerialDevices() const
+{
+    auto readSysFile = [](const QString & path) -> QString
+    {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) return QString();
+        return QString(f.readAll()).trimmed();
+    };
+
+    QJsonObject pairings;
+    dbmanager->getDbProfile("usbserialpairing", "default", pairings);
+
+    QVariantList result;
+    QDir ttyDir("/sys/class/tty");
+    const QStringList entries = ttyDir.entryList(QStringList() << "ttyUSB*" << "ttyACM*", QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &ttyName : entries)
+    {
+        // ttyUSB0/device is a symlink into the USB interface node (e.g.
+        // .../3-5/3-5:1.0) - idVendor/idProduct/serial live one level up,
+        // on the actual device node, same tree scanUsbDevices() walks
+        // from the other direction.
+        QDir climb(QFileInfo("/sys/class/tty/" + ttyName + "/device").canonicalFilePath());
+        QString vendorId, productId;
+        for (int i = 0; i < 4 && !climb.path().isEmpty() && climb.path() != "/"; ++i)
+        {
+            vendorId = readSysFile(climb.filePath("idVendor"));
+            if (!vendorId.isEmpty())
+            {
+                productId = readSysFile(climb.filePath("idProduct"));
+                break;
+            }
+            climb.cdUp();
+        }
+        if (vendorId.isEmpty()) continue; // not a USB-backed tty
+
+        const QString serial = readSysFile(climb.filePath("serial"));
+        const QString manufacturer = readSysFile(climb.filePath("manufacturer"));
+        QString product = readSysFile(climb.filePath("product"));
+        if (product.isEmpty())
+            product = "USB device " + vendorId + ":" + productId;
+
+        // Stable pairing key: the adapter's own USB serial number when it
+        // has one programmed, otherwise its physical bus/port path -
+        // unlike /dev/ttyUSBx, neither shifts just because some other
+        // device happened to enumerate first on this boot. A cheap
+        // unbranded adapter with no programmed serial falls back to the
+        // port, which does break if the cable moves to a different port.
+        const QString pairingKey = serial.isEmpty() ? QFileInfo(climb.path()).fileName() : serial;
+
+        QVariantMap dev;
+        dev["devnode"]      = "/dev/" + ttyName;
+        dev["vendorId"]     = vendorId;
+        dev["productId"]    = productId;
+        dev["manufacturer"] = manufacturer;
+        dev["product"]      = product;
+        dev["pairingKey"]   = pairingKey;
+        dev["knownBinary"]  = pairings.value(pairingKey).toString(); // empty if never paired
+        result.append(dev);
+    }
+    return result;
+}
+void Controller::pairSerialDevice(const QString &pKey, const QString &pBinary)
+{
+    if (pKey.isEmpty() || pBinary.isEmpty())
+    {
+        mLogger->error("pairSerialDevice: empty key or binary");
+        return;
+    }
+
+    QJsonObject pairings;
+    dbmanager->getDbProfile("usbserialpairing", "default", pairings);
+    pairings[pKey] = pBinary;
+    dbmanager->setDbProfile("usbserialpairing", "default", pairings);
+
+    mLogger->info("pairSerialDevice: paired " + pKey + " -> " + pBinary);
+    startIndiDriver(pBinary);
 }
 void Controller::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {

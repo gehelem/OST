@@ -168,6 +168,8 @@ class Controller : public QObject
         void killIndiProcess(qint64 pPid);
         QVariantList scanUsbDevices() const;
         void startAndScan();
+        QVariantList scanSerialDevices() const;
+        void pairSerialDevice(const QString &pKey, const QString &pBinary);
         QVariantList activeIndiDriversToVariant() const
         {
             QVariantList list;
