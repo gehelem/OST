@@ -348,6 +348,7 @@ enum class ExtEvType
     YD,        /*!< Embedded Indi server : disconnect device */
     YK,        /*!< Embedded Indi server : load a saved INDI configuration */
     YT,        /*!< Embedded Indi server : kill a raw OS-level indiserver/indi_* process (diagnostic) */
+    YX,        /*!< Embedded Indi server : scan connected USB hardware and start matching drivers */
     MR,        /*!< Rescan module libraries */
     LP,        /*!< purge logged messages from one or more emitters */
 };
@@ -439,6 +440,8 @@ inline QString ExtEvToString(ExtEvType ev)
             return "YK";
         case OST::ExtEvType::YT:
             return "YT";
+        case OST::ExtEvType::YX:
+            return "YX";
         case OST::ExtEvType::MR:
             return "MR";
         case OST::ExtEvType::LP:
@@ -501,6 +504,7 @@ inline ExtEvType StrToExtEvent(QString s)
     if (s == "YD") return  ExtEvType::YD;
     if (s == "YK") return  ExtEvType::YK;
     if (s == "YT") return  ExtEvType::YT;
+    if (s == "YX") return  ExtEvType::YX;
     if (s == "MR") return  ExtEvType::MR;
     if (s == "LP") return  ExtEvType::LP;
     return  ExtEvType::ZZ;

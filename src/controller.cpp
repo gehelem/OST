@@ -901,6 +901,11 @@ void Controller::onExternalEvent(OST::ExtEvent event)
             killIndiProcess(static_cast<qint64>(event.data["pid"].toDouble()));
             return;
         }
+        case OST::ExtEvType::YX:
+        {
+            startAndScan();
+            return;
+        }
         case OST::ExtEvType::MR:
         {
             checkModules(true);
@@ -1208,6 +1213,92 @@ void Controller::checkIndiDrivers(void)
     });
 
     mLogger->info("Found " + QString::number(_indiDrivers.size()) + " INDI drivers");
+}
+QVariantList Controller::scanUsbDevices() const
+{
+    auto readSysFile = [](const QString & path) -> QString
+    {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) return QString();
+        return QString(f.readAll()).trimmed();
+    };
+
+    QDir usbDir("/sys/bus/usb/devices");
+    const QStringList entries = usbDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    QVariantList usbDevices;
+    for (const QString &entry : entries)
+    {
+        // Interface sub-entries look like "1-1:1.0" - only whole devices
+        // (plain bus-port paths, or "usbN" for a root hub) have a speed.
+        if (entry.contains(':')) continue;
+
+        const QString base = "/sys/bus/usb/devices/" + entry;
+        const QString speedStr = readSysFile(base + "/speed");
+        if (speedStr.isEmpty()) continue;
+
+        const double speedMbps = speedStr.toDouble();
+        QString speedLabel;
+        if (speedMbps >= 10000)     speedLabel = "USB 3.1 Gen2+ (10+ Gbps)";
+        else if (speedMbps >= 5000) speedLabel = "USB 3.0 (5 Gbps)";
+        else if (speedMbps >= 480)  speedLabel = "USB 2.0 (480 Mbps)";
+        else if (speedMbps >= 12)   speedLabel = "USB 1.1 (12 Mbps)";
+        else                        speedLabel = "USB 1.0 (1.5 Mbps)";
+
+        const QString manufacturer = readSysFile(base + "/manufacturer");
+        const QString vendorId     = readSysFile(base + "/idVendor");
+        const QString productId    = readSysFile(base + "/idProduct");
+        QString product = readSysFile(base + "/product");
+        if (product.isEmpty())
+            product = "USB device " + vendorId + ":" + productId;
+
+        QVariantMap dev;
+        dev["port"]         = entry;
+        dev["bus"]          = readSysFile(base + "/busnum");
+        dev["vendorId"]     = vendorId;
+        dev["productId"]    = productId;
+        dev["manufacturer"] = manufacturer;
+        dev["product"]      = product;
+        dev["speedMbps"]    = speedMbps;
+        dev["speed"]        = speedLabel;
+        // idVendor, not manufacturer: the manufacturer string file is
+        // often empty for a root hub, but the kernel's virtual root hub
+        // devices always use its reserved vendor id 1d6b.
+        dev["isRootHub"]    = (vendorId.compare("1d6b", Qt::CaseInsensitive) == 0);
+        usbDevices.append(dev);
+    }
+    return usbDevices;
+}
+// vendorId (as read from /sys/.../idVendor, lowercase hex, no "0x") -> INDI
+// driver binaries that could plausibly register a device from that vendor.
+// Deliberately keyed by vendor, not by vendor+product: ZWO's own SDKs
+// (ASICamera2/EFW/EAF) each expose their own GetProductIDs() and do their
+// own matching once started - indi_asi_ccd, indi_asi_wheel and
+// indi_asi_focuser all share vendor 03c3, and the udev rules that ship with
+// indi-3rdparty (e.g. libasi/99-asi.rules) likewise only ever match on
+// idVendor, never idProduct. Starting a candidate whose actual hardware
+// isn't present is harmless: it just never registers a device, and
+// startIndiDriver() already skips a binary that's already running.
+static const QMap<QString, QStringList> KNOWN_USB_VENDOR_DRIVERS =
+{
+    { "03c3", { "indi_asi_ccd", "indi_asi_wheel", "indi_asi_focuser" } }, // ZWO
+    { "a0a0", { "indi_playerone_ccd", "indi_playerone_efw" } },          // PlayerOne
+};
+void Controller::startAndScan()
+{
+    QSet<QString> vendorsSeen;
+    for (const QVariant &v : scanUsbDevices())
+    {
+        const QString vendorId = v.toMap()["vendorId"].toString().toLower();
+        if (vendorId.isEmpty() || vendorsSeen.contains(vendorId)) continue;
+        vendorsSeen.insert(vendorId);
+
+        const auto it = KNOWN_USB_VENDOR_DRIVERS.constFind(vendorId);
+        if (it == KNOWN_USB_VENDOR_DRIVERS.constEnd()) continue;
+
+        mLogger->info("startAndScan: known vendor " + vendorId + " detected, trying " + it->join(", "));
+        for (const QString &binary : it.value())
+            startIndiDriver(binary);
+    }
 }
 void Controller::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
@@ -2378,59 +2469,7 @@ void Controller::onSystemWatch()
 
     // --- USB devices (negotiated speed, to catch a USB3 device stuck on a
     // USB2 port/cable/hub) ---
-    {
-        auto readSysFile = [](const QString & path) -> QString
-        {
-            QFile f(path);
-            if (!f.open(QIODevice::ReadOnly)) return QString();
-            return QString(f.readAll()).trimmed();
-        };
-
-        QDir usbDir("/sys/bus/usb/devices");
-        const QStringList entries = usbDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-        QVariantList usbDevices;
-        for (const QString &entry : entries)
-        {
-            // Interface sub-entries look like "1-1:1.0" - only whole devices
-            // (plain bus-port paths, or "usbN" for a root hub) have a speed.
-            if (entry.contains(':')) continue;
-
-            const QString base = "/sys/bus/usb/devices/" + entry;
-            const QString speedStr = readSysFile(base + "/speed");
-            if (speedStr.isEmpty()) continue;
-
-            const double speedMbps = speedStr.toDouble();
-            QString speedLabel;
-            if (speedMbps >= 10000)     speedLabel = "USB 3.1 Gen2+ (10+ Gbps)";
-            else if (speedMbps >= 5000) speedLabel = "USB 3.0 (5 Gbps)";
-            else if (speedMbps >= 480)  speedLabel = "USB 2.0 (480 Mbps)";
-            else if (speedMbps >= 12)   speedLabel = "USB 1.1 (12 Mbps)";
-            else                        speedLabel = "USB 1.0 (1.5 Mbps)";
-
-            const QString manufacturer = readSysFile(base + "/manufacturer");
-            const QString vendorId     = readSysFile(base + "/idVendor");
-            const QString productId    = readSysFile(base + "/idProduct");
-            QString product = readSysFile(base + "/product");
-            if (product.isEmpty())
-                product = "USB device " + vendorId + ":" + productId;
-
-            QVariantMap dev;
-            dev["port"]         = entry;
-            dev["bus"]          = readSysFile(base + "/busnum");
-            dev["vendorId"]     = vendorId;
-            dev["productId"]    = productId;
-            dev["manufacturer"] = manufacturer;
-            dev["product"]      = product;
-            dev["speedMbps"]    = speedMbps;
-            dev["speed"]        = speedLabel;
-            // idVendor, not manufacturer: the manufacturer string file is
-            // often empty for a root hub, but the kernel's virtual root hub
-            // devices always use its reserved vendor id 1d6b.
-            dev["isRootHub"]    = (vendorId.compare("1d6b", Qt::CaseInsensitive) == 0);
-            usbDevices.append(dev);
-        }
-        data["usb"] = usbDevices;
-    }
+    data["usb"] = scanUsbDevices();
 
     // --- INDI server ---
     // issue #274 rethink: _indiBus is a persistent, event-driven
