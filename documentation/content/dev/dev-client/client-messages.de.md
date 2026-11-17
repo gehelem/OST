@@ -59,6 +59,9 @@ Alle Client-Befehlsschlüssel stehen in **GROSSBUCHSTABEN** (z. B. `DU`, `SV`, `
 | [`YD`](#indi) | Gerät eines INDI-Treibers trennen |
 | [`YK`](#indi) | Gespeicherte INDI-Treiberkonfiguration laden |
 | [`YT`](#indi) | Einen rohen INDI-Prozess auf OS-Ebene beenden (Diagnose) |
+| [`YX`](#indi) | Angeschlossene USB-Hardware scannen und passende Treiber starten |
+| [`YQ`](#indi) | Angeschlossene USB-Seriell-Geräte für manuelles Pairing auflisten |
+| [`YW`](#indi) | Treiber eines USB-Seriell-Geräts bestätigen |
 
 ---
 
@@ -676,7 +679,7 @@ Entfernt jeden Verlaufseintrag, der von einem oder mehreren Emittern protokollie
 
 ## Steuerung des eingebetteten INDI-Servers {#indi}
 
-`YA` bis `YK` sind nur verfügbar, wenn der Server über eine eingebettete INDI-Instanz verfügt. `YT` ist die Ausnahme - siehe unten.
+`YA` bis `YK` sowie `YX`, `YQ` und `YW` sind nur verfügbar, wenn der Server über eine eingebettete INDI-Instanz verfügt. `YT` ist die Ausnahme - siehe unten.
 
 | Befehl | Beschreibung |
 |---|---|
@@ -689,8 +692,17 @@ Entfernt jeden Verlaufseintrag, der von einem oder mehreren Emittern protokollie
 | `YD` | Gerät eines INDI-Treibers trennen (`{"YD": {"driver": "<binary>"}}`) |
 | `YK` | Gespeicherte INDI-Treiberkonfiguration laden (`{"YK": {"name": "<Konfigurationsname>"}}`) |
 | `YT` | Einen rohen `indiserver`-/`indi_*`-Prozess auf OS-Ebene per PID beenden (`{"YT": {"pid": <pid>}}`) |
+| `YX` | Angeschlossene USB-Hardware scannen und jeden zu einem bekannten Gerät passenden Treiber starten (`{"YX": {}}`) |
+| `YQ` | Aktuell angeschlossene USB-Seriell-Geräte auflisten, für manuelles Pairing (`{"YQ": {}}`) |
+| `YW` | Treiber eines USB-Seriell-Geräts bestätigen (`{"YW": {"key": "<pairingKey>", "port": "<devnode>", "binary": "<binary>"}}`) |
 
 `YA` und `YZ` haben keinen Payload (`{"YA": {}}`). Bei `YL`, `YR`, `YS`, `YC` und `YD` ist `driver` das Feld `binary` eines Eintrags aus `controllerdata.indidrivers`. Bei `YK` ist `name` ein Schlüssel von `controllerdata.indiconfigurations` (siehe [Controller]({{% relref "controller.de.md" %}})) — es startet alle unter diesem Namen gespeicherten Treiber, unabhängig von `CL`/`CS`, die die aktiven Treiber stattdessen in eine Modulkonfiguration bündeln. Bei `YT` ist `pid` das Feld `pid` eines Eintrags aus `controllerdata.systemwatcher.indiosprocesses`.
+
+`YX`, `YQ` und `YW` sind die Befehle zur automatischen Hardware-Erkennung — siehe [Automatische Hardware-Erkennung]({{% relref "controller.de.md" %}}#hardware-auto-detect) für das vollständige Bild. Kurz gesagt: `YX` hat keinen Payload und startet, genau wie `YL` es täte, jeden Treiber, der zur gefundenen USB-Hardware passt. `YQ` (ebenfalls ohne Payload) listet USB-Seriell-Geräte in `controllerdata.serialdevices` auf, da sich ein generischer Adapter allein anhand seiner Vendor-/Product-ID nicht identifizieren lässt. `YW` hinterlegt den Treiber eines Geräts: `key` und `port` stammen aus `pairingKey` und `devnode` des passenden Eintrags in `controllerdata.serialdevices`, `binary` wird auf dieselbe Weise gewählt wie bei `YL`.
+
+{{% notice style="tip" title="YW setzt auch den Port des Geräts, bevor es sich verbindet" %}}
+Sobald der über `YW` gestartete Treiber sein Gerät registriert, setzt der Server dessen INDI-Eigenschaft `DEVICE_PORT` auf den gepaarten Port, bevor eine automatische Verbindung stattfindet — hier ist nichts für einen Client zu tun, das geschieht vollständig serverseitig.
+{{% /notice %}}
 
 {{% notice style="tip" title="Einen Treiber laden verbindet nicht sein Gerät" %}}
 `YL` startet nur den Prozess des Treibers - das Gerät muss noch verbunden werden, bevor es nutzbar ist, mit `YC` (der INDI-Eigenschaft `CONNECTION.CONNECT`). Das ist bewusst ein separater Schritt: INDI selbst modelliert "Prozess läuft" und "Gerät verbunden" unabhängig voneinander. Wie `YA`/`YZ` haben `YC`/`YD` keine eigene Bestätigung (siehe Warnung oben): derzeit gibt es kein `controllerdata`-Feld, das meldet, ob das Gerät eines Treibers tatsächlich verbunden ist, nur ob dessen Prozess aktiv ist (`indiactivedrivers`).

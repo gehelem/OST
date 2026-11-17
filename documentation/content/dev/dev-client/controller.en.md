@@ -22,6 +22,7 @@ The controller is the server component that loads the modules and drives the emb
 | `indidrivers` | Catalogue of installed INDI drivers: list of `{binary, family, label, mdpd}` |
 | `indiactivedrivers` | INDI drivers currently running |
 | `indiconfigurations` | Saved INDI driver configurations: object `configuration name → list of driver labels` |
+| `serialdevices` | USB-serial devices currently connected, for manual driver pairing — see [Hardware auto-detect](#hardware-auto-detect) below |
 | `systemwatcher` | Server load, see below |
 | `files`, `folders` | Copy of `d.files.files` and `d.files.folders`, see [File system](#fichiers) |
 | `selecteditems` | Webroot paths currently picked for export, see [File export](#file-export) |
@@ -110,6 +111,26 @@ A whole saved set of drivers can be started in one go with [`YK`]({{% relref "cl
 
 {{% notice style="warning" title="YA/YZ/YL/YR/YS/YK have no dedicated acknowledgment" %}}
 None of these commands trigger a confirmation message of their own. Success or failure has to be inferred indirectly: `YL`/`YR`/`YS`/`YK` are followed by a `uc` update of `indiactivedrivers` reflecting the requested change (but this only confirms the server *attempted* it, not that the underlying INDI driver actually came up), while `YA`/`YZ` produce no `uc` at all — only `l` (log) messages, which are meant for a human, not for a client to parse programmatically. `controllerdata.indiserver` does track the embedded server's own up/down state live (see the table above), but that is a side effect of `YA`/`YZ`/a crash, not a direct acknowledgment of the command that caused it.
+{{% /notice %}}
+
+### Hardware auto-detect {#hardware-auto-detect}
+
+Two complementary mechanisms, both reusing the same driver-start path as `YL`, let a client start INDI drivers for connected hardware without the user picking them one by one from the catalogue.
+
+**Tier 1 — known USB hardware.** [`YX`]({{% relref "client-messages.en.md" %}}#indi) inspects the USB devices currently connected and matches each one's vendor/product id against the udev rules files already installed on the machine (the vendor's own SDK package, or indi-3rdparty/INDIGO's own packaging) — not a list the server maintains itself, so a new camera model or a new accessory id is picked up the moment that package is upgraded, no server update needed. A handful of vendors without a usable per-product rule (their own udev rule only ever grants permissions at the vendor level) fall back to a hardcoded default driver instead. Starting a candidate whose actual hardware is not present is harmless — nothing registers, and starting an already-running driver again is a no-op.
+
+**Tier 2 — USB-serial devices.** A generic USB-serial adapter's vendor/product id says nothing about what is actually wired to it, so this half is a manual pairing done once per device: `controllerdata.serialdevices` (populated by [`YQ`]({{% relref "client-messages.en.md" %}}#indi), no payload) lists every `/dev/ttyUSB*`/`/dev/ttyACM*` currently connected, with a `knownBinary` field already filled in for anything paired before. For an unpaired entry, a client asks the user which driver it is and sends [`YW`]({{% relref "client-messages.en.md" %}}#indi) with that entry's `pairingKey` and `devnode`; the server starts the driver right away and remembers the pairing, keyed by the adapter's own USB serial number when it has one programmed, otherwise its physical port path — either way, not `/dev/ttyUSBx` itself, which is not guaranteed stable across reboots. A paired device is then resolved automatically on every later `YX`, exactly like tier 1 hardware.
+
+| Field (`serialdevices[]`) | Meaning |
+|---|---|
+| `devnode` | The device path (`/dev/ttyUSBx`, `/dev/ttyACMx`) |
+| `pairingKey` | Stable identifier to send back as `YW`'s `key` |
+| `vendorId` / `productId` | The adapter chip's own USB ids — identify the adapter, not what is wired to it |
+| `manufacturer` / `product` | The adapter's own USB strings, for display |
+| `knownBinary` | The driver this device was already paired to, empty if none yet |
+
+{{% notice style="tip" title="YW also sets the device's port before it connects" %}}
+Once the driver started through `YW` registers its device on the bus, the server sets its `DEVICE_PORT` INDI property to the paired port before any auto-connect happens — nothing for a client to do here, this is entirely server-side.
 {{% /notice %}}
 
 ### Diagnostic taskmanager (`indiosprocesses` / `YT`)

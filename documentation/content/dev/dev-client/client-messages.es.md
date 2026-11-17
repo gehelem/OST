@@ -59,6 +59,9 @@ Todas las claves de comandos de cliente están en **MAYÚSCULAS** (ej. `DU`, `SV
 | [`YD`](#indi) | Desconectar el dispositivo de un driver INDI |
 | [`YK`](#indi) | Cargar una configuración de drivers INDI guardada |
 | [`YT`](#indi) | Matar un proceso INDI en bruto a nivel de OS (diagnóstico) |
+| [`YX`](#indi) | Escanear el hardware USB conectado e iniciar los drivers correspondientes |
+| [`YQ`](#indi) | Listar los dispositivos USB-serie conectados para emparejamiento manual |
+| [`YW`](#indi) | Confirmar el driver de un dispositivo USB-serie |
 
 ---
 
@@ -676,7 +679,7 @@ Elimina toda entrada del historial registrada por uno o varios emisores - un mó
 
 ## Control del servidor INDI embebido {#indi}
 
-De `YA` a `YK` solo están disponibles cuando el servidor dispone de una instancia INDI embebida. `YT` es la excepción - ver más abajo.
+De `YA` a `YK`, más `YX`, `YQ` y `YW`, solo están disponibles cuando el servidor dispone de una instancia INDI embebida. `YT` es la excepción - ver más abajo.
 
 | Comando | Descripción |
 |---|---|
@@ -689,8 +692,17 @@ De `YA` a `YK` solo están disponibles cuando el servidor dispone de una instanc
 | `YD` | Desconectar el dispositivo de un driver INDI (`{"YD": {"driver": "<binary>"}}`) |
 | `YK` | Cargar una configuración de drivers INDI guardada (`{"YK": {"name": "<nombre de la configuración>"}}`) |
 | `YT` | Matar por PID un proceso en bruto `indiserver`/`indi_*` a nivel de OS (`{"YT": {"pid": <pid>}}`) |
+| `YX` | Escanear el hardware USB conectado e iniciar todos los drivers que coincidan con un dispositivo conocido (`{"YX": {}}`) |
+| `YQ` | Listar los dispositivos USB-serie actualmente conectados, para emparejamiento manual (`{"YQ": {}}`) |
+| `YW` | Confirmar el driver de un dispositivo USB-serie (`{"YW": {"key": "<pairingKey>", "port": "<devnode>", "binary": "<binary>"}}`) |
 
 `YA` y `YZ` no tienen payload (`{"YA": {}}`). Para `YL`, `YR`, `YS`, `YC` y `YD`, `driver` es el campo `binary` de una entrada de `controllerdata.indidrivers`. Para `YK`, `name` es una clave de `controllerdata.indiconfigurations` (ver [Controlador]({{% relref "controller.es.md" %}})) — inicia todos los drivers guardados bajo ese nombre, independientemente de `CL`/`CS`, que en cambio agrupan los drivers activos en una configuración de módulos. Para `YT`, `pid` es el campo `pid` de una entrada de `controllerdata.systemwatcher.indiosprocesses`.
+
+`YX`, `YQ` y `YW` son los comandos de autodetección de hardware — ver [Autodetección de hardware]({{% relref "controller.es.md" %}}#hardware-auto-detect) para el panorama completo. En resumen: `YX` no tiene payload e inicia el driver que coincida con el hardware USB que encuentra, exactamente igual que haría `YL`. `YQ` (tampoco con payload) lista los dispositivos USB-serie en `controllerdata.serialdevices`, ya que un adaptador genérico no puede identificarse solo por su vendor/product id. `YW` registra el driver de un dispositivo: `key` y `port` provienen de los campos `pairingKey` y `devnode` de la entrada correspondiente de `controllerdata.serialdevices`, `binary` se elige de la misma forma que para `YL`.
+
+{{% notice style="tip" title="YW también fija el puerto del dispositivo antes de conectarlo" %}}
+Una vez que el driver iniciado mediante `YW` registra su dispositivo, el servidor ajusta su propiedad INDI `DEVICE_PORT` al puerto emparejado antes de que ocurra cualquier conexión automática — nada que el cliente deba hacer aquí, es enteramente del lado del servidor.
+{{% /notice %}}
 
 {{% notice style="tip" title="Cargar un driver no conecta su dispositivo" %}}
 `YL` solo inicia el proceso del driver - el dispositivo todavía debe conectarse antes de poder usarse, con `YC` (la propiedad INDI `CONNECTION.CONNECT`). Es un paso separado a propósito: INDI modela "proceso activo" y "dispositivo conectado" de forma independiente. Igual que `YA`/`YZ`, `YC`/`YD` no tienen confirmación propia (ver la advertencia anterior): actualmente no existe ningún campo `controllerdata` que indique si el dispositivo de un driver está realmente conectado, solo si su proceso está activo (`indiactivedrivers`).

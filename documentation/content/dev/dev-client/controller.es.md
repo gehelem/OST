@@ -22,6 +22,7 @@ El controlador es el componente del servidor que carga los módulos y gestiona e
 | `indidrivers` | Catálogo de drivers INDI instalados: lista de `{binary, family, label, mdpd}` |
 | `indiactivedrivers` | Drivers INDI actualmente en ejecución |
 | `indiconfigurations` | Configuraciones de drivers INDI guardadas: objeto `nombre de configuración → lista de etiquetas de driver` |
+| `serialdevices` | Dispositivos USB-serie actualmente conectados, para el emparejamiento manual de drivers — ver [Autodetección de hardware](#hardware-auto-detect) más abajo |
 | `systemwatcher` | Carga del servidor, ver más abajo |
 | `files`, `folders` | Copia de `d.files.files` y `d.files.folders`, ver [Sistema de archivos](#fichiers) |
 | `selecteditems` | Rutas del webroot actualmente elegidas para exportar, ver [Exportación de archivos](#file-export) |
@@ -110,6 +111,26 @@ Un conjunto completo de drivers guardado puede iniciarse de una sola vez con [`Y
 
 {{% notice style="warning" title="YA/YZ/YL/YR/YS/YK no tienen confirmación dedicada" %}}
 Ninguno de estos comandos genera un mensaje de confirmación propio. El éxito o fallo debe deducirse indirectamente: `YL`/`YR`/`YS`/`YK` van seguidos de una actualización `uc` de `indiactivedrivers` que refleja el cambio solicitado (pero esto solo confirma que el servidor lo *intentó*, no que el driver INDI subyacente realmente arrancó), mientras que `YA`/`YZ` no producen ningún `uc` — solo mensajes `l` (log), pensados para un humano, no para ser analizados programáticamente por un cliente. `controllerdata.indiserver` sí sigue en vivo el propio estado de arriba/abajo del servidor embebido (ver la tabla anterior), pero eso es un efecto secundario de `YA`/`YZ`/una caída, no una confirmación directa del comando que lo provocó.
+{{% /notice %}}
+
+### Autodetección de hardware {#hardware-auto-detect}
+
+Dos mecanismos complementarios, ambos reutilizando el mismo camino de arranque de driver que `YL`, permiten a un cliente iniciar drivers INDI para el hardware conectado sin que el usuario tenga que elegirlos uno a uno desde el catálogo.
+
+**Nivel 1 — hardware USB conocido.** [`YX`]({{% relref "client-messages.es.md" %}}#indi) inspecciona los dispositivos USB actualmente conectados y compara el vendor/product id de cada uno con los archivos de reglas udev ya instalados en la máquina (el propio paquete SDK del fabricante, o el empaquetado propio de indi-3rdparty/INDIGO) — no es una lista que mantenga el propio servidor, así que un nuevo modelo de cámara o un nuevo id de accesorio se reconoce en cuanto se actualiza ese paquete, sin necesidad de actualizar el servidor. Un puñado de fabricantes sin una regla utilizable por producto (su propia regla udev solo concede permisos a nivel de fabricante) recurren en su lugar a un driver por defecto codificado. Iniciar un candidato cuyo hardware real no está presente es inofensivo — no se registra nada, y volver a iniciar un driver ya en marcha no tiene efecto.
+
+**Nivel 2 — dispositivos USB-serie.** El vendor/product id de un adaptador USB-serie genérico no dice nada sobre lo que está realmente conectado a él, así que esta mitad es un emparejamiento manual que se hace una sola vez por dispositivo: `controllerdata.serialdevices` (rellenado por [`YQ`]({{% relref "client-messages.es.md" %}}#indi), sin payload) lista cada `/dev/ttyUSB*`/`/dev/ttyACM*` actualmente conectado, con un campo `knownBinary` ya relleno para todo lo emparejado anteriormente. Para una entrada sin emparejar, un cliente pregunta al usuario de qué driver se trata y envía [`YW`]({{% relref "client-messages.es.md" %}}#indi) con el `pairingKey` y el `devnode` de esa entrada; el servidor inicia el driver de inmediato y recuerda el emparejamiento, indexado por el número de serie USB propio del adaptador cuando tiene uno programado, o si no por su ruta física de puerto — en cualquier caso, nunca por el propio `/dev/ttyUSBx`, que no tiene garantizada su estabilidad entre reinicios. Un dispositivo emparejado se resuelve después automáticamente en cada `YX` posterior, igual que el hardware de nivel 1.
+
+| Campo (`serialdevices[]`) | Significado |
+|---|---|
+| `devnode` | La ruta del dispositivo (`/dev/ttyUSBx`, `/dev/ttyACMx`) |
+| `pairingKey` | Identificador estable a reenviar como `key` de `YW` |
+| `vendorId` / `productId` | Los ids USB propios del chip del adaptador — identifican el adaptador, no lo que está conectado a él |
+| `manufacturer` / `product` | Las cadenas USB propias del adaptador, para mostrar |
+| `knownBinary` | El driver con el que ya se emparejó este dispositivo, vacío si aún ninguno |
+
+{{% notice style="tip" title="YW también fija el puerto del dispositivo antes de conectarlo" %}}
+Una vez que el driver iniciado mediante `YW` registra su dispositivo en el bus, el servidor ajusta su propiedad INDI `DEVICE_PORT` al puerto emparejado antes de que ocurra cualquier conexión automática — nada que el cliente deba hacer aquí, es enteramente del lado del servidor.
 {{% /notice %}}
 
 ### Taskmanager de diagnóstico (`indiosprocesses` / `YT`)

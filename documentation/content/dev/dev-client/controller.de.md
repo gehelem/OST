@@ -22,6 +22,7 @@ Der Controller ist die Komponente des Servers, die die Module lädt und den eing
 | `indidrivers` | Katalog der installierten INDI-Treiber: Liste von `{binary, family, label, mdpd}` |
 | `indiactivedrivers` | Aktuell gestartete INDI-Treiber |
 | `indiconfigurations` | Gespeicherte INDI-Treiberkonfigurationen: Objekt `Konfigurationsname → Liste von Treiber-Labels` |
+| `serialdevices` | Aktuell angeschlossene USB-Seriell-Geräte, für manuelles Treiber-Pairing — siehe [Automatische Hardware-Erkennung](#hardware-auto-detect) unten |
 | `systemwatcher` | Serverlast, siehe unten |
 | `files`, `folders` | Kopie von `d.files.files` und `d.files.folders`, siehe [Dateisystem](#fichiers) |
 | `selecteditems` | Aktuell für den Export ausgewählte Webroot-Pfade, siehe [Dateiexport](#file-export) |
@@ -110,6 +111,26 @@ Ein ganzer gespeicherter Treibersatz kann mit [`YK`]({{% relref "client-messages
 
 {{% notice style="warning" title="YA/YZ/YL/YR/YS/YK haben keine eigene Bestätigung" %}}
 Keiner dieser Befehle löst eine eigene Bestätigungsnachricht aus. Erfolg oder Misserfolg muss indirekt abgeleitet werden: Auf `YL`/`YR`/`YS`/`YK` folgt eine `uc`-Aktualisierung von `indiactivedrivers`, die die angeforderte Änderung widerspiegelt (das bestätigt aber nur, dass der Server es *versucht* hat, nicht dass der zugrunde liegende INDI-Treiber tatsächlich hochgefahren ist), während `YA`/`YZ` überhaupt kein `uc` erzeugen — nur `l`-Nachrichten (Log), die für einen Menschen gedacht sind, nicht zum programmatischen Auswerten durch einen Client. `controllerdata.indiserver` verfolgt den eigenen Auf/Ab-Zustand des eingebetteten Servers tatsächlich live (siehe Tabelle oben), aber das ist ein Nebeneffekt von `YA`/`YZ`/einem Absturz, keine direkte Bestätigung des Befehls, der ihn ausgelöst hat.
+{{% /notice %}}
+
+### Automatische Hardware-Erkennung {#hardware-auto-detect}
+
+Zwei sich ergänzende Mechanismen, die beide denselben Treiber-Startweg wie `YL` nutzen, erlauben es einem Client, INDI-Treiber für angeschlossene Hardware zu starten, ohne dass der Nutzer sie einzeln aus dem Katalog auswählen muss.
+
+**Stufe 1 — bekannte USB-Hardware.** [`YX`]({{% relref "client-messages.de.md" %}}#indi) untersucht die aktuell angeschlossenen USB-Geräte und gleicht die Vendor-/Product-ID jedes Geräts mit den auf dem Rechner bereits installierten udev-Regeldateien ab (das eigene SDK-Paket des Herstellers oder die Pakete von indi-3rdparty/INDIGO) — keine vom Server selbst gepflegte Liste, sodass ein neues Kameramodell oder eine neue Zubehör-ID erkannt wird, sobald dieses Paket aktualisiert wird, ohne dass der Server selbst aktualisiert werden muss. Eine Handvoll Hersteller ohne brauchbare produktspezifische Regel (deren eigene udev-Regel vergibt Berechtigungen nur auf Herstellerebene) fällt stattdessen auf einen fest hinterlegten Standardtreiber zurück. Einen Kandidaten zu starten, dessen Hardware tatsächlich nicht vorhanden ist, ist unschädlich — es registriert sich nichts, und einen bereits laufenden Treiber erneut zu starten ist wirkungslos.
+
+**Stufe 2 — USB-Seriell-Geräte.** Die Vendor-/Product-ID eines generischen USB-Seriell-Adapters sagt nichts darüber aus, was tatsächlich daran angeschlossen ist; dieser Teil ist daher ein einmal pro Gerät durchgeführtes manuelles Pairing: `controllerdata.serialdevices` (gefüllt durch [`YQ`]({{% relref "client-messages.de.md" %}}#indi), ohne Payload) listet jedes aktuell angeschlossene `/dev/ttyUSB*`/`/dev/ttyACM*` auf, mit einem bereits ausgefüllten Feld `knownBinary` für alles, was schon einmal gepairt wurde. Für einen noch nicht gepairten Eintrag fragt ein Client den Nutzer, um welchen Treiber es sich handelt, und sendet [`YW`]({{% relref "client-messages.de.md" %}}#indi) mit `pairingKey` und `devnode` dieses Eintrags; der Server startet den Treiber sofort und merkt sich das Pairing, indiziert über die eigene USB-Seriennummer des Adapters, falls eine programmiert ist, sonst über seinen physischen Portpfad — in beiden Fällen nicht `/dev/ttyUSBx` selbst, das über Neustarts hinweg nicht garantiert stabil bleibt. Ein gepairtes Gerät wird danach bei jedem späteren `YX` automatisch aufgelöst, genau wie Hardware aus Stufe 1.
+
+| Feld (`serialdevices[]`) | Bedeutung |
+|---|---|
+| `devnode` | Der Gerätepfad (`/dev/ttyUSBx`, `/dev/ttyACMx`) |
+| `pairingKey` | Stabiler Bezeichner, als `key` an `YW` zurückzusenden |
+| `vendorId` / `productId` | Die eigenen USB-IDs des Adapter-Chips — identifizieren den Adapter, nicht das, was daran angeschlossen ist |
+| `manufacturer` / `product` | Die eigenen USB-Strings des Adapters, zur Anzeige |
+| `knownBinary` | Der Treiber, mit dem dieses Gerät bereits gepairt wurde, leer falls noch keiner |
+
+{{% notice style="tip" title="YW setzt auch den Port des Geräts, bevor es sich verbindet" %}}
+Sobald der über `YW` gestartete Treiber sein Gerät auf dem Bus registriert, setzt der Server dessen INDI-Eigenschaft `DEVICE_PORT` auf den gepaarten Port, bevor eine automatische Verbindung stattfindet — hier ist nichts für einen Client zu tun, das geschieht vollständig serverseitig.
 {{% /notice %}}
 
 ### Diagnose-Taskmanager (`indiosprocesses` / `YT`)
