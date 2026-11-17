@@ -118,6 +118,56 @@ ensure_curl()
 }
 
 # ---------------------------------------------------------------------
+# Preflight: STATE_FILE missing only ever means "this script hasn't set
+# anything up" - it says nothing about the machine itself. A manual
+# install done before this script existed, or a machine already doing
+# something else with nginx/port 80, is invisible to it otherwise.
+# Warns, never blocks - nothing is touched here, the user decides how
+# to proceed with what's actually asked next.
+# ---------------------------------------------------------------------
+is_ostserver_already_installed()
+{
+    case "${OS_ID}" in
+        ubuntu) dpkg -s ostserver >/dev/null 2>&1 || dpkg -s ostserver-complete >/dev/null 2>&1 ;;
+        fedora) rpm -q ostserver >/dev/null 2>&1 || rpm -q ostserver-complete >/dev/null 2>&1 ;;
+        arch)   pacman -Qi ostserver >/dev/null 2>&1 || pacman -Qi ostserver-complete >/dev/null 2>&1 ;;
+    esac
+}
+
+is_nginx_already_installed()
+{
+    case "${OS_ID}" in
+        ubuntu) dpkg -s nginx >/dev/null 2>&1 ;;
+        fedora) rpm -q nginx >/dev/null 2>&1 ;;
+        arch)   pacman -Qi nginx >/dev/null 2>&1 ;;
+    esac
+}
+
+is_port80_in_use()
+{
+    command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | grep -q ':80 '
+}
+
+preflight_checks()
+{
+    local warnings=""
+
+    if is_ostserver_already_installed; then
+        warnings="${warnings}- ostserver (or ostserver-complete) is already installed on this machine, outside of this script (no previous run recorded here). Continuing will reinstall/upgrade it - your existing ~/.ost/ostserver.parms is not touched by that.\n\n"
+    fi
+
+    if is_nginx_already_installed; then
+        warnings="${warnings}- nginx is already installed. The \"complete\" profile adds its own site alongside whatever nginx already serves - check for a conflict (default_server, same port) before confirming that profile.\n\n"
+    fi
+
+    if is_port80_in_use; then
+        warnings="${warnings}- something is already listening on port 80. nginx (if this install adds it) may fail to start until that's freed.\n\n"
+    fi
+
+    [ -n "${warnings}" ] && wt_msg "Before we start, a couple of things worth knowing about this machine:\n\n${warnings}Nothing has been changed yet - this is only a heads-up."
+}
+
+# ---------------------------------------------------------------------
 # State file (drives update mode on a second run)
 # ---------------------------------------------------------------------
 save_state()
@@ -544,7 +594,8 @@ print_summary()
 # ---------------------------------------------------------------------
 do_fresh_install()
 {
-    wt_msg "Detected: ${OS_ID} ${OS_VERSION_ID} (${ARCH}).\n\nNo existing ostserver install found - let's set one up."
+    wt_msg "Detected: ${OS_ID} ${OS_VERSION_ID} (${ARCH}).\n\nNo previous run of this script found on this machine - let's set one up."
+    preflight_checks
 
     # Every question up front, nothing left to ask once the actual
     # (possibly long-running) install work starts below.
