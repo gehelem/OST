@@ -329,6 +329,25 @@ target_link_libraries(ostbasemodule
 )
 add_dependencies(ostbasemodule generate_version)
 
+# Solver helper process (issue #277 follow-up) - one spawned per
+# imager-capable module instance (see IndiModule::ensureSolverProcess()/
+# releaseSolver() in indimodule.cpp), killed on demand so its memory is
+# unconditionally reclaimed by the OS instead of relying on malloc_trim()
+# inside the main server process.
+add_executable(ostsolverhost
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverhost.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverhostprotocol.h
+)
+target_link_libraries(ostsolverhost
+    ostbasemodule
+    Qt${QT_VERSION_MAJOR}::Core
+    Qt${QT_VERSION_MAJOR}::Concurrent
+    ${STELLARSOLVER_LIBRARIES}
+    Threads::Threads
+    z
+)
+add_dependencies(ostsolverhost generate_version)
+
 # Indi module
 #list (APPEND RESOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/indimodule/indimodule.qrc)
 #qt5_add_resources (RCC_SOURCES ${RESOURCES})

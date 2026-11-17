@@ -29,7 +29,7 @@ class MODULE_INIT IndiPanel : public IndiModule
         void newMessage     (INDI::BaseDevice dp, int messageID) override;
         void onExternalEvent(OST::ExtEvent event) override;
         QString groupOrder(const QString &group);
-        QPointer<fileio> _image;
+        QSharedPointer<fileio> _image;
         FITSImage::Statistic stats;
         // Per-property tiebreaker appended to groupOrder()'s own rank prefix,
         // so two properties/groups sharing a rank still sort in arrival

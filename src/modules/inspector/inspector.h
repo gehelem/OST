@@ -64,7 +64,14 @@ class MODULE_INIT Inspector : public IndiModule
 
         void initIndi(void);
         void Shoot(void);
-        void finishSingle(void);
+        // success=false skips the final Ok/"shot finished" signaling -
+        // the caller already set its own Error state right before
+        // calling this on a failure path, and finishSingle() used to
+        // unconditionally stomp it with a false "shot finished" right
+        // after (issue #276, found while testing the capture watchdog
+        // against a nonexistent device: the error never reached the
+        // frontend because of this).
+        void finishSingle(bool success = true);
 
         // inspector analysis (focused frame, StellarSolver) -- see OnSucessSEP()
         void runInspection(void);
@@ -85,7 +92,7 @@ class MODULE_INIT Inspector : public IndiModule
                              double sx, double sy);
         void drawConvergenceOverlay(QPainter &painter, double cx0, double cy0, double convX, double convY,
                                     bool hasConvergence, double scale, double sx, double sy);
-        void publishCollimationImages(const QImage &overlay);
+        void publishCollimationImages(const QSharedPointer<fileio> &img, const QImage &overlay);
 
         // focuser helpers (manual defocus for the collimation workflow).
         // goHome/goIntra/goExtra return true when a move command was actually
@@ -100,8 +107,9 @@ class MODULE_INIT Inspector : public IndiModule
         // Reset an image element to a blank URL so the frontend stops showing it.
         void blankImage(const QString &prop);
 
-        Solver _solver;
-        FITSImage::Statistic stats;
+        // _solver and mAnalysisImage are inherited from IndiModule (issue
+        // #277) - runInspection() uses findStars(), OnSucessSEP() reads
+        // mAnalysisImage, both set up there.
 
         QString mState = "idle";
         // Previous frame's analysis selection, to detect a mid-loop change and

@@ -34,6 +34,7 @@ class MODULE_INIT Navigator : public IndiModule
         void newImage();
     public slots:
         void OnSucessSolve();
+        void OnFailSolve();
         void OnSolverLog(QString text);
         void OnNewImage();
     protected:
@@ -75,8 +76,9 @@ class MODULE_INIT Navigator : public IndiModule
 
         QString mState = "idle";
 
-        StellarSolver stellarSolver;
-        QList<FITSImage::Star> stars;
+        // _solver and mAnalysisImage are inherited from IndiModule (issue
+        // #277) - OnNewImage() uses solveField(), OnSucessSolve() reads
+        // them.
 
         /**
          * @brief Add current target to planner

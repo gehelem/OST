@@ -432,8 +432,7 @@ void Dummy::newBLOB(INDI::PropertyBlob pblob)
     {
 
 
-        delete _image;
-        _image = new fileio();
+        _image = QSharedPointer<fileio>::create();
         _image->loadBlob(pblob, 0);
 
         getProperty("actions2")->setState(OST::Ok, true);

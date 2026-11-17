@@ -200,6 +200,10 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     // ModuleWorker::start()).
 
     connect(this, &Inspector::newImage, this, &Inspector::OnNewImage);
+    // Issue #277: IndiModule::findStars() owns _solver's connect/disconnect
+    // internally and re-emits this once its asynchronous SEP extraction
+    // settles - connected once here instead of per-call like before.
+    connect(this, &IndiModule::starsFound, this, &Inspector::OnSucessSEP);
 }
 
 Inspector::~Inspector()
@@ -261,6 +265,10 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
             getEltLight("states", "idle")->setValue(OST::Ok, true);
             getProperty("actions")->setState(OST::Ok, true);
             setStateEvent(OST::Ok, "idle", "stop", "inspector stopped");
+            // Going idle for a while, not between loop iterations - kill
+            // the solver child process now rather than leave it resident
+            // (see IndiModule::releaseSolver()).
+            releaseSolver();
         }
         if (event.eltkey == "sethome")
         {
@@ -295,7 +303,6 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
         logDebug(" file = %1", {getString("fileselect", "name")});
         loadImageFromFits(getString("fileselect", "name"), [this]()
         {
-            stats = _image->getStats();
             mState = "single";
         });
         emit newImage();
@@ -354,10 +361,7 @@ void Inspector::newBLOB(INDI::PropertyBlob pblob)
     )
     {
         getProperty("actions")->setState(OST::Ok, true);
-        loadImageFromBlob(pblob, 64, [this]()
-        {
-            stats = _image->getStats();
-        });
+        loadImageFromBlob(pblob, 64);
         emit newImage();
     }
 }
@@ -371,7 +375,7 @@ void Inspector::initIndi(void)
     setBLOBMode(B_ALSO, getString("devices", "camera").toStdString().c_str(), nullptr);
     if (getString("devices", "camera") == "CCD Simulator")
     {
-        sendModNewNumber(getString("devices", "camera"), "SIMULATOR_SETTINGS", "SIM_TIME_FACTOR", 0.01 );
+        //sendModNewNumber(getString("devices", "camera"), "SIMULATOR_SETTINGS", "SIM_TIME_FACTOR", 0.01 );
     }
     enableDirectBlobAccess(getString("devices", "camera").toStdString().c_str(), nullptr);
 }
@@ -381,21 +385,21 @@ void Inspector::Shoot(void)
     if (!setFocalLengthAndDiameter())
     {
         getProperty("actions")->setState(OST::Error, true);
-        finishSingle();
+        finishSingle(false);
         return;
     }
     if (!requestCapture(getString("devices", "camera"), getFloat("parms", "exposure"), getInt("parms", "gain"),
                         getInt("parms", "offset")))
     {
         getProperty("actions")->setState(OST::Error, true);
-        finishSingle();
+        finishSingle(false);
         return;
     }
     getEltLight("states", "shooting")->setValue(OST::Busy, true);
     getProperty("actions")->setState(OST::Busy, true);
 }
 
-void Inspector::finishSingle(void)
+void Inspector::finishSingle(bool success)
 {
     getEltBool("actions", "shoot")->setValue(false, true);
     getEltBool("actions", "stop")->setValue(false, true);
@@ -403,23 +407,36 @@ void Inspector::finishSingle(void)
     getEltBool("actions", "reload")->setValue(false, true);
     getEltLight("states", "shooting")->setValue(OST::Idle, false);
     getEltLight("states", "analyzing")->setValue(OST::Idle, false);
-    getEltLight("states", "idle")->setValue(OST::Ok, true);
-    getProperty("actions")->setState(OST::Ok, true);
-    setStateEvent(OST::Ok, "ready", "shootdone", "shot finished");
+    if (success)
+    {
+        getEltLight("states", "idle")->setValue(OST::Ok, true);
+        getProperty("actions")->setState(OST::Ok, true);
+        setStateEvent(OST::Ok, "ready", "shootdone", "shot finished");
+    }
     mState = "idle";
+    // Single shot, not a loop - kill the solver child process now rather
+    // than leave it resident until the next shot (see
+    // IndiModule::releaseSolver()).
+    releaseSolver();
 }
 
 void Inspector::refreshPreview()
 {
-    if (!_image)
+    // A local snapshot, not _image itself: newBLOB()'s own
+    // loadImageFromBlob() can reassign _image to the next frame at any
+    // time from the module's INDI client thread - confirmed live,
+    // crashed on an empty histogram read from a frame this function had
+    // already moved past _image's own replacement.
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
 
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     getEltImg("image", "image")->setValue(dta, true);
 }
@@ -479,9 +496,14 @@ void Inspector::OnNewImage()
 
 void Inspector::runInspection(void)
 {
-    _solver.ResetSolver(stats, _image->getImageBuffer(), getInt("parameters", "zoning"));
-    connect(&_solver, &Solver::successSEP, this, &Inspector::OnSucessSEP);
-    _solver.FindStars(_solver.stellarSolverProfiles[0]);
+    // IndiModule::findStars() takes its own currentImage() snapshot (into
+    // mAnalysisImage, read back below) and owns _solver's connect/
+    // disconnect - starsFound() fires OnSucessSEP() once StellarSolver's
+    // own asynchronous extraction settles.
+    findStars([this]()
+    {
+        return StellarSolver::getBuiltInProfiles()[0];
+    }, getInt("parameters", "zoning"));
 }
 
 void Inspector::OnSucessSEP()
@@ -490,20 +512,19 @@ void Inspector::OnSucessSEP()
 
     getProperty("actions")->setState(OST::Ok, true);
 
-    disconnect(&_solver, &Solver::successSEP, this, &Inspector::OnSucessSEP);
-
+    QSharedPointer<fileio> img = mAnalysisImage;
 
     //image->saveMapToJpeg(_webroot+"/"+_modulename+".jpeg",100,_solver.stars);
-    QList<fileio::Record> rec = _image->getRecords();
-    QImage rawImage = _image->getRawQImage();
+    QList<fileio::Record> rec = img->getRecords();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     QImage imHFR = rawImage.convertToFormat(QImage::Format_ARGB32);
     //imHFR.setColorTable(rawImage.colorTable());
     QImage imShape = rawImage.convertToFormat(QImage::Format_RGB32);
     imShape.setColorTable(rawImage.colorTable());
-    int imgWidth = _image->getStats().width;
-    int imgHeight = _image->getStats().height;
+    int imgWidth = img->getStats().width;
+    int imgHeight = img->getStats().height;
 
     double ech = getSampling();
 
@@ -805,13 +826,13 @@ void Inspector::OnSucessSEP()
     atomicSaveJpeg(imShape, getWebroot() + "/" + getModuleName() + "shape.jpeg");
 
 
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.HFRavg = ech * _solver.HFRavg;
     dta.starsCount = _solver.stars.size();
     getEltImg("image", "image")->setValue(dta, true);
 
-    dta = _image->ImgStats();
+    dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + "corners.jpeg";
     getEltImg("corners", "image")->setValue(dta, true);
     dta.mUrlJpeg = getModuleName() + "HFR.jpeg";
@@ -836,11 +857,17 @@ void Inspector::OnSucessSEP()
 // -------------------------------------------------------------------------
 void Inspector::analyzeFrame(void)
 {
-    if (!_image)
+    // A local snapshot, not _image itself: newBLOB()'s own
+    // loadImageFromBlob() runs on the module's INDI client thread and can
+    // reassign _image to the next frame at any time (confirmed live:
+    // crashed reading a histogram never computed for a frame this
+    // function had already moved past).
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
-    FITSImage::Statistic stats = _image->getStats();
-    uint8_t *buffer = _image->getImageBuffer();
+    FITSImage::Statistic stats = img->getStats();
+    uint8_t *buffer = img->getImageBuffer();
     if (!buffer || stats.width == 0 || stats.height == 0)
         return;
 
@@ -860,7 +887,7 @@ void Inspector::analyzeFrame(void)
         getEltLight("correction", "quality")->setValue(OST::Error, true);
 
         double const scale = getSampling();
-        QImage rawImage = _image->getRawQImage();
+        QImage rawImage = img->getRawQImage();
         QImage overlay = rawImage.convertToFormat(QImage::Format_RGB32);
         overlay.setColorTable(rawImage.colorTable());
         double const sx = overlay.width() > 0 ? overlay.width() / static_cast<double>(stats.width) : 1.0;
@@ -870,7 +897,7 @@ void Inspector::analyzeFrame(void)
         drawConvergenceOverlay(painter, stats.width / 2.0, stats.height / 2.0, 0, 0, false,
                                std::isfinite(scale) && scale > 0 ? scale : 0, sx, sy);
         painter.end();
-        publishCollimationImages(overlay);
+        publishCollimationImages(img, overlay);
         return;
     }
 
@@ -979,7 +1006,7 @@ void Inspector::analyzeFrame(void)
     if (!std::isfinite(scale) || scale <= 0)
         scale = 0;
 
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage overlay = rawImage.convertToFormat(QImage::Format_RGB32);
     overlay.setColorTable(rawImage.colorTable());
     QPainter painter(&overlay);
@@ -1101,7 +1128,7 @@ void Inspector::analyzeFrame(void)
         getEltLight("correction", "quality")->setValue(OST::Error, true);
         drawConvergenceOverlay(painter, cx0, cy0, 0, 0, false, scale, overlaySx, overlaySy);
         painter.end();
-        publishCollimationImages(overlay);
+        publishCollimationImages(img, overlay);
         return;
     }
 
@@ -1192,7 +1219,7 @@ void Inspector::analyzeFrame(void)
     drawConvergenceOverlay(painter, cx0, cy0, convX, convY, hasConvergence, scale, overlaySx, overlaySy);
     painter.end();
 
-    publishCollimationImages(overlay);
+    publishCollimationImages(img, overlay);
 }
 
 // Star-independent focus-quality metric (Laplacian variance, see
@@ -1200,16 +1227,17 @@ void Inspector::analyzeFrame(void)
 // here beyond publishing the result.
 void Inspector::computeSharpness(void)
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
-    FITSImage::Statistic localStats = _image->getStats();
-    uint8_t *buffer = _image->getImageBuffer();
+    FITSImage::Statistic localStats = img->getStats();
+    uint8_t *buffer = img->getImageBuffer();
     if (!buffer || localStats.width == 0 || localStats.height == 0)
         return;
 
     double variance = OST::laplacianVarianceSharpness(buffer, localStats.width, localStats.height,
-                       localStats.bytesPerPixel, localStats.min[0], localStats.max[0]);
+                      localStats.bytesPerPixel, localStats.min[0], localStats.max[0]);
     // Same 100/variance scaling as Focus's own sharpness metric (lower is
     // sharper, consistent with how the rest of OST reads a focus-quality
     // number), not the raw variance.
@@ -1219,24 +1247,24 @@ void Inspector::computeSharpness(void)
 // The main image must stay virgin (raw frame, no drawing) -- like the
 // inspection pipeline, which keeps its overlays in dedicated images. The
 // annotated collimation overlay goes to its own "collim" image.
-void Inspector::publishCollimationImages(const QImage &overlay)
+void Inspector::publishCollimationImages(const QSharedPointer<fileio> &img, const QImage &overlay)
 {
-    if (!_image)
+    if (!img)
         return;
 
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
 
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg");
     atomicSaveJpeg(overlay, getWebroot() + "/" + getModuleName() + "collim.jpeg");
 
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.isSolved = false;
     getEltImg("image", "image")->setValue(dta, true);
 
-    OST::ImgData cdta = _image->ImgStats();
+    OST::ImgData cdta = img->ImgStats();
     cdta.mUrlJpeg = getModuleName() + "collim.jpeg";
     cdta.isSolved = false;
     getEltImg("collim", "image")->setValue(cdta, true);

@@ -161,12 +161,13 @@ void Focus::updateProperty(INDI::Property p)
 
 void Focus::refreshPreview()
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
     QString camera = getString("devices", "camera");
     int quality = getInt("imgparms", "jpegquality");
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
 
     // Sharpness ROI frame, drawn on the preview only (never on the
     // buffer the analysis itself reads) - see imagequality.h's own doc
@@ -190,7 +191,7 @@ void Focus::refreshPreview()
     }
 
     atomicSaveJpeg(rawImage, getWebroot() + "/" + getModuleName() + camera + ".jpeg", quality);
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + camera + ".jpeg";
     dta.mUrlFits = getModuleName() + camera + ".FITS";
     getEltImg("image", "image")->setValue(dta, false);
@@ -372,24 +373,33 @@ void Focus::requestLoopExposure()
 // SCXML machine entirely - see newBLOB()'s own _loopRunning branch.
 void Focus::measureLoopFrame()
 {
-    stats = _image->getStats();
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+        return;
 
     if (getBool("parameters", "usesharpness"))
     {
-        double variance = OST::laplacianVarianceSharpness(_image->getImageBuffer(), stats.width, stats.height,
-                           stats.bytesPerPixel, stats.min[0], stats.max[0], getFloat("parameters", "sharpnessroi"));
+        FITSImage::Statistic s = mAnalysisImage->getStats();
+        double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), s.width, s.height,
+                           s.bytesPerPixel, s.min[0], s.max[0], getFloat("parameters", "sharpnessroi"));
         onLoopFrameMeasured((variance > 0) ? (100.0 / variance) : 99);
         return;
     }
 
-    _solver.ResetSolver(stats, _image->getImageBuffer(), getInt("parameters", "zoning"));
-    connect(&_solver, &Solver::successSEP, this, &Focus::OnLoopSucessSEP);
-    _solver.FindStars(buildStarDetectionParameters());
+    // Focus has two distinct findStars() call sites (this one and
+    // SMFindStars() below) with their own result handler - connect/
+    // disconnect per call to IndiModule's generic starsFound(), same
+    // spirit as the old per-call connect to _solver's own successSEP.
+    connect(this, &IndiModule::starsFound, this, &Focus::OnLoopSucessSEP, Qt::UniqueConnection);
+    findStars([this]()
+    {
+        return buildStarDetectionParameters();
+    }, getInt("parameters", "zoning"));
 }
 
 void Focus::OnLoopSucessSEP()
 {
-    disconnect(&_solver, &Solver::successSEP, this, &Focus::OnLoopSucessSEP);
+    disconnect(this, &IndiModule::starsFound, this, &Focus::OnLoopSucessSEP);
     if (!_loopRunning)
         return;
 
@@ -508,7 +518,7 @@ void Focus::SMRequestExposure()
 // really be found by testing against real frames, not guessed from here.
 Parameters Focus::buildStarDetectionParameters()
 {
-    Parameters params = _solver.stellarSolverProfiles[0];
+    Parameters params = StellarSolver::getBuiltInProfiles()[0];
     params.listName = "Focus (tuned)";
     params.threshold_bg_multiple = getFloat("parameters", "detthreshold");
     params.minarea               = getInt("parameters", "detminarea");
@@ -519,30 +529,38 @@ Parameters Focus::buildStarDetectionParameters()
 
 void Focus::SMFindStars()
 {
-    stats = _image->getStats();
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+    {
+        pMachine->submitEvent("abort");
+        return;
+    }
 
     // Star-independent alternative (Moon/planets, or just no visible stars
     // in frame): skip StellarSolver entirely, score the frame with the
     // Laplacian-variance metric instead - synchronous, so FindStarsDone can
-    // be submitted right away instead of waiting on Solver::successSEP.
+    // be submitted right away instead of waiting on starsFound().
     if (getBool("parameters", "usesharpness"))
     {
-        double variance = OST::laplacianVarianceSharpness(_image->getImageBuffer(), stats.width, stats.height,
-                           stats.bytesPerPixel, stats.min[0], stats.max[0], getFloat("parameters", "sharpnessroi"));
+        FITSImage::Statistic s = mAnalysisImage->getStats();
+        double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), s.width, s.height,
+                           s.bytesPerPixel, s.min[0], s.max[0], getFloat("parameters", "sharpnessroi"));
         _sharpnessQuality = (variance > 0) ? (100.0 / variance) : 99;
         logInfo("Sharpness variance: %1 (quality score %2)", {variance, _sharpnessQuality});
         pMachine->submitEvent("FindStarsDone");
         return;
     }
 
-    _solver.ResetSolver(stats, _image->getImageBuffer(), getInt("parameters", "zoning"));
-    connect(&_solver, &Solver::successSEP, this, &Focus::OnSucessSEP);
-    _solver.FindStars(buildStarDetectionParameters());
+    connect(this, &IndiModule::starsFound, this, &Focus::OnSucessSEP, Qt::UniqueConnection);
+    findStars([this]()
+    {
+        return buildStarDetectionParameters();
+    }, getInt("parameters", "zoning"));
 }
 
 void Focus::OnSucessSEP()
 {
-    disconnect(&_solver, &Solver::successSEP, this, &Focus::OnSucessSEP);
+    disconnect(this, &IndiModule::starsFound, this, &Focus::OnSucessSEP);
     OST::ImgData dta = getEltImg("image", "image")->value();
     double ech = getSampling();
     dta.HFRavg = _solver.HFRavg * ech;
@@ -802,8 +820,9 @@ void Focus::SMComputeResult()
 
         // Cell size preserving sensor aspect ratio
         // Target: long side ~480px, but ensure short side >= 40px/cell
-        int imgW      = (stats.width  > 0) ? stats.width  : mZoning;
-        int imgH      = (stats.height > 0) ? stats.height : mZoning;
+        FITSImage::Statistic lastStats = mAnalysisImage ? mAnalysisImage->getStats() : FITSImage::Statistic();
+        int imgW      = (lastStats.width  > 0) ? lastStats.width  : mZoning;
+        int imgH      = (lastStats.height > 0) ? lastStats.height : mZoning;
         double scl    = 480.0 / std::max(imgW, imgH);
         double minScl = 40.0  * mZoning / std::min(imgW, imgH);
         scl           = std::max(scl, minScl);

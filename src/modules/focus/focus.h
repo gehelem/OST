@@ -116,8 +116,9 @@ class MODULE_INIT Focus : public IndiModule
         QList<std::vector<double>> _zoneHfdvector;
         QList<std::vector<double>> _zoneCoefficients;
 
-        Solver _solver;
-        FITSImage::Statistic stats;
+        // _solver and mAnalysisImage are inherited from IndiModule (issue
+        // #277) - SMFindStars()/measureLoopFrame() use findStars(), their
+        // OnSucessSEP()/OnLoopSucessSEP() handlers read mAnalysisImage.
 
         // Set by SMFindStars() when "parameters.usesharpness" is on, as the
         // star-independent alternative to _solver.HFRavg (see imagequality.h).

@@ -161,6 +161,13 @@ export function renderActionsPanel(client, moduleName, mod, track, quickNavEntri
   const label = mod.properties.actions.label || t("common.actions");
   const b = Panels.make({ id: "actions", title: label, x: p.x, y: p.y, w: p.w });
   b.appendChild(track(renderProperty(client, moduleName, "actions", { framed: false, excludeElements: extra && extra.excludeElements })));
+  // Right under the buttons that drive it, same spot for every module
+  // that has it (issue #276's generic per-module exposure watchdog) -
+  // folded in here rather than per-template so it needs adding only
+  // once, not once per module (same reasoning as this whole function).
+  if ("captureprogress" in mod.properties) {
+    b.appendChild(track(renderProperty(client, moduleName, "captureprogress", { framed: false })));
+  }
   const extraNodes = extra && extra.node ? [].concat(extra.node) : [];
   for (const n of extraNodes) b.appendChild(track(n));
   b.appendChild(track(renderLastLogLine(client, moduleName)));

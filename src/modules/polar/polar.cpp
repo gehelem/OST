@@ -43,6 +43,11 @@ Polar::Polar(QString name, QString label, QString profile, QVariantMap available
 
     buildStateMachine();
 
+    // Pure logging passthrough, not part of the success/fail lifecycle
+    // IndiModule::solveField() owns - connected once instead of per call.
+    // No more live stellarSolver instance to log from since solveField()
+    // moved to a child process (issue #277 follow-up) - OnSolverLog() is
+    // kept as a no-op, nothing connects to it anymore.
 }
 Polar::~Polar()
 {
@@ -135,16 +140,17 @@ void Polar::updateProperty(INDI::Property property)
 }
 void Polar::refreshPreview()
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     _lastRawImage = im;  // keep a copy for error overlay
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     getEltImg("image", "image")->setValue(dta, true);
 }
@@ -423,17 +429,17 @@ void Polar::SMCompute()
     getEltLight("states", "compute")->setValue(OST::Busy, true);
 
     INDI::IEquatorialCoordinates coord2000, coordNow;
-    coordNow.rightascension = _solver.stellarSolver.getSolution().ra * 24 / 360;
-    coordNow.declination = _solver.stellarSolver.getSolution().dec;
+    coordNow.rightascension = _solver.solution.ra * 24 / 360;
+    coordNow.declination = _solver.solution.dec;
 
-    //coord2000.rightascension=_solver.stellarSolver.getSolution().ra;
-    //coord2000.declination=_solver.stellarSolver.getSolution().dec;
+    //coord2000.rightascension=_solver.solution.ra;
+    //coord2000.declination=_solver.solution.dec;
 
     OST::ImgData dta = _image->ImgStats();
     dta.starsCount = _solver.stars.size();
-    dta.solverRA = _solver.stellarSolver.getSolution().ra;
-    dta.solverDE = _solver.stellarSolver.getSolution().dec;
-    dta.solverOrientation = _solver.stellarSolver.getSolution().orientation;
+    dta.solverRA = _solver.solution.ra;
+    dta.solverDE = _solver.solution.dec;
+    dta.solverOrientation = _solver.solution.orientation;
     dta.isSolved = true;
     getEltImg("image", "image")->setValue(dta, true);
 
@@ -442,8 +448,8 @@ void Polar::SMCompute()
         //INDI::ObservedToJ2000(&coordNow,_t0,&coord2000);
         //_ra0=coord2000.rightascension;
         //_de0=coord2000.declination;
-        _ra0 = _solver.stellarSolver.getSolution().ra;
-        _de0 = _solver.stellarSolver.getSolution().dec;
+        _ra0 = _solver.solution.ra;
+        _de0 = _solver.solution.dec;
         logInfo("ra0=%1", {QString::number(_ra0)});
         logInfo("de0=%1", {QString::number(_de0)});
 
@@ -453,8 +459,8 @@ void Polar::SMCompute()
         //INDI::ObservedToJ2000(&coordNow,_t1,&coord2000);
         //_ra1=coord2000.rightascension;
         //_de1=coord2000.declination;
-        _ra1 = _solver.stellarSolver.getSolution().ra;
-        _de1 = _solver.stellarSolver.getSolution().dec;
+        _ra1 = _solver.solution.ra;
+        _de1 = _solver.solution.dec;
         logInfo("ra1=%1", {QString::number(_ra1)});
         logInfo("de1=%1", {QString::number(_de1)});
     }
@@ -463,8 +469,8 @@ void Polar::SMCompute()
         //INDI::ObservedToJ2000(&coordNow,_t2,&coord2000);
         //_ra2=coord2000.rightascension;
         //_de2=coord2000.declination;
-        _ra2 = _solver.stellarSolver.getSolution().ra;
-        _de2 = _solver.stellarSolver.getSolution().dec;
+        _ra2 = _solver.solution.ra;
+        _de2 = _solver.solution.dec;
         logInfo("ra2=%1", {QString::number(_ra2)});
         logInfo("de2=%1", {QString::number(_de2)});
     }
@@ -644,11 +650,11 @@ void Polar::SMComputeFinal()
     {
         QImage overlaid = _lastRawImage.copy();
         drawErrorOverlay(overlaid, _erraz, _erralt, _errtot,
-                         _solver.stellarSolver.getSolution().orientation);
+                         _solver.solution.orientation);
         atomicSaveJpeg(overlaid, getWebroot() + "/" + getModuleName() + ".jpeg", 90);
         OST::ImgData dta = _image->ImgStats();
         dta.mUrlJpeg = getModuleName() + ".jpeg";
-        dta.solverOrientation = _solver.stellarSolver.getSolution().orientation;
+        dta.solverOrientation = _solver.solution.orientation;
         dta.isSolved = true;
         getEltImg("image", "image")->setValue(dta, true);
     }
@@ -670,8 +676,8 @@ void Polar::SMCorrCompute()
     getEltLight("states", "compute")->setValue(OST::Busy, true);
 
     // Current J2000 position from solver
-    double currentRA  = _solver.stellarSolver.getSolution().ra;   // J2000 degrees
-    double currentDEC = _solver.stellarSolver.getSolution().dec;  // J2000 degrees
+    double currentRA  = _solver.solution.ra;   // J2000 degrees
+    double currentDEC = _solver.solution.dec;  // J2000 degrees
 
     // Convert to Az/Alt using the same epoch as the reference image (_t2),
     // so sidereal rotation cancels out and the Az/Alt delta is purely mechanical.
@@ -702,11 +708,11 @@ void Polar::SMCorrCompute()
     {
         QImage overlaid = _lastRawImage.copy();
         drawErrorOverlay(overlaid, remainAz, remainAlt, remainTot,
-                         _solver.stellarSolver.getSolution().orientation);
+                         _solver.solution.orientation);
         atomicSaveJpeg(overlaid, getWebroot() + "/" + getModuleName() + ".jpeg", 90);
         OST::ImgData dta = _image->ImgStats();
         dta.mUrlJpeg = getModuleName() + ".jpeg";
-        dta.solverOrientation = _solver.stellarSolver.getSolution().orientation;
+        dta.solverOrientation = _solver.solution.orientation;
         dta.isSolved = true;
         getEltImg("image", "image")->setValue(dta, true);
     }
@@ -808,56 +814,63 @@ void Polar::SMFindStars()
         return;
     }
 
-    mStats = _image->getStats();
-    _solver.ResetSolver(mStats, _image->getImageBuffer());
-    QStringList folders;
-    folders.append("/usr/share/astrometry");
-    _solver.stellarSolver.setIndexFolderPaths(folders);
-    connect(&_solver, &Solver::successSolve, this, &Polar::OnSucessSolve, Qt::UniqueConnection);
-    connect(&_solver, &Solver::failSolve,    this, &Polar::OnFailSolve,    Qt::UniqueConnection);
-    connect(&_solver, &Solver::solverLog,    this, &Polar::OnSolverLog,    Qt::UniqueConnection);
     _solver.stars.clear();
-    SSolver::Parameters params = _solver.stellarSolverProfiles[0];
-    double fovWidthDeg = _ccdX * _ccdSampling / 3600.0;  // actual horizontal FOV, not diagonal
-    params.minwidth = 0.5 * fovWidthDeg;
-    params.maxwidth = 1.1 * fovWidthDeg;
-    params.search_radius = 3;
-    //BOOST_LOG_TRIVIAL(debug) << "minwidth " << params.minwidth;
-    //BOOST_LOG_TRIVIAL(debug) << "maxidth " << params.maxwidth;
-    //_solver.setSearchScale(0.1*_ccdFov/3600,1.1*_ccdFov/3600,ScaleUnits::DEG_WIDTH);
-    // Convert mount hint from EOD (EQUATORIAL_EOD_COORD) to J2000 — solver expects J2000
-    INDI::IEquatorialCoordinates mountEod, mountJ2000;
-    mountEod.rightascension = _mountRA;
-    mountEod.declination    = _mountDEC;
-    double jdHint = 2440587.5 + QDateTime::currentMSecsSinceEpoch() / (86400.0 * 1000.0);
-    INDI::ObservedToJ2000(&mountEod, jdHint, &mountJ2000);
-    _solver.stellarSolver.setSearchPositionInDegrees(mountJ2000.rightascension * 360.0 / 24.0, mountJ2000.declination);
-    _solver.SolveStars(params);
+
+    connect(this, &IndiModule::fieldSolved,      this, &Polar::OnSucessSolve, Qt::UniqueConnection);
+    connect(this, &IndiModule::fieldSolveFailed, this, &Polar::OnFailSolve,   Qt::UniqueConnection);
+
+    bool started = solveField([this]()
+    {
+        // Convert mount hint from EOD (EQUATORIAL_EOD_COORD) to J2000 — solver expects J2000
+        INDI::IEquatorialCoordinates mountEod, mountJ2000;
+        mountEod.rightascension = _mountRA;
+        mountEod.declination    = _mountDEC;
+        double jdHint = 2440587.5 + QDateTime::currentMSecsSinceEpoch() / (86400.0 * 1000.0);
+        INDI::ObservedToJ2000(&mountEod, jdHint, &mountJ2000);
+
+        SolveFieldRequest req;
+        req.indexFolders << "/usr/share/astrometry";
+        req.usePosition = true;
+        req.searchRaDeg = mountJ2000.rightascension * 360.0 / 24.0;
+        req.searchDecDeg = mountJ2000.declination;
+
+        SSolver::Parameters params = StellarSolver::getBuiltInProfiles()[0];
+        double fovWidthDeg = _ccdX * _ccdSampling / 3600.0;  // actual horizontal FOV, not diagonal
+        params.minwidth = 0.5 * fovWidthDeg;
+        params.maxwidth = 1.1 * fovWidthDeg;
+        params.search_radius = 3;
+        req.params = params;
+        return req;
+    });
+    if (!started)
+    {
+        disconnect(this, &IndiModule::fieldSolved,      this, &Polar::OnSucessSolve);
+        disconnect(this, &IndiModule::fieldSolveFailed, this, &Polar::OnFailSolve);
+        emit Abort();
+    }
 }
 void Polar::OnSucessSolve()
 {
+    disconnect(this, &IndiModule::fieldSolved,      this, &Polar::OnSucessSolve);
+    disconnect(this, &IndiModule::fieldSolveFailed, this, &Polar::OnFailSolve);
 
     logInfo("SEP finished");
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = mAnalysisImage->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.starsCount = _solver.stars.size();
-    dta.solverRA = _solver.stellarSolver.getSolution().ra;
-    dta.solverDE = _solver.stellarSolver.getSolution().dec;
-    dta.solverOrientation = _solver.stellarSolver.getSolution().orientation;
+    dta.solverRA = _solver.solution.ra;
+    dta.solverDE = _solver.solution.dec;
+    dta.solverOrientation = _solver.solution.orientation;
     dta.isSolved = true;
     getEltImg("image", "image")->setValue(dta, true);
 
-    disconnect(&_solver, &Solver::successSolve, this, &Polar::OnSucessSolve);
-    disconnect(&_solver, &Solver::failSolve,    this, &Polar::OnFailSolve);
-    disconnect(&_solver, &Solver::solverLog,    this, &Polar::OnSolverLog);
     emit FindStarsDone();
 }
 void Polar::OnFailSolve()
 {
+    disconnect(this, &IndiModule::fieldSolved,      this, &Polar::OnSucessSolve);
+    disconnect(this, &IndiModule::fieldSolveFailed, this, &Polar::OnFailSolve);
     logWarning("Solver failed to find a solution");
-    disconnect(&_solver, &Solver::successSolve, this, &Polar::OnSucessSolve);
-    disconnect(&_solver, &Solver::failSolve,    this, &Polar::OnFailSolve);
-    disconnect(&_solver, &Solver::solverLog,    this, &Polar::OnSolverLog);
     emit FindStarsFailed();
 }
 void Polar::OnSolverLog(QString &text)

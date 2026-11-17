@@ -156,9 +156,8 @@ class MODULE_INIT Sequencer: public IndiModule
         double  mLineRMSSum           = 0.0;
         int     mLineMetricSamples    = 0;
 
-        // ── Image processing ────────────────────────────────────────────────
-        Solver               _solver;
-        FITSImage::Statistic stats;
+        // _solver and mAnalysisImage are inherited from IndiModule (issue
+        // #277) - SMFindStars() uses findStars(), OnSucessSEP() reads them.
 };
 
 extern "C" MODULE_INIT Sequencer *initialize(QString name, QString label, QString profile,

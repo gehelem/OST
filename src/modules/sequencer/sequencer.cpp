@@ -793,16 +793,17 @@ void Sequencer::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QSt
 
 void Sequencer::refreshPreview()
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
 
-    OST::ImgData dta  = _image->ImgStats();
+    OST::ImgData dta  = img->ImgStats();
     dta.mUrlJpeg      = getModuleName() + ".jpeg";
     getEltImg("image", "image")->setValue(dta, true);
 }
@@ -816,8 +817,6 @@ void Sequencer::newBLOB(INDI::PropertyBlob pblob)
 
     loadImageFromBlob(pblob, 64, [this]()
     {
-        stats = _image->getStats();
-
         refreshPreview();
 
         QString tt = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss_zzz");
@@ -865,24 +864,40 @@ void Sequencer::SMFindStars()
         return;
     }
 
-    _solver.ResetSolver(stats, _image->getImageBuffer());
-    connect(&_solver, &Solver::successSEP, this, &Sequencer::OnSucessSEP);
-    _solver.FindStars(_solver.stellarSolverProfiles[0]);
+    connect(this, &IndiModule::starsFound, this, &Sequencer::OnSucessSEP, Qt::UniqueConnection);
+    bool started = findStars([this]()
+    {
+        return StellarSolver::getBuiltInProfiles()[0];
+    });
+    if (!started)
+    {
+        disconnect(this, &IndiModule::starsFound, this, &Sequencer::OnSucessSEP);
+        pMachine->submitEvent("FindStarsDone");
+    }
 }
 
 void Sequencer::OnSucessSEP()
 {
-    disconnect(&_solver, &Solver::successSEP, this, &Sequencer::OnSucessSEP);
+    disconnect(this, &IndiModule::starsFound, this, &Sequencer::OnSucessSEP);
 
-    OST::ImgData dta = getEltImg("image", "image")->value();
-    double ech       = getSampling();
-    dta.HFRavg       = _solver.HFRavg * ech;
-    dta.starsCount   = _solver.stars.size();
-    getEltImg("image", "image")->setValue(dta, true);
+    // A solver failure (child crash/timeout) now also lands here with
+    // _solver.stars cleared (see IndiModule::findStars()) - skip the
+    // measurement entirely rather than record it, same as Guider/Focus
+    // do for an unusable frame. Without this, a failed solve used to
+    // silently keep whatever HFR/SNR the previous successful frame left
+    // in mLastHFR/mLastSNR, presenting it as this frame's own result.
+    if (!_solver.stars.isEmpty())
+    {
+        OST::ImgData dta = getEltImg("image", "image")->value();
+        double ech       = getSampling();
+        dta.HFRavg       = _solver.HFRavg * ech;
+        dta.starsCount   = _solver.stars.size();
+        getEltImg("image", "image")->setValue(dta, true);
 
-    mLastHFR = dta.HFRavg;
-    mLastSNR = dta.SNR;
-    setStateEvent(OST::Busy, "running", "imagehfr", "image HFR", dta.HFRavg);
+        mLastHFR = dta.HFRavg;
+        mLastSNR = dta.SNR;
+        setStateEvent(OST::Busy, "running", "imagehfr", "image HFR", dta.HFRavg);
+    }
 
     // "livesequence"'s avghfr/avgsnr/avgrms (issue #241) are accumulated in
     // SMEvalShot() instead of here, once a shot is actually accepted - this

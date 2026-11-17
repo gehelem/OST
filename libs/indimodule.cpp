@@ -3,6 +3,10 @@
 #include "indimodule.h"
 #include "version.cc"
 #include <common.h>
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
     : Basemodule(name, label, profile, availableModuleLibs)
@@ -10,6 +14,14 @@ IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap
     setVerbose(false);
     //_moduletype = "IndiModule";
     loadOstPropertiesFromFile(":indimodule.json");
+
+    mCaptureTimeoutTimer = new QTimer(this);
+    mCaptureTimeoutTimer->setSingleShot(true);
+    connect(mCaptureTimeoutTimer, &QTimer::timeout, this, &IndiModule::onCaptureTimeout);
+
+    mSolverTimeoutTimer = new QTimer(this);
+    mSolverTimeoutTimer->setSingleShot(true);
+    connect(mSolverTimeoutTimer, &QTimer::timeout, this, &IndiModule::onSolverTimeout);
 
     setMetadata("baseindiGithash", QString::fromStdString(Version::GIT_SHA1));
     setMetadata("baseindiGitdate", QString::fromStdString(Version::GIT_DATE));
@@ -325,12 +337,72 @@ void IndiModule::updateProperty (INDI::Property property)
         refreshDeviceslovs();
     }
 
+    // Issue #276 - generic exposure progress + capture timeout watchdog,
+    // only while requestCapture() has one actually outstanding.
+    if (mIsImager && mCaptureTimeoutTimer->isActive()
+            && QString(property.getDeviceName()) == mCaptureDeviceName)
+    {
+        if (strcmp(property.getName(), "CCD_EXPOSURE") == 0)
+        {
+            INDI::PropertyNumber exp = property;
+            auto *expW = exp.findWidgetByName("CCD_EXPOSURE_VALUE");
+            if (expW && mCaptureExposureSeconds > 0.0)
+            {
+                double elapsed = mCaptureExposureSeconds - expW->value;
+                getEltPrg("captureprogress", "exposureprogress")->setPrgValue(
+                    100.0 * elapsed / mCaptureExposureSeconds, true);
+                getEltPrg("captureprogress", "exposureprogress")->setDynLabel(
+                    "Exposing " + formatCaptureDuration(elapsed) + " / " + formatCaptureDuration(mCaptureExposureSeconds), true);
+            }
+        }
+        // CCD1: the standard CCD image BLOB property - same detection
+        // already done ad hoc per-module against newBLOB() (issue #271),
+        // here as the generic "image actually arrived" signal rather
+        // than CCD_EXPOSURE reaching IPS_OK, which a hung/failed BLOB
+        // transfer could still report without ever delivering anything.
+        else if (strcmp(property.getName(), "CCD1") == 0)
+        {
+            // This callback runs on the module's own INDI client thread
+            // (same as newBLOB(), per its own doc comment), but the timer
+            // lives on the module's main thread - stop() is a plain
+            // method call, not a queued signal, so it must be marshalled
+            // explicitly (QObject::killTimer: Timers cannot be stopped
+            // from another thread).
+            QMetaObject::invokeMethod(mCaptureTimeoutTimer, &QTimer::stop, Qt::QueuedConnection);
+            getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+            getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Idle", true);
+        }
+    }
+
     onUpdateProperty(property);
 }
 void IndiModule::removeProperty(INDI::Property property)
 {
     //logDebug("IndiModule::removeProperty %1 %2", {property.getDeviceName(), property.getName()});
     onRemoveProperty(property);
+}
+// Issue #276 - CCD1 never arrived within exposure duration + 5s margin.
+void IndiModule::onCaptureTimeout()
+{
+    logError("%1 - exposure timeout on %2", {QString("requestCapture"), mCaptureDeviceName});
+    getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+    getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Timeout", true);
+    setStateEvent(OST::Error, "timeout", "capturetimeout", "exposure timeout");
+}
+void IndiModule::abortCapture(const QString &reason)
+{
+    if (!mIsImager) return;
+    mCaptureTimeoutTimer->stop();
+    getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+    getEltPrg("captureprogress", "exposureprogress")->setDynLabel(reason, true);
+    setStateEvent(OST::Error, "capturefailed", "capturefailed", reason);
+}
+QString IndiModule::formatCaptureDuration(double seconds)
+{
+    int total = qRound(seconds);
+    int m = total / 60;
+    int s = total % 60;
+    return QString("%1:%2").arg(m).arg(s, 2, 10, QChar('0'));
 }
 
 void IndiModule::onNewDevice      (INDI::BaseDevice dp)    {} ;
@@ -637,16 +709,43 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     double wgain = gain;
     double woffset = offset;
     double wexpose = exposure;
+
+    // Issue #276 - armed before any of the checks below, not just once
+    // the exposure actually gets sent: a device/connect failure further
+    // down used to only get whatever one-off logError/logWarning that
+    // specific path printed, and some callers (e.g. Sequencer::
+    // SMEvalShot()) don't even look at this function's return value -
+    // left stuck "Exposing" forever on a failure that never flagged
+    // anything. Now every failure path homogeneously ends up logged and
+    // flagged as error once the timeout fires, regardless of module or
+    // of which check actually failed.
+    if (mIsImager)
+    {
+        mCaptureDeviceName = deviceName;
+        mCaptureExposureSeconds = wexpose;
+        getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+        getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Preparing", true);
+        // +5s: margin over the exposure itself, not a guess at transfer
+        // time on top of it - a real BLOB transfer is seconds at most
+        // even on a slow link, nowhere near worth padding further.
+        mCaptureTimeoutTimer->start(qRound((wexpose + 5.0) * 1000.0));
+    }
+
     INDI::BaseDevice dp = getDevice(deviceName.toStdString().c_str());
     if (!dp.isValid())
     {
         logError("%1 - Unable to find %2 device. Aborting.", {QString("requestCapture"), deviceName});
+        abortCapture("Device not found");
         return false;
     }
     if (dp == false)
     {
         logWarning("%1 - %2 not connected, trying to connect", {QString("requestCapture"), deviceName});
-        if (!connectDevice(deviceName)) return false;
+        if (!connectDevice(deviceName))
+        {
+            abortCapture("Device not connected");
+            return false;
+        }
     }
     setBLOBMode(B_ALSO, deviceName.toStdString().c_str(), nullptr);
     setCaptureFormat(deviceName);
@@ -710,7 +809,16 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
         sendNewNumber(prop);
     }
 
-    if (!sendModNewNumber(deviceName, "CCD_EXPOSURE", "CCD_EXPOSURE_VALUE", wexpose)) return false;
+    if (!sendModNewNumber(deviceName, "CCD_EXPOSURE", "CCD_EXPOSURE_VALUE", wexpose))
+    {
+        abortCapture("Exposure request failed");
+        return false;
+    }
+
+    if (mIsImager)
+        getEltPrg("captureprogress", "exposureprogress")->setDynLabel(
+            "Exposing " + formatCaptureDuration(0) + " / " + formatCaptureDuration(wexpose), true);
+
     emit requestCaptureDone();
     return true;
 
@@ -1240,24 +1348,42 @@ bool IndiModule::defineMeAsPlanner()
     return true;
 
 }
-void IndiModule::onStretchModeChanged()
+QSharedPointer<fileio> IndiModule::currentImage()
 {
     QMutexLocker locker(&mImageMutex);
-    if (!_image)
+    return _image;
+}
+
+void IndiModule::onStretchModeChanged()
+{
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
-    _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
-    _image->generateQImage();
+    img->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
+    img->generateQImage();
     refreshPreview();
 }
 
 bool IndiModule::loadImageFromBlob(INDI::PropertyBlob pblob, int histoSize, const std::function<void()> &afterLoad)
 {
+    // _image is reassigned to a brand new object (never mutated in
+    // place), so afterLoad() below can only ever race against a
+    // concurrent onStretchModeChanged() touching this same new object -
+    // held off by keeping mImageMutex for the whole call, same as
+    // before. It does NOT protect against the separate, longer-lived
+    // async race (StellarSolver's own successSEP callback, well after
+    // this function has returned) - that one is why _image is a
+    // QSharedPointer and why analysis code spanning that gap must use
+    // currentImage()'s own snapshot instead of _image.
     QMutexLocker locker(&mImageMutex);
-    delete _image;
-    _image = new fileio();
+    _image = QSharedPointer<fileio>::create();
     _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
     bool ok = _image->loadBlob(pblob, histoSize);
-    if (afterLoad)
+    // A malformed/truncated BLOB fails loadBlob() before CalcStats() ever
+    // runs - afterLoad() used to fire anyway, treating a half-loaded
+    // _image (sane dimensions, empty histogram) as a real new frame and
+    // handing it straight to the analysis pipeline.
+    if (ok && afterLoad)
         afterLoad();
     return ok;
 }
@@ -1265,8 +1391,7 @@ bool IndiModule::loadImageFromBlob(INDI::PropertyBlob pblob, int histoSize, cons
 bool IndiModule::loadImageFromFits(const QString &path, const std::function<void()> &afterLoad)
 {
     QMutexLocker locker(&mImageMutex);
-    delete _image;
-    _image = new fileio();
+    _image = QSharedPointer<fileio>::create();
     _image->setStretchMode(stretchModeFromInt(getInt("imgparms", "stretch")));
     bool ok = _image->loadFits(path);
     if (ok)
@@ -1274,6 +1399,321 @@ bool IndiModule::loadImageFromFits(const QString &path, const std::function<void
     if (afterLoad)
         afterLoad();
     return ok;
+}
+
+using namespace SolverHostProtocol;
+
+QProcess *IndiModule::ensureSolverProcess()
+{
+    if (mSolverProc)
+        return mSolverProc;
+    mSolverProc = new QProcess(this);
+    mSolverProc->setProcessChannelMode(QProcess::SeparateChannels);
+#ifdef Q_OS_UNIX
+    // setChildProcessModifier() (Qt 6.0, Unix-only - not the newer Qt 6.6
+    // setUnixProcessParameters()/CloseFileDescriptors) runs between
+    // fork() and exec(), async-signal-safe calls only. Marking every
+    // descriptor above stderr close-on-exec here, parent-side, closes a
+    // gap solverhost.cpp's own startup cleanup cannot: nothing in the
+    // child - not the dynamic loader, not Qt's static initializers, not
+    // a crash before main() even runs - ever sees the server's sockets.
+    // solverhost.cpp's own cleanup stays as a second guard.
+    mSolverProc->setChildProcessModifier([]()
+    {
+#ifdef CLOSE_RANGE_CLOEXEC
+        if (::close_range(3, ~0U, CLOSE_RANGE_CLOEXEC) == 0)
+            return;
+#endif
+        const long maxFd = ::sysconf(_SC_OPEN_MAX);
+        for (long fd = 3; fd < maxFd; ++fd)
+            ::fcntl(int(fd), F_SETFD, FD_CLOEXEC);
+    });
+#endif
+    connect(mSolverProc, &QProcess::readyReadStandardOutput, this, &IndiModule::onSolverProcessOutput);
+    // A crash (or kill from outside releaseSolver(), e.g. an OOM kill)
+    // must not leave a caller waiting forever for a signal that will
+    // never come - same spirit as issue #276's capture-timeout watchdog.
+    connect(mSolverProc, &QProcess::finished, this,
+            [this](int, QProcess::ExitStatus status)
+    {
+        // Any exit (crash or clean) while a request is still in flight
+        // means that request's response will never arrive - the process
+        // is gone either way, so the two cases get the same handling,
+        // only the message differs.
+        if (mPendingSolverCallback)
+        {
+            mSolverTimeoutTimer->stop();
+            auto cb = mPendingSolverCallback;
+            mPendingSolverCallback = nullptr;
+            QJsonObject err;
+            err["ok"] = false;
+            err["error"] = status == QProcess::CrashExit ? "solver process crashed" : "solver process exited unexpectedly";
+            cb(err);
+        }
+        // This handler only ever runs for a death releaseSolver() did not
+        // cause (it disconnects this very signal first) - mSolverProc
+        // must not keep pointing at an already-dead process, or the next
+        // ensureSolverProcess() call would hand callers a QProcess that
+        // can never respond again instead of spawning a fresh one.
+        mSolverProc->deleteLater();
+        mSolverProc = nullptr;
+    });
+    QString logPath = getWebroot() + "/" + getModuleName() + "_solver.log";
+    mSolverProc->start(QCoreApplication::applicationDirPath() + "/ostsolverhost",
+                        QStringList() << "--logfile=" + logPath);
+    mSolverProc->waitForStarted(5000);
+    return mSolverProc;
+}
+
+QString IndiModule::writeAnalysisBuffer(const uint8_t *buffer, qint64 size)
+{
+    QString path = QString("/dev/shm/ostsolver-%1-%2.raw").arg(getModuleName()).arg(QCoreApplication::applicationPid());
+    QFile f(path);
+    f.open(QIODevice::WriteOnly);
+    f.write(reinterpret_cast<const char *>(buffer), size);
+    return path;
+}
+
+void IndiModule::onSolverProcessOutput()
+{
+    QProcess *proc = qobject_cast<QProcess *>(sender());
+    if (!proc)
+        return;
+    mSolverRecvBuf += proc->readAllStandardOutput();
+    int nl;
+    while ((nl = mSolverRecvBuf.indexOf('\n')) >= 0)
+    {
+        QByteArray line = mSolverRecvBuf.left(nl);
+        mSolverRecvBuf.remove(0, nl + 1);
+        if (line.trimmed().isEmpty())
+            continue;
+        QJsonObject obj = QJsonDocument::fromJson(line).object();
+        if (obj.contains("hello"))
+        {
+            // Sent once, right after spawn - see solverhost.cpp's own
+            // main(). A mismatch means this binary and the child's are
+            // from different builds (a partial upgrade, or a stale
+            // ostsolverhost left in the install directory) - refuse it
+            // outright instead of risking JSON both sides parse but
+            // interpret differently.
+            int ver = obj["version"].toInt(-1);
+            if (ver != SolverHostProtocol::kProtocolVersion)
+            {
+                logWarning(QString("Solver process protocol version mismatch (got %1, expected %2) - killing it")
+                           .arg(ver).arg(SolverHostProtocol::kProtocolVersion));
+                if (mPendingSolverCallback)
+                {
+                    mSolverTimeoutTimer->stop();
+                    auto cb = mPendingSolverCallback;
+                    mPendingSolverCallback = nullptr;
+                    QJsonObject err;
+                    err["ok"] = false;
+                    err["error"] = "solver protocol version mismatch";
+                    cb(err);
+                }
+                releaseSolver();
+            }
+            continue;
+        }
+        if (!mPendingSolverCallback)
+            continue;
+        if (obj["id"].toInt(-1) != mPendingSolverRequestId)
+        {
+            logWarning(QString("Ignoring unexpected solver output (request id mismatch): %1")
+                       .arg(QString::fromUtf8(line.left(200))));
+            continue;
+        }
+        mSolverTimeoutTimer->stop();
+        auto cb = mPendingSolverCallback;
+        mPendingSolverCallback = nullptr;
+        cb(obj);
+    }
+}
+
+bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int zones)
+{
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+        return false;
+
+    QProcess *proc = ensureSolverProcess();
+    FITSImage::Statistic stats = mAnalysisImage->getStats();
+    QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
+    mPendingShmPath = shmPath;
+    mPendingSolverRequestId = ++mNextSolverRequestId;
+
+    QJsonObject req;
+    req["cmd"] = "findstars";
+    req["id"] = mPendingSolverRequestId;
+    req["imagePath"] = shmPath;
+    req["stats"] = statisticToJson(stats);
+    req["zones"] = zones;
+    req["params"] = parametersToJson(buildParams());
+
+    mPendingSolverCallback = [this, shmPath](const QJsonObject &resp)
+    {
+        QFile::remove(shmPath);
+        if (resp["ok"].toBool())
+        {
+            _solver.stars.clear();
+            for (const auto &v : resp["stars"].toArray())
+                _solver.stars.append(starFromJson(v.toObject()));
+            _solver.HFRavg = resp["hfrAvg"].toDouble();
+            _solver.HFRavgDev = resp["hfrAvgDev"].toDouble();
+            _solver.HFRZones = resp["hfrZones"].toInt(1);
+            _solver.HFRavgZone = floatListFromJson(resp["hfrAvgZone"].toArray());
+            _solver.HFRavgDevZone = floatListFromJson(resp["hfrAvgDevZone"].toArray());
+            _solver.thetaAvgZone = floatListFromJson(resp["thetaAvgZone"].toArray());
+            _solver.thetaDevAvgZone = floatListFromJson(resp["thetaDevAvgZone"].toArray());
+            _solver.aAxeAvgZone = floatListFromJson(resp["aAxeAvgZone"].toArray());
+            _solver.bAxeAvgZone = floatListFromJson(resp["bAxeAvgZone"].toArray());
+            _solver.eAxeAvgZone = floatListFromJson(resp["eAxeAvgZone"].toArray());
+        }
+        else
+        {
+            // Clear rather than leave the previous call's results in
+            // place - a stars.size()-based guard in a starsFound()
+            // handler must see an empty frame, not stale data from
+            // whatever frame last succeeded.
+            _solver.stars.clear();
+            _solver.HFRavg = 0;
+            _solver.HFRavgDev = 0;
+        }
+        // starsFound() is always emitted, same contract as before - a
+        // lower-level failure (image load, timeout, crash) still looks
+        // like "no stars" to a handler that only checks stars.size().
+        // starsFindFailed() additionally fires just for a real failure,
+        // for a handler that needs to react differently to it.
+        emit starsFound();
+        if (!resp["ok"].toBool())
+            emit starsFindFailed();
+        // Kill the child right after this one job - the whole point of
+        // running it out-of-process (issue #277) is that nothing stays
+        // resident between uses; leaving it alive "for reuse" would also
+        // mean a later rebuilt binary never takes effect until something
+        // happens to call releaseSolver() some other way (confirmed live:
+        // a rebuilt ostsolverhost kept being ignored by an already-running
+        // child that a prior call had left alive).
+        releaseSolver();
+    };
+
+    proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
+    // findStars() can be reached from a thread other than this module's
+    // own (e.g. driven by a state machine step off an INDI property
+    // update) - see mSolverTimeoutTimer's own comment in indimodule.h.
+    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kParentSolverTimeoutMs); }, Qt::AutoConnection);
+    return true;
+}
+
+bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildRequest)
+{
+    mAnalysisImage = currentImage();
+    if (!mAnalysisImage)
+        return false;
+
+    QProcess *proc = ensureSolverProcess();
+    FITSImage::Statistic stats = mAnalysisImage->getStats();
+    QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
+    mPendingShmPath = shmPath;
+    mPendingSolverRequestId = ++mNextSolverRequestId;
+
+    SolveFieldRequest sreq = buildRequest();
+
+    QJsonObject req;
+    req["cmd"] = "solvefield";
+    req["id"] = mPendingSolverRequestId;
+    req["imagePath"] = shmPath;
+    req["stats"] = statisticToJson(stats);
+    req["params"] = parametersToJson(sreq.params);
+    if (!sreq.indexFolders.isEmpty())
+    {
+        QJsonArray arr;
+        for (const auto &folder : sreq.indexFolders)
+            arr.append(folder);
+        req["indexFolders"] = arr;
+    }
+    if (sreq.useScale)
+    {
+        req["useScale"] = true;
+        req["scaleLow"] = sreq.scaleLow;
+        req["scaleHigh"] = sreq.scaleHigh;
+    }
+    if (sreq.usePosition)
+    {
+        req["searchRaDeg"] = sreq.searchRaDeg;
+        req["searchDecDeg"] = sreq.searchDecDeg;
+    }
+
+    mPendingSolverCallback = [this, shmPath](const QJsonObject &resp)
+    {
+        QFile::remove(shmPath);
+        if (resp["ok"].toBool())
+        {
+            _solver.solution = solutionFromJson(resp["solution"].toObject());
+            emit fieldSolved();
+        }
+        else
+        {
+            emit fieldSolveFailed();
+        }
+        // See findStars()'s own comment - kill right after this one job,
+        // never left alive "for reuse".
+        releaseSolver();
+    };
+
+    proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
+    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kParentSolverTimeoutMs); }, Qt::AutoConnection);
+    return true;
+}
+
+void IndiModule::onSolverTimeout()
+{
+    if (!mPendingSolverCallback)
+        return;
+    auto cb = mPendingSolverCallback;
+    mPendingSolverCallback = nullptr;
+    QJsonObject err;
+    err["ok"] = false;
+    err["error"] = "solver process unresponsive";
+    cb(err);
+    releaseSolver();
+}
+
+void IndiModule::releaseSolver()
+{
+    mSolverTimeoutTimer->stop();
+    if (!mSolverProc)
+        return;
+    // Disconnect first: readyReadStandardOutput/finished could otherwise
+    // still fire once more (any already-queued event) with mSolverProc
+    // already nulled out below - confirmed worth guarding explicitly
+    // after tonight's earlier crash from a related ordering mistake.
+    disconnect(mSolverProc, nullptr, this, nullptr);
+    // Only reached with mPendingSolverCallback still set when it was
+    // discarded unfired (an abort) - every path that actually invokes it
+    // already deletes mPendingShmPath's file itself.
+    if (mPendingSolverCallback && !mPendingShmPath.isEmpty())
+        QFile::remove(mPendingShmPath);
+    mPendingSolverCallback = nullptr;
+    QProcess *proc = mSolverProc;
+    mSolverProc = nullptr;
+    // kill() is async and the child is normally still alive here (blocked
+    // reading its next stdin command) - deleting proc right away raced its
+    // actual exit (confirmed live: QProcess: Destroyed while process is
+    // still running). Deleting from the process's own finished() instead
+    // guarantees it is really gone; a crashed child is already
+    // NotRunning by the time releaseSolver() runs (via the finished
+    // handler in ensureSolverProcess()), so finished() would never fire
+    // again - delete it directly in that case instead.
+    if (proc->state() == QProcess::NotRunning)
+    {
+        proc->deleteLater();
+    }
+    else
+    {
+        connect(proc, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), proc, &QObject::deleteLater);
+        proc->kill();
+    }
 }
 
 bool IndiModule::giveMeAnImage()
@@ -1298,6 +1738,31 @@ bool IndiModule::giveMeAnImage()
     {
         OST::ElementImg* img = new OST::ElementImg("image", "", "00", "");
         pmImage->addElt(img);
+    }
+
+    // Issue #276: shared exposure progress, generic across every imager
+    // module instead of each one hand-rolling its own (Sequencer still
+    // keeps its own sequence-wide one on top of this, see newExp()). Its
+    // own property, not an element on "image" - that one also carries
+    // the actual jpeg, and the frontend reloads the image on every
+    // update to the property it belongs to, so a per-frame progress tick
+    // was making the preview flicker on every update.
+    if (!getStore().contains("captureprogress"))
+    {
+        OST::PropertyMulti* dynprop = new OST::PropertyMulti("captureprogress", "Capture progress", OST::ReadOnly,
+                "Control", "", "000Control2225", false, false);
+        createProperty(dynprop);
+    }
+
+    OST::PropertyMulti * pmCaptureProgress = getProperty("captureprogress");
+
+    if (!pmCaptureProgress->getElts()->contains("exposureprogress"))
+    {
+        OST::ElementPrg* p = new OST::ElementPrg("exposureprogress", "Exp.", "01", "");
+        p->setPrgType(OST::bar);
+        p->setPrgValue(0.0, false);
+        p->setDynLabel("Idle", false);
+        pmCaptureProgress->addElt(p);
     }
 
     if (!getStore().contains("imgparms"))
@@ -1601,14 +2066,24 @@ bool IndiModule::setFocalLengthAndDiameter(QString device, double fl, double dia
         logWarning("SetFocalLength failed, invalid diameter %1", {diam});
         return false;
     }
+    // Issue #276 - a missing/unreachable device here used to only get
+    // this one logWarning, with no module-level signal at all: a shoot
+    // gated behind this call (Inspector/Navigator/Allsky) never even
+    // reached requestCapture()'s own watchdog for the exact same
+    // device. Flagged generically here instead of duplicating the same
+    // check in each of those modules - safe outside a shoot context
+    // too (e.g. an optic change), since it only touches the module's
+    // own error state, never the capture progress bar/timer.
     if (!sendModNewNumber(device, "SCOPE_INFO", "APERTURE", diam))
     {
         logWarning("SetFocalLength failed %1 %2 %3", {"SCOPE_INFO", "APERTURE", diam});
+        setStateEvent(OST::Error, "opticsfailed", "opticsfailed", "Could not reach " + device);
         return false;
     }
     if (!sendModNewNumber(device, "SCOPE_INFO", "FOCAL_LENGTH", fl))
     {
         logWarning("SetFocalLength failed %1 %2 %3", {"SCOPE_INFO", "FOCAL_LENGTH", fl});
+        setStateEvent(OST::Error, "opticsfailed", "opticsfailed", "Could not reach " + device);
         return false;
     }
     return true;

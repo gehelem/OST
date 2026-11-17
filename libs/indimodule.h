@@ -4,7 +4,12 @@
 #include <baseclient.h>
 #include <basedevice.h>
 #include <fileio.h>
+#include <solverhostprotocol.h>
+#include <QJsonObject>
 #include <QMutex>
+#include <QProcess>
+#include <QSharedPointer>
+#include <QTimer>
 #include <functional>
 
 
@@ -81,26 +86,52 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // retroactively re-stretched, never overrides this).
         virtual void refreshPreview() {}
 
-        // The module's single resident working/preview frame. The only
-        // sanctioned way to assign it is through loadImageFromBlob()/
-        // loadImageFromFits() below - both apply "imgparms.stretch"
-        // automatically and hold mImageMutex for the whole load (plus
-        // afterLoad(), which runs while still holding it), so a module
-        // never has to touch stretch mode or locking itself.
-        QPointer<fileio> _image;
+        // The module's single resident working/preview frame - the latest
+        // one received, not necessarily the one still being analyzed. The
+        // only sanctioned way to assign it is through loadImageFromBlob()/
+        // loadImageFromFits() below, which apply "imgparms.stretch"
+        // automatically. Never read _image directly from code that
+        // outlives a single synchronous call (in particular anything that
+        // resumes later in an async callback, e.g. after StellarSolver's
+        // own successSEP signal) - call currentImage() instead and keep
+        // its returned snapshot for as long as the frame is needed. Doing
+        // otherwise raced a concurrent loadImageFromBlob() (new BLOB on
+        // the module's INDI client thread) reassigning _image to a brand
+        // new, still-empty frame mid-analysis - confirmed live (SIGFPE on
+        // a 0x0 image in Inspector::OnSucessSEP(), SIGSEGV in
+        // StellarSolver's own worker thread reading a buffer _image no
+        // longer owned).
+        QSharedPointer<fileio> _image;
 
-        // Guards _image against loadImageFromBlob()/loadImageFromFits()
-        // (called from newBLOB(), which runs on the INDI client thread)
-        // racing with onStretchModeChanged() (module's own thread,
-        // triggered by a frontend "imgparms.stretch" edit).
-        QMutex mImageMutex;
+        // Guards only the swap of the _image member itself (a plain
+        // pointer-sized reference-counted handle) - not the frame's
+        // contents, and not whatever a caller goes on to do with a
+        // snapshot afterwards. Needed because QSharedPointer's own
+        // thread-safety guarantee covers two different instances
+        // referring to the same object, not concurrent reads/writes of
+        // the one instance (_image itself) shared by every module thread.
+        // Recursive: loadImageFromBlob()/loadImageFromFits() hold it
+        // across their own afterLoad() call, which routinely calls back
+        // into refreshPreview() -> currentImage() on the very same
+        // thread - a plain QMutex deadlocked there (confirmed live:
+        // Focus/Navigator/Polar/Sequencer all hung mid-newBLOB()).
+        QRecursiveMutex mImageMutex;
+
+        // Thread-safe snapshot of the current frame: locks mImageMutex
+        // just long enough to copy the shared pointer, then returns it
+        // unlocked. The returned QSharedPointer keeps the frame alive for
+        // as long as it's held, independently of whatever _image gets
+        // reassigned to next - this is what makes it safe to carry across
+        // an async gap (store it in a member, use it in a later callback)
+        // instead of re-reading _image once execution resumes.
+        QSharedPointer<fileio> currentImage();
 
         // Replaces _image with a freshly loaded BLOB frame, current
         // "imgparms.stretch" already applied, then runs afterLoad()
         // (e.g. to compute stats or call refreshPreview()) before
         // releasing mImageMutex - call from newBLOB() instead of
-        // manually deleting/reassigning _image. Returns loadBlob()'s
-        // own success/failure.
+        // manually reassigning _image. Returns loadBlob()'s own
+        // success/failure.
         bool loadImageFromBlob(INDI::PropertyBlob pblob, int histoSize = 64,
                                 const std::function<void()> &afterLoad = nullptr);
 
@@ -108,6 +139,96 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // BLOB (e.g. a module's "load a reference frame from disk"
         // action).
         bool loadImageFromFits(const QString &path, const std::function<void()> &afterLoad = nullptr);
+
+        // Issue #277 follow-up: StellarSolver's own work (SEP extraction /
+        // astrometry solve) runs in a dedicated *child process*
+        // (ostsolverhost, see libs/solverhost.cpp), one per module instance,
+        // spawned lazily by findStars()/solveField() and killed by
+        // releaseSolver() - never shared/pooled across modules. A first
+        // attempt kept the in-process Solver object but made it lazily
+        // constructed/destroyed (QScopedPointer + malloc_trim); that did
+        // NOT reliably give memory back (glibc's malloc_trim() can only
+        // release from the top of the heap down to the last live
+        // allocation, and per-thread arenas compound the problem in a
+        // busy, long-running, multi-threaded process - confirmed live via
+        // /proc/<pid>/smaps). Killing a whole process is unconditional,
+        // OS-enforced, and has none of those failure modes.
+        //
+        // _solver below is just a results cache, filled in from the
+        // child's JSON reply - same field names as the old in-process
+        // Solver class on purpose, so a starsFound()/fieldSolved() handler
+        // reads it exactly the same way as before. Nothing here talks to
+        // StellarSolver directly - that only happens inside the child.
+        struct SolverResult
+        {
+            QList<FITSImage::Star> stars;
+            float HFRavg = 99;
+            float HFRavgDev = 0;
+            int HFRZones = 1;
+            QList<float> HFRavgZone, HFRavgDevZone, thetaAvgZone, thetaDevAvgZone,
+                         aAxeAvgZone, bAxeAvgZone, eAxeAvgZone;
+            FITSImage::Solution solution;
+        };
+        SolverResult _solver;
+
+        // Bundle returned by a solveField() caller's buildRequest closure -
+        // richer than plain Parameters because index folders / search
+        // hints used to be set directly on a live stellarSolver instance
+        // (Polar/Navigator), which no longer exists in this process; they
+        // now travel to the child as part of the job request instead.
+        // findStars() never needed any of this, so its own buildParams
+        // still returns a plain Parameters.
+        struct SolveFieldRequest
+        {
+            Parameters params;
+            QStringList indexFolders;
+            bool useScale = false;
+            double scaleLow = 0, scaleHigh = 0;
+            bool usePosition = false;
+            double searchRaDeg = 0, searchDecDeg = 0;
+        };
+
+        // Snapshot of the frame _solver is currently working on, taken by
+        // findStars()/solveField() right before kicking off the child
+        // process's own asynchronous work. Read this instead of
+        // currentImage() from a starsFound()/fieldSolved()/
+        // fieldSolveFailed() handler - _image may already have moved on to
+        // a newer frame by the time the signal actually fires.
+        QSharedPointer<fileio> mAnalysisImage;
+
+        // Runs SEP star extraction on the frame currently held by
+        // currentImage(): snapshots it into mAnalysisImage, writes its
+        // buffer to a /dev/shm file, and sends a "findstars" job to the
+        // module's own solver child process (spawned on first use).
+        // starsFound() is emitted once the child's reply arrives (always,
+        // whether or not any star was actually found, and also on a
+        // lower-level failure such as the child crashing - check
+        // _solver.stars.size() same as before). On a real failure,
+        // _solver.stars is cleared first (no stale data from a previous
+        // frame) and starsFindFailed() also fires, for callers that need
+        // to tell "solver failed" apart from "legitimately no stars".
+        // Returns false without starting anything if there's no current
+        // frame. zones matches the child's own zoning (1 = no zoning).
+        bool findStars(const std::function<Parameters()> &buildParams, int zones = 1);
+
+        // Same dance for the astrometry solve path, used by Polar/
+        // Navigator. buildRequest returns a SolveFieldRequest instead of a
+        // bare Parameters - put search hints (position/scale) and index
+        // folders there instead of calling into a live stellarSolver
+        // instance, which no longer exists here. Emits fieldSolved() on
+        // success (read _solver.solution), fieldSolveFailed() otherwise
+        // (a real solve failure or a lower-level child/IPC failure alike).
+        bool solveField(const std::function<SolveFieldRequest()> &buildRequest);
+
+        // Kills this module's solver child process (if any) and forgets
+        // about it - findStars()/solveField() will lazily spawn a fresh
+        // one next time either is called. Call once a module is done
+        // analyzing for a while (a single shot just finished, a loop was
+        // stopped, an abort was requested) - not between iterations of an
+        // active loop, since that would pay the spawn cost again right
+        // away for nothing. This is what actually frees the memory the
+        // old in-process attempt could not reliably give back.
+        void releaseSolver();
 
     protected:
 
@@ -188,7 +309,57 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // #231) still runs for them too.
         void updateProperty (INDI::Property property) override;
 
+    private slots:
+        // Parses one or more complete JSON lines out of mSolverRecvBuf as
+        // they arrive from mSolverProc and dispatches each to
+        // mPendingSolverCallback - see findStars()/solveField() above.
+        void onSolverProcessOutput();
+
     private:
+        // Returns mSolverProc, spawning it first if this is the first
+        // call since construction or since the last releaseSolver().
+        QProcess *ensureSolverProcess();
+        // Writes the given raw buffer to a fresh /dev/shm file dedicated
+        // to this module+pid, returning its path - deleted by whichever
+        // mPendingSolverCallback consumes the matching response.
+        QString writeAnalysisBuffer(const uint8_t *buffer, qint64 size);
+
+        QProcess *mSolverProc = nullptr;
+        QByteArray mSolverRecvBuf;
+        // At most one job is ever in flight per child (the child's own
+        // main loop handles one command at a time), so there is only
+        // ever one request to match a response against.
+        std::function<void(const QJsonObject &)> mPendingSolverCallback;
+        // Guards against a stray non-JSON line on the child's stdout
+        // (e.g. a diagnostic print some library sends straight to stdout
+        // instead of stderr) being mistaken for the real response - the
+        // child echoes back whatever id it was sent, and a line whose id
+        // does not match is dropped instead of consuming
+        // mPendingSolverCallback.
+        int mNextSolverRequestId = 1;
+        int mPendingSolverRequestId = -1;
+        // The /dev/shm path behind the request mPendingSolverCallback is
+        // waiting on - mPendingSolverCallback itself already deletes it
+        // on every path that actually invokes it (response, timeout,
+        // crash), but releaseSolver() called directly while a request is
+        // still in flight (e.g. a module-level abort) discards the
+        // callback unfired, which used to leak this file.
+        QString mPendingShmPath;
+        // Covers the whole round-trip, not just the child's own internal
+        // safety net (solverhost.cpp's 20s/30s QTimer inside its own
+        // QEventLoop) - that one only fires once the child reaches its
+        // solve/extraction loop, so a child stuck before that point (or
+        // whose event loop never spins at all) would otherwise leave the
+        // caller waiting forever. Started from findStars()/solveField(),
+        // which may run on a thread other than this module's own (same
+        // reasoning as the Shoot()-after-slew fix), so arming it goes
+        // through invokeMethod; every path that stops it (a response
+        // arriving, the child crashing, releaseSolver()) already runs on
+        // this module's own thread, so those stay direct calls.
+        void onSolverTimeout();
+        QTimer *mSolverTimeoutTimer = nullptr;
+
+
         void newDevice      (INDI::BaseDevice dp) override;
         void removeDevice   (INDI::BaseDevice dp) override;
         void newProperty    (INDI::Property property) override;
@@ -202,6 +373,27 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // same, truthful switch state instead of each guessing it from
         // whichever action was requested.
         void updateServerActionSwitches();
+
+        // Issue #276: generic exposure progress + capture timeout
+        // watchdog for every imager module, driven entirely from
+        // updateProperty() - CCD_EXPOSURE.CCD_EXPOSURE_VALUE for the
+        // progress bar, CCD1 (the standard CCD image BLOB property,
+        // same detection already used ad hoc per-module, issue #271)
+        // as the "image actually arrived" signal. Device/exposure set
+        // by requestCapture(), read back here - no per-module wiring.
+        void onCaptureTimeout();
+        // requestCapture()'s own early-return paths (device not found,
+        // can't connect, exposure request rejected) used to just leave
+        // the watchdog to time out naturally several seconds later for
+        // a failure already known synchronously - resolves it right
+        // away instead. Always called from requestCapture()'s own
+        // thread, so stop() here needs no cross-thread marshalling
+        // (unlike the CCD1 branch of updateProperty() above).
+        void abortCapture(const QString &reason);
+        static QString formatCaptureDuration(double seconds);
+        QTimer *mCaptureTimeoutTimer = nullptr;
+        QString mCaptureDeviceName;
+        double mCaptureExposureSeconds = 0.0;
 
         bool mIsFocuser = false;
         bool mIsGuider = false;
@@ -229,6 +421,20 @@ class IndiModule : public Basemodule, public INDI::BaseClient
     signals:
         void askedFrameReset(QString devicename);
         void requestCaptureDone();
+        // Issue #277: fired once findStars()/solveField()'s asynchronous
+        // StellarSolver work settles - read results from _solver and
+        // mAnalysisImage, not _image (see their own comments above).
+        void starsFound();
+        // Emitted right alongside starsFound(), only on a real failure
+        // (image load error, child timeout/crash) - not for a frame that
+        // legitimately had no stars. _solver.stars is already cleared by
+        // then, so existing starsFound() handlers that just check
+        // stars.size() keep working unchanged; connect to this one too
+        // only if a caller needs to react differently to an actual
+        // failure (see Sequencer::OnSucessSEP()).
+        void starsFindFailed();
+        void fieldSolved();
+        void fieldSolveFailed();
 }
 ;
 #endif

@@ -69,8 +69,15 @@ Navigator::Navigator(QString name, QString label, QString profile, QVariantMap a
 
     connect(this, &Navigator::newImage, this, &Navigator::OnNewImage);
 
-    connect(&stellarSolver, &StellarSolver::logOutput, this, &Navigator::OnSolverLog);
-    connect(&stellarSolver, &StellarSolver::ready, this, &Navigator::OnSucessSolve);
+    // Issue #277: IndiModule::solveField() owns _solver's connect/disconnect
+    // internally and re-emits these once its asynchronous solve settles -
+    // connected once here instead of per call, same as Polar. solverLog is
+    // a pure logging passthrough, not part of that lifecycle.
+    // No more live stellarSolver instance to log from since solveField()
+    // moved to a child process (issue #277 follow-up) - OnSolverLog() is
+    // kept as a no-op, nothing connects to it anymore.
+    connect(this, &IndiModule::fieldSolved, this, &Navigator::OnSucessSolve);
+    connect(this, &IndiModule::fieldSolveFailed, this, &Navigator::OnFailSolve);
 
 }
 
@@ -117,7 +124,7 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
-                stellarSolver.abort();
+                releaseSolver();
                 mState = "idle";
                 mCurrentIteration = 0;
                 getProperty(event.prpkey)->setState(OST::Ok, true);
@@ -248,15 +255,16 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
 
 void Navigator::refreshPreview()
 {
-    if (!_image)
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
         return;
 
-    QImage rawImage = _image->getRawQImage();
+    QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.isSolved = false;
     getEltImg("image", "image")->setValue(dta, true);
@@ -300,23 +308,20 @@ void Navigator::OnNewImage()
     {
         double wra = ra * 360 / 24;
         double wde = dec;
-        stellarSolver.loadNewImageBuffer(_image->getStats(), _image->getImageBuffer());
-        QStringList folders;
-        folders.append("/usr/share/astrometry/");
-        stellarSolver.setIndexFolderPaths(folders);
-        stellarSolver.setProperty("UseScale", true);
-        stellarSolver.setSearchScale(ech * 0.8, ech * 1.2, ScaleUnits::ARCSEC_PER_PIX);
-        stellarSolver.setProperty("UsePosition", true);
-        stellarSolver.setSearchPositionInDegrees(wra, wde);
-        stellarSolver.setParameters(StellarSolver::getBuiltInProfiles()[SSolver::Parameters::DEFAULT]);
-        stellarSolver.setProperty("ProcessType", SOLVE);
-        stellarSolver.setProperty("ExtractorType", EXTRACTOR_INTERNAL);
-        stellarSolver.setProperty("SolverType", SOLVER_STELLARSOLVER);
-        stellarSolver.setLogLevel(LOG_MSG);
-        stellarSolver.setSSLogLevel(LOG_NORMAL);
-        stellarSolver.setProperty("LogToFile", true);
-        stellarSolver.setProperty("LogFileName", getWebroot() + "/navigator_solver.log");
-        stellarSolver.start();
+
+        solveField([this, wra, wde, ech]()
+        {
+            SolveFieldRequest req;
+            req.indexFolders << "/usr/share/astrometry/";
+            req.useScale = true;
+            req.scaleLow = ech * 0.8;
+            req.scaleHigh = ech * 1.2;
+            req.usePosition = true;
+            req.searchRaDeg = wra;
+            req.searchDecDeg = wde;
+            req.params = StellarSolver::getBuiltInProfiles()[SSolver::Parameters::DEFAULT];
+            return req;
+        });
     }
 }
 void Navigator::onNewProperty(INDI::Property property)
@@ -437,7 +442,14 @@ void Navigator::onUpdateProperty(INDI::Property property)
         {
             mWaitingSlew = false;
             logInfo("Slew finished");
-            Shoot();
+            // onUpdateProperty() runs on the module's own INDI client
+            // thread (see indimodule.cpp's CCD1/mCaptureTimeoutTimer
+            // comment) - Shoot() ends up starting mCaptureTimeoutTimer,
+            // which lives on the main thread, so a plain call here hits
+            // the same cross-thread violation already fixed on the
+            // stop() side (QObject::startTimer: Timers cannot be started
+            // from another thread).
+            QMetaObject::invokeMethod(this, &Navigator::Shoot, Qt::QueuedConnection);
         }
     }
 }
@@ -548,28 +560,26 @@ void Navigator::OnSolverLog(QString text)
     //logInfo(text);
     //qDebug() << text;
 }
+void Navigator::OnFailSolve()
+{
+    logError("Image NOT solved - Centering aborted");
+    getProperty("actions")->setState(OST::Error, true);
+    setStateEvent(OST::Error, "error", "solverfailed", "Solver failed");
+    // Issue #237 - same reset OnSucessSolve()'s own success path does
+    // further down: an error path left these buttons stuck instead.
+    getEltBool("actions", "gototarget")->setValue(false, false);
+    getEltBool("actions", "abortnavigator")->setValue(false, true);
+    mState = "idle";
+    mCurrentIteration = 0;
+}
 void Navigator::OnSucessSolve()
 {
-    if (stellarSolver.failed())
-    {
-        logError("Image NOT solved - Centering aborted");
-        stellarSolver.abort();
-        getProperty("actions")->setState(OST::Error, true);
-        setStateEvent(OST::Error, "error", "solverfailed", "Solver failed");
-        // Issue #237 - same reset OnSucessSolve()'s own success path does
-        // further down: an error path left these buttons stuck instead.
-        getEltBool("actions", "gototarget")->setValue(false, false);
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
-        mState = "idle";
-        mCurrentIteration = 0;
-        return;
-    }
     // Get solved coordinates
-    auto solution = stellarSolver.getSolution();
+    auto solution = _solver.solution;
     double solvedRA = solution.ra * 24 / 360;
     double solvedDEC = solution.dec;
     // Update image with solve data
-    OST::ImgData dta = _image->ImgStats();
+    OST::ImgData dta = mAnalysisImage->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.solverRA = solvedRA;
     dta.solverDE = solvedDEC;

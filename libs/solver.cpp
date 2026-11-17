@@ -67,12 +67,15 @@ void Solver::FindStars(Parameters param)
     stellarSolver.setProperty("SolverType", SOLVER_STELLARSOLVER);
 
     //stellarSolver.setProperty("SolverType",SOLVER_STELLARSOLVER);
-    stellarSolver.setLogLevel(LOG_ALL);
-    stellarSolver.setSSLogLevel(LOG_VERBOSE);
     stellarSolver.setProperty("LogToFile", true);
     //stellarSolver.setProperty("UseScale", false);
     //stellarSolver.setProperty("UsePosition", false);
-    stellarSolver.setProperty("LogFileName", "/home/gilles/projets/OST/solver.log");
+    // Log level/filename used to be hardcoded here, including a stale
+    // machine-specific absolute path - removed (issue #277) so a caller's
+    // own setLogLevel()/setSSLogLevel()/LogFileName on stellarSolver
+    // (set before calling FindStars()/SolveStars() or IndiModule's
+    // findStars()/solveField()) actually sticks instead of being
+    // silently overwritten here.
     //stellarSolver.setLoadWCS(false);
     //stellarSolver.setParameters();
     //qDebug() << "SS command string " << stellarSolver.getCommandString();
@@ -106,12 +109,11 @@ void Solver::SolveStars(Parameters param)
     stellarSolver.setProperty("SolverType", SOLVER_STELLARSOLVER);
 
     //stellarSolver.setProperty("SolverType",SOLVER_STELLARSOLVER);
-    stellarSolver.setLogLevel(LOG_ALL);
-    stellarSolver.setSSLogLevel(LOG_VERBOSE);
     stellarSolver.setProperty("LogToFile", true);
     //stellarSolver.setProperty("UseScale", false);
     //stellarSolver.setProperty("UsePosition", false);
-    stellarSolver.setProperty("LogFileName", "/home/gilles/projets/OST/solver.log");
+    // See FindStars()'s own comment - log level/filename no longer forced
+    // here either.
     //stellarSolver.setLoadWCS(false);
     //stellarSolver.setParameters();
     //qDebug() << "SS command string " << stellarSolver.getCommandString();

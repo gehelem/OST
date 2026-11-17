@@ -175,8 +175,7 @@ void IndiPanel::onNewProperty(INDI::Property pProperty)
             for (unsigned int i = 0; i < b.count(); i++)
             {
                 OST::ElementImg* ei = new OST::ElementImg(b[i].getName(), b[i].label, QString::number(i), b[i].label);
-                delete _image;
-                _image = new fileio();
+                _image = QSharedPointer<fileio>::create();
                 OST::ImgData dta;
                 if (_image->loadBlob(b, 64, i))
                 {
@@ -286,8 +285,7 @@ void IndiPanel::onUpdateProperty (INDI::Property property)
             for (unsigned int i = 0; i < b.count(); i++)
             {
                 OST::ElementImg* ei = getEltImg(devpro, b[i].getName());
-                delete _image;
-                _image = new fileio();
+                _image = QSharedPointer<fileio>::create();
                 OST::ImgData dta;
 
                 if (_image->loadBlob(b, 64, i))
