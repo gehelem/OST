@@ -1487,9 +1487,36 @@ void IndiModule::onSolverProcessOutput()
         mSolverRecvBuf.remove(0, nl + 1);
         if (line.trimmed().isEmpty())
             continue;
+        QJsonObject obj = QJsonDocument::fromJson(line).object();
+        if (obj.contains("hello"))
+        {
+            // Sent once, right after spawn - see solverhost.cpp's own
+            // main(). A mismatch means this binary and the child's are
+            // from different builds (a partial upgrade, or a stale
+            // ostsolverhost left in the install directory) - refuse it
+            // outright instead of risking JSON both sides parse but
+            // interpret differently.
+            int ver = obj["version"].toInt(-1);
+            if (ver != SolverHostProtocol::kProtocolVersion)
+            {
+                logWarning(QString("Solver process protocol version mismatch (got %1, expected %2) - killing it")
+                           .arg(ver).arg(SolverHostProtocol::kProtocolVersion));
+                if (mPendingSolverCallback)
+                {
+                    mSolverTimeoutTimer->stop();
+                    auto cb = mPendingSolverCallback;
+                    mPendingSolverCallback = nullptr;
+                    QJsonObject err;
+                    err["ok"] = false;
+                    err["error"] = "solver protocol version mismatch";
+                    cb(err);
+                }
+                releaseSolver();
+            }
+            continue;
+        }
         if (!mPendingSolverCallback)
             continue;
-        QJsonObject obj = QJsonDocument::fromJson(line).object();
         if (obj["id"].toInt(-1) != mPendingSolverRequestId)
         {
             logWarning(QString("Ignoring unexpected solver output (request id mismatch): %1")

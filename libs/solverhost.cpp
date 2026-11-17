@@ -269,6 +269,14 @@ int main(int argc, char **argv)
     QTextStream in(stdin);
     QTextStream out(stdout);
 
+    // Announced first thing, before reading any command - see
+    // IndiModule::onSolverProcessOutput()'s own handshake check.
+    QJsonObject hello;
+    hello["hello"] = true;
+    hello["version"] = SolverHostProtocol::kProtocolVersion;
+    out << QJsonDocument(hello).toJson(QJsonDocument::Compact) << "\n";
+    out.flush();
+
     QString line;
     while (in.readLineInto(&line))
     {

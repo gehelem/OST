@@ -37,6 +37,16 @@ constexpr int kSolveFieldTimeoutMs = 30000;
 constexpr int kParentSolverTimeoutMs =
     (kFindStarsTimeoutMs > kSolveFieldTimeoutMs ? kFindStarsTimeoutMs : kSolveFieldTimeoutMs) + 5000;
 
+// Bumped whenever the request/response JSON shape changes in a way a
+// peer built against an older version of this header would not parse
+// the way this one expects. solverhost.cpp announces its own value in
+// a one-line hello right after spawning (see main()); the parent
+// checks it in IndiModule::onSolverProcessOutput() before trusting
+// anything else the child says, so a stale binary left behind by a
+// partial upgrade is refused with a clear error instead of exchanging
+// JSON both sides parse but interpret differently.
+constexpr int kProtocolVersion = 1;
+
 inline QJsonObject statisticToJson(const FITSImage::Statistic &s)
 {
     QJsonObject o;
