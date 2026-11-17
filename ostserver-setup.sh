@@ -438,7 +438,16 @@ install_astrometry_base()
     echo "Installing astrometry.net + base plate-solving indexes (wide field >5°, ~152 MB)..."
     case "${OS_ID}" in
         ubuntu) sudo apt install -y astrometry.net ;;
-        fedora) sudo dnf install -y astrometry ;;
+        fedora)
+            # Fedora's astrometry RPM pulls in astrometry-data-4107-4119
+            # (339 MB, confirmed live) as a dependency - a different,
+            # older index series than the 4200-series this script fetches
+            # itself for every distro alike, pure redundant weight.
+            # --setopt=install_weak_deps=False should skip it if it's a
+            # weak/Recommends dependency rather than a hard Requires -
+            # not independently verified yet, Gilles is testing it live.
+            sudo dnf install -y --setopt=install_weak_deps=False astrometry
+            ;;
         arch)
             sudo pacman -S --needed --noconfirm libnewt base-devel git
             local dir; dir=$(mktemp -d)
