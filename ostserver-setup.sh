@@ -292,7 +292,9 @@ install_prereqs()
             sudo apt-get install -y wget software-properties-common
             # libindi1 has never shipped in Ubuntu's own archives - this
             # PPA is the only source, on every Ubuntu path (GitLab .deb
-            # or Launchpad alike), amd64 and arm64.
+            # or Launchpad alike). Confirmed via the Launchpad API
+            # (getPublishedBinaries) that it publishes libindi1 for
+            # resolute/26.04 on both amd64 and arm64 - no gap on the Pi.
             sudo add-apt-repository -y ppa:mutlaqja/ppa
             sudo add-apt-repository -y universe
             sudo apt update
