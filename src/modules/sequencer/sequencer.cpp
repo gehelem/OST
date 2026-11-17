@@ -880,15 +880,24 @@ void Sequencer::OnSucessSEP()
 {
     disconnect(this, &IndiModule::starsFound, this, &Sequencer::OnSucessSEP);
 
-    OST::ImgData dta = getEltImg("image", "image")->value();
-    double ech       = getSampling();
-    dta.HFRavg       = _solver.HFRavg * ech;
-    dta.starsCount   = _solver.stars.size();
-    getEltImg("image", "image")->setValue(dta, true);
+    // A solver failure (child crash/timeout) now also lands here with
+    // _solver.stars cleared (see IndiModule::findStars()) - skip the
+    // measurement entirely rather than record it, same as Guider/Focus
+    // do for an unusable frame. Without this, a failed solve used to
+    // silently keep whatever HFR/SNR the previous successful frame left
+    // in mLastHFR/mLastSNR, presenting it as this frame's own result.
+    if (!_solver.stars.isEmpty())
+    {
+        OST::ImgData dta = getEltImg("image", "image")->value();
+        double ech       = getSampling();
+        dta.HFRavg       = _solver.HFRavg * ech;
+        dta.starsCount   = _solver.stars.size();
+        getEltImg("image", "image")->setValue(dta, true);
 
-    mLastHFR = dta.HFRavg;
-    mLastSNR = dta.SNR;
-    setStateEvent(OST::Busy, "running", "imagehfr", "image HFR", dta.HFRavg);
+        mLastHFR = dta.HFRavg;
+        mLastSNR = dta.SNR;
+        setStateEvent(OST::Busy, "running", "imagehfr", "image HFR", dta.HFRavg);
+    }
 
     // "livesequence"'s avghfr/avgsnr/avgrms (issue #241) are accumulated in
     // SMEvalShot() instead of here, once a shot is actually accepted - this

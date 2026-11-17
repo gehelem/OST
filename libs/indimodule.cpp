@@ -1542,10 +1542,24 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
             _solver.bAxeAvgZone = floatListFromJson(resp["bAxeAvgZone"].toArray());
             _solver.eAxeAvgZone = floatListFromJson(resp["eAxeAvgZone"].toArray());
         }
-        // Always emitted, same contract as before - a lower-level failure
-        // (image load, timeout, crash) is treated the same as "no stars",
-        // there is no separate failure signal for findStars().
+        else
+        {
+            // Clear rather than leave the previous call's results in
+            // place - a stars.size()-based guard in a starsFound()
+            // handler must see an empty frame, not stale data from
+            // whatever frame last succeeded.
+            _solver.stars.clear();
+            _solver.HFRavg = 0;
+            _solver.HFRavgDev = 0;
+        }
+        // starsFound() is always emitted, same contract as before - a
+        // lower-level failure (image load, timeout, crash) still looks
+        // like "no stars" to a handler that only checks stars.size().
+        // starsFindFailed() additionally fires just for a real failure,
+        // for a handler that needs to react differently to it.
         emit starsFound();
+        if (!resp["ok"].toBool())
+            emit starsFindFailed();
         // Kill the child right after this one job - the whole point of
         // running it out-of-process (issue #277) is that nothing stays
         // resident between uses; leaving it alive "for reuse" would also

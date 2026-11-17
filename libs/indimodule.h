@@ -203,10 +203,12 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // starsFound() is emitted once the child's reply arrives (always,
         // whether or not any star was actually found, and also on a
         // lower-level failure such as the child crashing - check
-        // _solver.stars.size() same as before, there is no separate
-        // failure signal here). Returns false without starting anything
-        // if there's no current frame. zones matches the child's own
-        // zoning (1 = no zoning).
+        // _solver.stars.size() same as before). On a real failure,
+        // _solver.stars is cleared first (no stale data from a previous
+        // frame) and starsFindFailed() also fires, for callers that need
+        // to tell "solver failed" apart from "legitimately no stars".
+        // Returns false without starting anything if there's no current
+        // frame. zones matches the child's own zoning (1 = no zoning).
         bool findStars(const std::function<Parameters()> &buildParams, int zones = 1);
 
         // Same dance for the astrometry solve path, used by Polar/
@@ -423,6 +425,14 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // StellarSolver work settles - read results from _solver and
         // mAnalysisImage, not _image (see their own comments above).
         void starsFound();
+        // Emitted right alongside starsFound(), only on a real failure
+        // (image load error, child timeout/crash) - not for a frame that
+        // legitimately had no stars. _solver.stars is already cleared by
+        // then, so existing starsFound() handlers that just check
+        // stars.size() keep working unchanged; connect to this one too
+        // only if a caller needs to react differently to an actual
+        // failure (see Sequencer::OnSucessSEP()).
+        void starsFindFailed();
         void fieldSolved();
         void fieldSolveFailed();
 }
