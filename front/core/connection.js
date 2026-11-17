@@ -273,6 +273,10 @@ export class Connection {
   // entry) - the server starts the driver and remembers the pairing for
   // every later scan.
   indiPairSerialDevice(key, port, binary) { this.send("YW", { key, port, binary }); }
+  // Forgets a tier 2 pairing - the driver already running, if any, is
+  // untouched (same convention as deleteConfiguration: only the saved
+  // record goes away, stop it separately if that is also wanted).
+  indiUnpairSerialDevice(key) { this.send("YV", { key }); }
   // Diagnostic taskmanager (issue #272) - kills a raw OS-level
   // indiserver/indi_* process by PID, independent of _indiserver mode.
   indiKillProcess(pid) { this.send("YT", { pid }); }

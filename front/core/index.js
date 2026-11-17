@@ -153,5 +153,6 @@ export function createClient() {
     indiStartAndScan: (...a) => connection.indiStartAndScan(...a),
     indiListSerialDevices: (...a) => connection.indiListSerialDevices(...a),
     indiPairSerialDevice: (...a) => connection.indiPairSerialDevice(...a),
+    indiUnpairSerialDevice: (...a) => connection.indiUnpairSerialDevice(...a),
   };
 }

@@ -992,6 +992,10 @@ function openSerialPairingDialog(client) {
       li.appendChild(el("span", { class: "spacer small", text: label }));
       if (dev.knownBinary) {
         li.appendChild(el("span", { class: "muted small mono", text: dev.knownBinary }));
+        li.appendChild(el("button", {
+          class: "btn btn-sm",
+          onclick: () => { client.indiUnpairSerialDevice(dev.pairingKey); client.indiListSerialDevices(); },
+        }, t("views.unpairDevice")));
       } else {
         li.appendChild(el("button", {
           class: "btn btn-sm",
