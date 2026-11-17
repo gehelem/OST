@@ -150,5 +150,8 @@ export function createClient() {
     indiDisconnectDriver: (...a) => connection.indiDisconnectDriver(...a),
     indiLoadConfiguration: (...a) => connection.indiLoadConfiguration(...a),
     indiKillProcess: (...a) => connection.indiKillProcess(...a),
+    indiStartAndScan: (...a) => connection.indiStartAndScan(...a),
+    indiListSerialDevices: (...a) => connection.indiListSerialDevices(...a),
+    indiPairSerialDevice: (...a) => connection.indiPairSerialDevice(...a),
   };
 }
