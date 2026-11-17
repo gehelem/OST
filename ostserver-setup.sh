@@ -351,10 +351,17 @@ install_astrometry_base()
         sudo wget -nc -q -P /usr/share/astrometry "http://data.astrometry.net/4200/index-${idx}.fits"
     done
 
-    offer_narrowfield_indexes
+    download_narrowfield_indexes
 }
 
-offer_narrowfield_indexes()
+# Split in two on purpose (issue: a script that stops to ask a question
+# every few minutes is painful to babysit) - choose_narrowfield_indexes()
+# is the only part that talks to the user, called once up front
+# alongside every other question; download_narrowfield_indexes() does
+# the actual (possibly multi-GB, long-running) work later, silently,
+# from SELECTED_INDEXES set by the choose step.
+SELECTED_INDEXES=()
+choose_narrowfield_indexes()
 {
     local choices
     choices=$(whiptail --title "ostserver setup" \
@@ -370,9 +377,16 @@ offer_narrowfield_indexes()
         "4200" " 2'-2.8'   ~13.2 GB (48 files)" OFF \
         3>&1 1>&2 2>&3) || choices=""
 
-    [ -z "${choices}" ] && { echo "No additional index selected."; return; }
-
+    [ -z "${choices}" ] && { SELECTED_INDEXES=(); return; }
     eval "SELECTED_INDEXES=(${choices})"
+}
+
+download_narrowfield_indexes()
+{
+    if [ "${#SELECTED_INDEXES[@]}" -eq 0 ]; then
+        echo "No additional index selected."
+        return
+    fi
     for idx in "${SELECTED_INDEXES[@]}"; do
         local last
         case "${idx}" in
@@ -504,8 +518,12 @@ do_fresh_install()
 {
     wt_msg "Detected: ${OS_ID} ${OS_VERSION_ID} (${ARCH}).\n\nNo existing ostserver install found - let's set one up."
 
+    # Every question up front, nothing left to ask once the actual
+    # (possibly long-running) install work starts below.
     choose_source_and_channel
     choose_profile
+    has_component "astrometry" && choose_narrowfield_indexes
+
     install_prereqs
 
     if [ "${SOURCE}" = "gitlab" ]; then
@@ -542,6 +560,14 @@ do_update()
     load_state
     wt_msg "Existing ostserver install found:\n\nSource: ${SOURCE} (${CHANNEL})\nPackage: ${PACKAGE}\nComponents: ${COMPONENTS:-none}\n\nUpdating now."
 
+    # Question up front, same reasoning as do_fresh_install(): nothing
+    # left to ask once the actual update work starts below.
+    local add_indexes="no"
+    if wt_yesno "Add more astrometry.net indexes?"; then
+        add_indexes="yes"
+        choose_narrowfield_indexes
+    fi
+
     install_prereqs
 
     if [ "${SOURCE}" = "gitlab" ]; then
@@ -558,9 +584,7 @@ do_update()
         sudo apt update && sudo apt upgrade -y "${PACKAGE}"
     fi
 
-    if wt_yesno "Add more astrometry.net indexes?"; then
-        offer_narrowfield_indexes
-    fi
+    [ "${add_indexes}" = "yes" ] && download_narrowfield_indexes
 
     print_summary
 }
