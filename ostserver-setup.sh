@@ -24,6 +24,46 @@
 #                        "ostserver-daily" (ppa:gehelem/ostserver-daily)
 set -e
 
+# ---------------------------------------------------------------------
+# i18n - EN/FR/DE/ES/IT, detected from the environment at launch,
+# falling back to EN for anything else or any key missing a
+# translation. Every MSG_* table below is authored in English first;
+# the other four languages are added as further [xx]=... entries in
+# the same declare -A blocks, not separate files - this is a single
+# self-contained script, not a project with its own i18n pipeline.
+# ---------------------------------------------------------------------
+detect_locale()
+{
+    local raw="${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}"
+    case "${raw%%_*}" in
+        fr|de|es|it) LOCALE="${raw%%_*}" ;;
+        *)           LOCALE="en" ;;
+    esac
+}
+
+# t <key> [NAME=value ...] - looks up MSG_<key>[LOCALE], falling back to
+# MSG_<key>[en] if that language has no entry for this key yet. Message
+# text uses {name} placeholders instead of ${name} on purpose - every
+# language has apostrophes (don't/c'est/l'installation...), which are
+# fine unescaped in a double-quoted bash string but not in a
+# single-quoted one, and {name} has no meaning to bash itself inside
+# either, so a translated string can be pasted in as plain text without
+# worrying about accidentally triggering real variable expansion.
+t()
+{
+    local key="$1"; shift
+    local arr="MSG_${key}"
+    local -n ref="${arr}"
+    local text="${ref[${LOCALE}]:-${ref[en]}}"
+    local pair name value
+    for pair in "$@"; do
+        name="${pair%%=*}"
+        value="${pair#*=}"
+        text="${text//\{${name}\}/${value}}"
+    done
+    printf '%s' "${text}"
+}
+
 GITLAB_API="https://gitlab.ostserver.fr/api/v4/projects/1"
 GENERIC_REGISTRY="${GITLAB_API}/packages/generic"
 STATE_DIR="/etc/ost"
@@ -33,6 +73,363 @@ STATE_FILE="${STATE_DIR}/ost-install.conf"
 # for the real user, not "root" - see cmake/cpack/postinst's own
 # comment on why $SUDO_USER alone is not reliable here.
 export OST_INSTALL_USER="$(id -un)"
+
+# ---------------------------------------------------------------------
+# User-facing strings - EN authored here, FR/DE/ES/IT added as further
+# [xx]=... entries in each block below (not separate files, see t()
+# above). Covers every whiptail dialog and every progress/status line -
+# not code comments, which stay English-only project-wide.
+# ---------------------------------------------------------------------
+declare -A MSG_unsupported_os=(
+    [en]="This installer only supports Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) and Arch (amd64)."
+    [fr]="Cet installeur ne prend en charge que Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) et Arch (amd64)."
+    [de]="Dieser Installer unterstützt nur Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) und Arch (amd64)."
+    [es]="Este instalador solo admite Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) y Arch (amd64)."
+    [it]="Questo programma di installazione supporta solo Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) e Arch (amd64)."
+)
+declare -A MSG_unsupported_detected=(
+    [en]="Detected: {os} {ver} ({arch})."
+    [fr]="Détecté : {os} {ver} ({arch})."
+    [de]="Erkannt: {os} {ver} ({arch})."
+    [es]="Detectado: {os} {ver} ({arch})."
+    [it]="Rilevato: {os} {ver} ({arch})."
+)
+declare -A MSG_preflight_ostserver_warning=(
+    [en]="- ostserver (or ostserver-complete) is already installed on this machine, outside of this script (no previous run recorded here). Continuing will reinstall/upgrade it - your existing ~/.ost/ostserver.parms is not touched by that.\n\n"
+    [fr]="- ostserver (ou ostserver-complete) est déjà installé sur cette machine, en dehors de ce script (aucune exécution précédente enregistrée ici). Continuer va le réinstaller/mettre à jour - votre fichier ~/.ost/ostserver.parms existant n'est pas touché par cette opération.\n\n"
+    [de]="- ostserver (oder ostserver-complete) ist auf dieser Maschine bereits installiert, außerhalb dieses Skripts (hier ist kein vorheriger Lauf verzeichnet). Wenn Sie fortfahren, wird es neu installiert/aktualisiert - Ihre bestehende Datei ~/.ost/ostserver.parms wird davon nicht berührt.\n\n"
+    [es]="- ostserver (u ostserver-complete) ya está instalado en esta máquina, fuera de este script (no hay ninguna ejecución previa registrada aquí). Si continúa, se reinstalará/actualizará - su archivo ~/.ost/ostserver.parms existente no se ve afectado por esto.\n\n"
+    [it]="- ostserver (o ostserver-complete) è già installato su questa macchina, indipendentemente da questo script (qui non è registrata nessuna esecuzione precedente). Continuando verrà reinstallato/aggiornato - il file ~/.ost/ostserver.parms esistente non viene toccato da questa operazione.\n\n"
+)
+declare -A MSG_preflight_nginx_warning=(
+    [en]="- nginx is already installed. The \"complete\" profile adds its own site alongside whatever nginx already serves - check for a conflict (default_server, same port) before confirming that profile.\n\n"
+    [fr]="- nginx est déjà installé. Le profil \"complete\" ajoute son propre site à côté de ce que nginx sert déjà - vérifiez l'absence de conflit (default_server, même port) avant de confirmer ce profil.\n\n"
+    [de]="- nginx ist bereits installiert. Das Profil \"complete\" fügt seine eigene Site neben allem hinzu, was nginx bereits ausliefert - prüfen Sie auf einen Konflikt (default_server, gleicher Port), bevor Sie dieses Profil bestätigen.\n\n"
+    [es]="- nginx ya está instalado. El perfil \"complete\" añade su propio sitio junto a lo que nginx ya esté sirviendo - compruebe que no haya conflicto (default_server, mismo puerto) antes de confirmar ese perfil.\n\n"
+    [it]="- nginx è già installato. Il profilo \"complete\" aggiunge il proprio sito accanto a quanto nginx già serve - verificare l'assenza di conflitti (default_server, stessa porta) prima di confermare questo profilo.\n\n"
+)
+declare -A MSG_preflight_port80_warning=(
+    [en]="- something is already listening on port 80. nginx (if this install adds it) may fail to start until that's freed.\n\n"
+    [fr]="- quelque chose écoute déjà sur le port 80. nginx (si cette installation l'ajoute) risque de ne pas démarrer tant que ce port n'est pas libéré.\n\n"
+    [de]="- auf Port 80 hört bereits etwas anderes. nginx (falls diese Installation es hinzufügt) startet dann möglicherweise erst, wenn dieser Port wieder frei ist.\n\n"
+    [es]="- algo ya está escuchando en el puerto 80. nginx (si esta instalación lo añade) puede no arrancar hasta que ese puerto quede libre.\n\n"
+    [it]="- qualcosa è già in ascolto sulla porta 80. nginx (se questa installazione lo aggiunge) potrebbe non avviarsi finché quella porta non viene liberata.\n\n"
+)
+declare -A MSG_preflight_header=(
+    [en]="Before we start, a couple of things worth knowing about this machine:\n\n{warnings}Nothing has been changed yet - this is only a heads-up."
+    [fr]="Avant de commencer, voici quelques points à connaître sur cette machine :\n\n{warnings}Rien n'a encore été modifié - ceci n'est qu'un avertissement."
+    [de]="Bevor wir beginnen, ein paar Dinge, die Sie über diese Maschine wissen sollten:\n\n{warnings}Es wurde noch nichts geändert - dies ist nur ein Hinweis."
+    [es]="Antes de empezar, conviene saber un par de cosas sobre esta máquina:\n\n{warnings}Todavía no se ha cambiado nada - esto es solo un aviso."
+    [it]="Prima di iniziare, un paio di cose utili da sapere su questa macchina:\n\n{warnings}Non è stato ancora modificato nulla - questo è solo un avviso."
+)
+declare -A MSG_source_prompt=(
+    [en]="Where should the ostserver package come from?"
+    [fr]="D'où le paquet ostserver doit-il venir ?"
+    [de]="Woher soll das ostserver-Paket kommen?"
+    [es]="¿De dónde debe venir el paquete ostserver?"
+    [it]="Da dove deve arrivare il pacchetto ostserver?"
+)
+declare -A MSG_source_gitlab_desc=(
+    [en]="GitLab registry (our own .deb, manual updates via this script)"
+    [fr]="Registre GitLab (notre propre .deb, mises à jour manuelles via ce script)"
+    [de]="GitLab-Registry (unser eigenes .deb-Paket, manuelle Updates über dieses Skript)"
+    [es]="Registro de GitLab (nuestro propio .deb, actualizaciones manuales mediante este script)"
+    [it]="Registry GitLab (il nostro .deb, aggiornamenti manuali tramite questo script)"
+)
+declare -A MSG_source_ppa_desc=(
+    [en]="Launchpad PPA (apt-managed, auto-updates with apt upgrade)"
+    [fr]="PPA Launchpad (géré par apt, mis à jour automatiquement avec apt upgrade)"
+    [de]="Launchpad-PPA (von apt verwaltet, aktualisiert sich automatisch mit apt upgrade)"
+    [es]="PPA de Launchpad (gestionado por apt, se actualiza automáticamente con apt upgrade)"
+    [it]="PPA Launchpad (gestito da apt, si aggiorna automaticamente con apt upgrade)"
+)
+declare -A MSG_version_prompt=(
+    [en]="Which version?"
+    [fr]="Quelle version ?"
+    [de]="Welche Version?"
+    [es]="¿Qué versión?"
+    [it]="Quale versione?"
+)
+declare -A MSG_version_latest_desc=(
+    [en]="Latest (rolling release, recommended)"
+    [fr]="Dernière version (rolling release, recommandé)"
+    [de]="Neueste (Rolling Release, empfohlen)"
+    [es]="Última (rolling release, recomendado)"
+    [it]="Ultima (rolling release, consigliata)"
+)
+declare -A MSG_version_pick_desc=(
+    [en]="Pick a specific released version"
+    [fr]="Choisir une version publiée spécifique"
+    [de]="Eine bestimmte veröffentlichte Version wählen"
+    [es]="Elegir una versión publicada específica"
+    [it]="Scegliere una versione pubblicata specifica"
+)
+declare -A MSG_tags_unreachable=(
+    [en]="Could not reach the GitLab tag list - falling back to latest."
+    [fr]="Impossible d'atteindre la liste des tags GitLab - retour à la dernière version."
+    [de]="Die GitLab-Tag-Liste war nicht erreichbar - es wird auf 'latest' zurückgegriffen."
+    [es]="No se pudo acceder a la lista de tags de GitLab - se usará 'latest'."
+    [it]="Impossibile raggiungere l'elenco dei tag GitLab - si procede con 'latest'."
+)
+declare -A MSG_pick_version_prompt=(
+    [en]="Pick a version:"
+    [fr]="Choisissez une version :"
+    [de]="Wählen Sie eine Version:"
+    [es]="Elija una versión:"
+    [it]="Scegliere una versione:"
+)
+declare -A MSG_version_item_desc=(
+    [en]="version {tag}"
+    [fr]="version {tag}"
+    [de]="Version {tag}"
+    [es]="versión {tag}"
+    [it]="versione {tag}"
+)
+declare -A MSG_channel_prompt=(
+    [en]="Which Launchpad channel?"
+    [fr]="Quel canal Launchpad ?"
+    [de]="Welcher Launchpad-Kanal?"
+    [es]="¿Qué canal de Launchpad?"
+    [it]="Quale canale Launchpad?"
+)
+declare -A MSG_channel_stable_desc=(
+    [en]="Stable (ppa:gehelem/ostserver)"
+    [fr]="Stable (ppa:gehelem/ostserver)"
+    [de]="Stabil (ppa:gehelem/ostserver)"
+    [es]="Estable (ppa:gehelem/ostserver)"
+    [it]="Stabile (ppa:gehelem/ostserver)"
+)
+declare -A MSG_channel_daily_desc=(
+    [en]="Daily builds (ppa:gehelem/ostserver-daily)"
+    [fr]="Builds quotidiens (ppa:gehelem/ostserver-daily)"
+    [de]="Tägliche Builds (ppa:gehelem/ostserver-daily)"
+    [es]="Builds diarios (ppa:gehelem/ostserver-daily)"
+    [it]="Build giornalieri (ppa:gehelem/ostserver-daily)"
+)
+declare -A MSG_profile_prompt=(
+    [en]="What do you want to install?"
+    [fr]="Que voulez-vous installer ?"
+    [de]="Was möchten Sie installieren?"
+    [es]="¿Qué desea instalar?"
+    [it]="Cosa si desidera installare?"
+)
+declare -A MSG_profile_complete_desc=(
+    [en]="Complete: backend + web UI, service, docs, INDI drivers, astrometry indexes"
+    [fr]="Complet : back-end + interface web, service, documentation, drivers INDI, index astrometry"
+    [de]="Komplett: Backend + Web-UI, Dienst, Dokumentation, INDI-Treiber, Astrometry-Indizes"
+    [es]="Completo: back-end + interfaz web, servicio, documentación, drivers INDI, índices de astrometry"
+    [it]="Completo: back-end + interfaccia web, servizio, documentazione, driver INDI, indici astrometry"
+)
+declare -A MSG_profile_minimal_desc=(
+    [en]="Minimal: backend only (you already have a frontend/INDI/astrometry set up)"
+    [fr]="Minimal : back-end seul (vous avez déjà un frontend/INDI/astrometry configuré)"
+    [de]="Minimal: nur Backend (Sie haben bereits ein Frontend/INDI/astrometry eingerichtet)"
+    [es]="Minimal: solo el back-end (ya tiene un frontend/INDI/astrometry configurado)"
+    [it]="Minimal: solo back-end (si ha già un frontend/INDI/astrometry configurato)"
+)
+declare -A MSG_profile_custom_desc=(
+    [en]="Custom: pick components individually"
+    [fr]="Personnalisé : choisir les composants individuellement"
+    [de]="Benutzerdefiniert: Komponenten einzeln auswählen"
+    [es]="Personalizado: elegir los componentes individualmente"
+    [it]="Personalizzato: scegliere i componenti singolarmente"
+)
+declare -A MSG_components_prompt=(
+    [en]="Choose what to install:"
+    [fr]="Choisissez ce qu'il faut installer :"
+    [de]="Wählen Sie, was installiert werden soll:"
+    [es]="Elija qué instalar:"
+    [it]="Scegliere cosa installare:"
+)
+declare -A MSG_comp_webui_desc=(
+    [en]="Web UI + nginx (installs ostserver-complete instead of ostserver)"
+    [fr]="Interface web + nginx (installe ostserver-complete au lieu de ostserver)"
+    [de]="Web-UI + nginx (installiert ostserver-complete statt ostserver)"
+    [es]="Interfaz web + nginx (instala ostserver-complete en lugar de ostserver)"
+    [it]="Interfaccia web + nginx (installa ostserver-complete invece di ostserver)"
+)
+declare -A MSG_comp_indidrivers_desc=(
+    [en]="INDI 3rd-party drivers (most cameras/mounts need these)"
+    [fr]="Drivers INDI tiers (la plupart des caméras/montures en ont besoin)"
+    [de]="INDI-Treiber von Drittanbietern (die meisten Kameras/Montierungen benötigen diese)"
+    [es]="Drivers INDI de terceros (la mayoría de las cámaras/monturas los necesitan)"
+    [it]="Driver INDI di terze parti (necessari alla maggior parte delle camere/montature)"
+)
+declare -A MSG_comp_astrometry_desc=(
+    [en]="Astrometry.net + base plate-solving indexes (~150 MB)"
+    [fr]="Astrometry.net + index de base pour le plate solving (~150 Mo)"
+    [de]="Astrometry.net + Basis-Indizes für das Plate Solving (~150 MB)"
+    [es]="Astrometry.net + índices base para el plate solving (~150 MB)"
+    [it]="Astrometry.net + indici di base per il plate solving (~150 MB)"
+)
+declare -A MSG_comp_documentation_desc=(
+    [en]="Documentation site (Hugo, served under /documentation/)"
+    [fr]="Site de documentation (Hugo, servi sous /documentation/)"
+    [de]="Dokumentationsseite (Hugo, ausgeliefert unter /documentation/)"
+    [es]="Sitio de documentación (Hugo, servido bajo /documentation/)"
+    [it]="Sito di documentazione (Hugo, servito sotto /documentation/)"
+)
+declare -A MSG_comp_gsc_desc=(
+    [en]="gsc (feeds INDI's CCD/Guide simulator - optional)"
+    [fr]="gsc (alimente le simulateur CCD/Guide d'INDI - optionnel)"
+    [de]="gsc (versorgt den CCD/Guide-Simulator von INDI mit Daten - optional)"
+    [es]="gsc (alimenta el simulador CCD/Guide de INDI - opcional)"
+    [it]="gsc (alimenta il simulatore CCD/Guide di INDI - opzionale)"
+)
+declare -A MSG_downloading_x=(
+    [en]="Downloading {name}..."
+    [fr]="Téléchargement de {name}..."
+    [de]="Lade {name} herunter..."
+    [es]="Descargando {name}..."
+    [it]="Download di {name} in corso..."
+)
+declare -A MSG_download_error=(
+    [en]="ERROR: {file} was not published for version '{channel}' - pick 'latest' or a more recent version."
+    [fr]="ERREUR : {file} n'a pas été publié pour la version '{channel}' - choisissez 'latest' ou une version plus récente."
+    [de]="FEHLER: {file} wurde für Version '{channel}' nicht veröffentlicht - wählen Sie 'latest' oder eine neuere Version."
+    [es]="ERROR: {file} no se publicó para la versión '{channel}' - elija 'latest' o una versión más reciente."
+    [it]="ERRORE: {file} non è stato pubblicato per la versione '{channel}' - scegliere 'latest' o una versione più recente."
+)
+declare -A MSG_installing_indi_drivers=(
+    [en]="Installing INDI 3rd-party drivers..."
+    [fr]="Installation des drivers INDI tiers..."
+    [de]="INDI-Treiber von Drittanbietern werden installiert..."
+    [es]="Instalando drivers INDI de terceros..."
+    [it]="Installazione dei driver INDI di terze parti in corso..."
+)
+declare -A MSG_no_3rdparty_bundle=(
+    [en]="No bundled third-party INDI drivers package exists for {os} - install the ones you need individually (AUR for Arch, RPM Fusion/COPR for Fedora if available)."
+    [fr]="Aucun paquet groupé de drivers INDI tiers n'existe pour {os} - installez ceux dont vous avez besoin individuellement (AUR pour Arch, RPM Fusion/COPR pour Fedora si disponible)."
+    [de]="Für {os} gibt es kein gebündeltes Paket mit INDI-Treibern von Drittanbietern - installieren Sie die benötigten einzeln (AUR für Arch, RPM Fusion/COPR für Fedora, falls verfügbar)."
+    [es]="No existe un paquete agrupado de drivers INDI de terceros para {os} - instale los que necesite individualmente (AUR para Arch, RPM Fusion/COPR para Fedora si está disponible)."
+    [it]="Per {os} non esiste un pacchetto raggruppato di driver INDI di terze parti - installare individualmente quelli necessari (AUR per Arch, RPM Fusion/COPR per Fedora se disponibile)."
+)
+declare -A MSG_no_3rdparty_bundle_upfront=(
+    [en]="Heads up: no bundled third-party INDI drivers package exists for {os}.\n\nYou'll need to install the ones you actually use individually (AUR for Arch, RPM Fusion/COPR for Fedora if available) - this script won't do it for you."
+    [fr]="Attention : aucun paquet groupé de drivers INDI tiers n'existe pour {os}.\n\nVous devrez installer individuellement ceux que vous utilisez réellement (AUR pour Arch, RPM Fusion/COPR pour Fedora si disponible) - ce script ne le fera pas pour vous."
+    [de]="Hinweis: Für {os} gibt es kein gebündeltes Paket mit INDI-Treibern von Drittanbietern.\n\nSie müssen die tatsächlich benötigten Treiber einzeln installieren (AUR für Arch, RPM Fusion/COPR für Fedora, falls verfügbar) - dieses Skript übernimmt das nicht für Sie."
+    [es]="Atención: no existe un paquete agrupado de drivers INDI de terceros para {os}.\n\nTendrá que instalar individualmente los que realmente utilice (AUR para Arch, RPM Fusion/COPR para Fedora si está disponible) - este script no lo hará por usted."
+    [it]="Attenzione: per {os} non esiste un pacchetto raggruppato di driver INDI di terze parti.\n\nSarà necessario installare individualmente quelli effettivamente utilizzati (AUR per Arch, RPM Fusion/COPR per Fedora se disponibile) - questo script non lo farà al posto vostro."
+)
+declare -A MSG_installing_astrometry_base=(
+    [en]="Installing astrometry.net + base plate-solving indexes (wide field >5°, ~152 MB)..."
+    [fr]="Installation d'astrometry.net + index de base pour le plate solving (champ large >5°, ~152 Mo)..."
+    [de]="astrometry.net + Basis-Indizes für das Plate Solving werden installiert (Weitfeld >5°, ~152 MB)..."
+    [es]="Instalando astrometry.net + índices base para el plate solving (campo amplio >5°, ~152 MB)..."
+    [it]="Installazione di astrometry.net + indici di base per il plate solving in corso (campo largo >5°, ~152 MB)..."
+)
+declare -A MSG_narrowfield_prompt=(
+    [en]="Additional astrometry.net indexes (long focal length / small sensor).\nNothing pre-selected - these can be several GB each."
+    [fr]="Index astrometry.net supplémentaires (longue focale / petit capteur).\nRien n'est présélectionné - chacun peut peser plusieurs Go."
+    [de]="Zusätzliche astrometry.net-Indizes (lange Brennweite / kleiner Sensor).\nStandardmäßig ist nichts ausgewählt - jeder kann mehrere GB groß sein."
+    [es]="Índices adicionales de astrometry.net (distancia focal larga / sensor pequeño).\nNada preseleccionado - cada uno puede pesar varios GB."
+    [it]="Indici astrometry.net aggiuntivi (focale lunga / sensore piccolo).\nNessuno preselezionato - ciascuno può pesare diversi GB."
+)
+declare -A MSG_no_index_selected=(
+    [en]="No additional index selected."
+    [fr]="Aucun index supplémentaire sélectionné."
+    [de]="Kein zusätzlicher Index ausgewählt."
+    [es]="No se seleccionó ningún índice adicional."
+    [it]="Nessun indice aggiuntivo selezionato."
+)
+declare -A MSG_downloading_index=(
+    [en]="Downloading index-{idx} (tiles 00-{last})..."
+    [fr]="Téléchargement de index-{idx} (tuiles 00-{last})..."
+    [de]="Lade index-{idx} herunter (Kacheln 00-{last})..."
+    [es]="Descargando index-{idx} (tiles 00-{last})..."
+    [it]="Download di index-{idx} in corso (tile 00-{last})..."
+)
+declare -A MSG_doc_not_published=(
+    [en]="Documentation not published for '{channel}', skipping."
+    [fr]="Documentation non publiée pour '{channel}', ignorée."
+    [de]="Dokumentation für '{channel}' nicht veröffentlicht, wird übersprungen."
+    [es]="Documentación no publicada para '{channel}', se omite."
+    [it]="Documentazione non pubblicata per '{channel}', viene ignorata."
+)
+declare -A MSG_installing_gsc=(
+    [en]="Installing gsc..."
+    [fr]="Installation de gsc..."
+    [de]="gsc wird installiert..."
+    [es]="Instalando gsc..."
+    [it]="Installazione di gsc in corso..."
+)
+declare -A MSG_enabling_ostserver=(
+    [en]="Enabling and starting ostserver..."
+    [fr]="Activation et démarrage d'ostserver..."
+    [de]="ostserver wird aktiviert und gestartet..."
+    [es]="Activando e iniciando ostserver..."
+    [it]="Attivazione e avvio di ostserver in corso..."
+)
+declare -A MSG_wiring_nginx=(
+    [en]="Wiring the real nginx config (the package only ships an example)..."
+    [fr]="Mise en place de la configuration nginx réelle (le paquet ne fournit qu'un exemple)..."
+    [de]="Die tatsächliche nginx-Konfiguration wird eingerichtet (das Paket liefert nur ein Beispiel)..."
+    [es]="Configurando nginx de verdad (el paquete solo incluye un ejemplo)..."
+    [it]="Configurazione della vera configurazione nginx in corso (il pacchetto fornisce solo un esempio)..."
+)
+declare -A MSG_opening_firewall_ports=(
+    [en]="Opening the web UI (80) and WebSocket (9624) ports in firewalld..."
+    [fr]="Ouverture des ports de l'interface web (80) et du WebSocket (9624) dans firewalld..."
+    [de]="Die Ports für die Web-UI (80) und den WebSocket (9624) werden in firewalld geöffnet..."
+    [es]="Abriendo en firewalld los puertos de la interfaz web (80) y del WebSocket (9624)..."
+    [it]="Apertura delle porte dell'interfaccia web (80) e del WebSocket (9624) in firewalld in corso..."
+)
+declare -A MSG_done_label=(
+    [en]="Done."
+    [fr]="Terminé."
+    [de]="Fertig."
+    [es]="Hecho."
+    [it]="Fatto."
+)
+declare -A MSG_web_ui_label=(
+    [en]="Web UI: {url}"
+    [fr]="Interface web : {url}"
+    [de]="Web-UI: {url}"
+    [es]="Interfaz web: {url}"
+    [it]="Interfaccia web: {url}"
+)
+declare -A MSG_documentation_label=(
+    [en]="Documentation: {url}"
+    [fr]="Documentation : {url}"
+    [de]="Dokumentation: {url}"
+    [es]="Documentación: {url}"
+    [it]="Documentazione: {url}"
+)
+declare -A MSG_fresh_install_detected=(
+    [en]="Detected: {os} {ver} ({arch}).\n\nNo previous run of this script found on this machine - let's set one up."
+    [fr]="Détecté : {os} {ver} ({arch}).\n\nAucune exécution précédente de ce script trouvée sur cette machine - configurons tout ça."
+    [de]="Erkannt: {os} {ver} ({arch}).\n\nAuf dieser Maschine wurde kein vorheriger Lauf dieses Skripts gefunden - richten wir das jetzt ein."
+    [es]="Detectado: {os} {ver} ({arch}).\n\nNo se encontró ninguna ejecución previa de este script en esta máquina - vamos a configurar una."
+    [it]="Rilevato: {os} {ver} ({arch}).\n\nNessuna esecuzione precedente di questo script trovata su questa macchina - procediamo con la configurazione."
+)
+declare -A MSG_update_found=(
+    [en]="Existing ostserver install found:\n\nSource: {source} ({channel})\nPackage: {package}\nComponents: {components}\n\nUpdating now."
+    [fr]="Installation ostserver existante détectée :\n\nSource : {source} ({channel})\nPaquet : {package}\nComposants : {components}\n\nMise à jour en cours."
+    [de]="Vorhandene ostserver-Installation gefunden:\n\nQuelle: {source} ({channel})\nPaket: {package}\nKomponenten: {components}\n\nWird jetzt aktualisiert."
+    [es]="Se encontró una instalación de ostserver existente:\n\nOrigen: {source} ({channel})\nPaquete: {package}\nComponentes: {components}\n\nActualizando ahora."
+    [it]="Trovata un'installazione di ostserver esistente:\n\nOrigine: {source} ({channel})\nPacchetto: {package}\nComponenti: {components}\n\nAggiornamento in corso."
+)
+declare -A MSG_add_more_indexes_question=(
+    [en]="Add more astrometry.net indexes?"
+    [fr]="Ajouter d'autres index astrometry.net ?"
+    [de]="Weitere astrometry.net-Indizes hinzufügen?"
+    [es]="¿Añadir más índices de astrometry.net?"
+    [it]="Aggiungere altri indici astrometry.net?"
+)
+declare -A MSG_pinned_version_notice=(
+    [en]="You're pinned to version {channel} - nothing to update there. Re-run with a fresh install if you want to switch versions."
+    [fr]="Vous êtes figé sur la version {channel} - rien à mettre à jour de ce côté. Relancez une installation neuve si vous voulez changer de version."
+    [de]="Sie sind auf Version {channel} festgelegt - dort gibt es nichts zu aktualisieren. Führen Sie eine Neuinstallation aus, wenn Sie die Version wechseln möchten."
+    [es]="Está fijado a la versión {channel} - no hay nada que actualizar ahí. Vuelva a ejecutar con una instalación nueva si desea cambiar de versión."
+    [it]="Si è fissati sulla versione {channel} - non c'è nulla da aggiornare in quel senso. Eseguire una nuova installazione se si desidera cambiare versione."
+)
+declare -A MSG_cancelled_label=(
+    [en]="Cancelled."
+    [fr]="Annulé."
+    [de]="Abgebrochen."
+    [es]="Cancelado."
+    [it]="Annullato."
+)
 
 # ---------------------------------------------------------------------
 # whiptail helpers - thin wrappers so the rest of the script reads as
@@ -48,14 +445,14 @@ wt_yesno() { whiptail --title "ostserver setup" --yesno "$1" 12 78; }
 wt_menu() {
     local prompt="$1"; shift
     whiptail --title "ostserver setup" --menu "$prompt" 20 78 10 "$@" 3>&1 1>&2 2>&3 \
-        || { echo "Cancelled." >&2; exit 1; }
+        || { echo "$(t cancelled_label)" >&2; exit 1; }
 }
 
 # wt_checklist <prompt> <tag1> <item1> <ON|OFF> [...] -> prints chosen tags
 wt_checklist() {
     local prompt="$1"; shift
     whiptail --title "ostserver setup" --checklist "$prompt" 20 78 10 "$@" 3>&1 1>&2 2>&3 \
-        || { echo "Cancelled." >&2; exit 1; }
+        || { echo "$(t cancelled_label)" >&2; exit 1; }
 }
 
 # ---------------------------------------------------------------------
@@ -87,8 +484,8 @@ check_supported_matrix()
     esac
 
     if [ "${SUPPORT_LEVEL}" = "unsupported" ]; then
-        echo "This installer only supports Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) and Arch (amd64)." >&2
-        echo "Detected: ${OS_ID} ${OS_VERSION_ID} (${ARCH})." >&2
+        echo "$(t unsupported_os)" >&2
+        echo "$(t unsupported_detected os="${OS_ID}" ver="${OS_VERSION_ID}" arch="${ARCH}")" >&2
         exit 1
     fi
 }
@@ -153,15 +550,15 @@ preflight_checks()
     local warnings=""
 
     if is_ostserver_already_installed; then
-        warnings="${warnings}- ostserver (or ostserver-complete) is already installed on this machine, outside of this script (no previous run recorded here). Continuing will reinstall/upgrade it - your existing ~/.ost/ostserver.parms is not touched by that.\n\n"
+        warnings="${warnings}$(t preflight_ostserver_warning)"
     fi
 
     if is_nginx_already_installed; then
-        warnings="${warnings}- nginx is already installed. The \"complete\" profile adds its own site alongside whatever nginx already serves - check for a conflict (default_server, same port) before confirming that profile.\n\n"
+        warnings="${warnings}$(t preflight_nginx_warning)"
     fi
 
     if is_port80_in_use; then
-        warnings="${warnings}- something is already listening on port 80. nginx (if this install adds it) may fail to start until that's freed.\n\n"
+        warnings="${warnings}$(t preflight_port80_warning)"
     fi
 
     # set -e note: this function's own return status is whatever its
@@ -171,7 +568,7 @@ preflight_checks()
     # in do_fresh_install(), that silently killed the whole script right
     # after the very first dialog. Caught live on real Fedora hardware.
     if [ -n "${warnings}" ]; then
-        wt_msg "Before we start, a couple of things worth knowing about this machine:\n\n${warnings}Nothing has been changed yet - this is only a heads-up."
+        wt_msg "$(t preflight_header warnings="${warnings}")"
     fi
     true
 }
@@ -226,36 +623,36 @@ choose_source_and_channel()
             SOURCE="ppa"
             ;;
         ppa-or-gitlab)
-            SOURCE=$(wt_menu "Where should the ostserver package come from?" \
-                gitlab "GitLab registry (our own .deb, manual updates via this script)" \
-                ppa    "Launchpad PPA (apt-managed, auto-updates with apt upgrade)")
+            SOURCE=$(wt_menu "$(t source_prompt)" \
+                gitlab "$(t source_gitlab_desc)" \
+                ppa    "$(t source_ppa_desc)")
             ;;
     esac
 
     if [ "${SOURCE}" = "gitlab" ]; then
         local choice
-        choice=$(wt_menu "Which version?" \
-            latest "Latest (rolling release, recommended)" \
-            pick   "Pick a specific released version")
+        choice=$(wt_menu "$(t version_prompt)" \
+            latest "$(t version_latest_desc)" \
+            pick   "$(t version_pick_desc)")
         if [ "${choice}" = "pick" ]; then
             local tags menu_args=()
             tags=$(fetch_gitlab_tags)
             if [ -z "${tags}" ]; then
-                wt_msg "Could not reach the GitLab tag list - falling back to latest."
+                wt_msg "$(t tags_unreachable)"
                 CHANNEL="latest"
             else
-                while IFS= read -r t; do
-                    menu_args+=("$t" "version $t")
+                while IFS= read -r tag; do
+                    menu_args+=("$tag" "$(t version_item_desc tag="$tag")")
                 done <<< "${tags}"
-                CHANNEL=$(wt_menu "Pick a version:" "${menu_args[@]}")
+                CHANNEL=$(wt_menu "$(t pick_version_prompt)" "${menu_args[@]}")
             fi
         else
             CHANNEL="latest"
         fi
     else
-        CHANNEL=$(wt_menu "Which Launchpad channel?" \
-            ostserver       "Stable (ppa:gehelem/ostserver)" \
-            ostserver-daily "Daily builds (ppa:gehelem/ostserver-daily)")
+        CHANNEL=$(wt_menu "$(t channel_prompt)" \
+            ostserver       "$(t channel_stable_desc)" \
+            ostserver-daily "$(t channel_daily_desc)")
     fi
 }
 
@@ -265,10 +662,10 @@ choose_source_and_channel()
 choose_profile()
 {
     local profile
-    profile=$(wt_menu "What do you want to install?" \
-        complete "Complete: backend + web UI, service, docs, INDI drivers, astrometry indexes" \
-        minimal  "Minimal: backend only (you already have a frontend/INDI/astrometry set up)" \
-        custom   "Custom: pick components individually")
+    profile=$(wt_menu "$(t profile_prompt)" \
+        complete "$(t profile_complete_desc)" \
+        minimal  "$(t profile_minimal_desc)" \
+        custom   "$(t profile_custom_desc)")
 
     case "${profile}" in
         complete)
@@ -282,15 +679,15 @@ choose_profile()
             ;;
         custom)
             local items=(
-                webui    "Web UI + nginx (installs ostserver-complete instead of ostserver)" ON
-                indi-drivers "INDI 3rd-party drivers (most cameras/mounts need these)" ON
-                astrometry   "Astrometry.net + base plate-solving indexes (~150 MB)" ON
-                documentation "Documentation site (Hugo, served under /documentation/)" ON
+                webui    "$(t comp_webui_desc)" ON
+                indi-drivers "$(t comp_indidrivers_desc)" ON
+                astrometry   "$(t comp_astrometry_desc)" ON
+                documentation "$(t comp_documentation_desc)" ON
             )
             if [ "${OS_ID}" != "ubuntu" ]; then
-                items+=(gsc "gsc (feeds INDI's CCD/Guide simulator - optional)" OFF)
+                items+=(gsc "$(t comp_gsc_desc)" OFF)
             fi
-            COMPONENTS=$(wt_checklist "Choose what to install:" "${items[@]}")
+            COMPONENTS=$(wt_checklist "$(t components_prompt)" "${items[@]}")
             COMPONENTS="${COMPONENTS//\"/}"
             if has_component "webui"; then
                 PACKAGE="ostserver-complete"
@@ -331,9 +728,9 @@ download_gitlab_package()
     # straight to stdout, not stderr the way classic wget1 does. -q
     # silences it outright instead of guessing which stream it prefers -
     # our own line above already tells the user what's happening.
-    echo "Downloading ${file}..." >&2
+    echo "$(t downloading_x name="${file}")" >&2
     if ! wget -q --output-document="${file}" "${url}"; then
-        echo "ERROR: ${file} was not published for version '${channel}' - pick 'latest' or a more recent version." >&2
+        echo "$(t download_error file="${file}" channel="${channel}")" >&2
         exit 1
     fi
     echo "${file}"
@@ -408,7 +805,7 @@ install_indi_drivers()
 {
     case "${OS_ID}" in
         ubuntu)
-            echo "Installing INDI 3rd-party drivers..."
+            echo "$(t installing_indi_drivers)"
             sudo apt install -y indi-3rdparty-libs indi-3rdparty-drivers
             ;;
         fedora|arch)
@@ -428,14 +825,14 @@ install_indi_drivers()
             # the scrollback at the point it's actually relevant, in red
             # so it still stands out if someone's reading the log after
             # the fact rather than watching live.
-            echo -e "\033[0;31mNo bundled third-party INDI drivers package exists for ${OS_ID} - install the ones you need individually (AUR for Arch, RPM Fusion/COPR for Fedora if available).\033[0m"
+            echo -e "\033[0;31m$(t no_3rdparty_bundle os="${OS_ID}")\033[0m"
             ;;
     esac
 }
 
 install_astrometry_base()
 {
-    echo "Installing astrometry.net + base plate-solving indexes (wide field >5°, ~152 MB)..."
+    echo "$(t installing_astrometry_base)"
     case "${OS_ID}" in
         ubuntu) sudo apt install -y astrometry.net ;;
         fedora)
@@ -476,7 +873,7 @@ choose_narrowfield_indexes()
 {
     local choices
     choices=$(whiptail --title "ostserver setup" \
-        --checklist "Additional astrometry.net indexes (long focal length / small sensor).\nNothing pre-selected - these can be several GB each." \
+        --checklist "$(t narrowfield_prompt)" \
         20 78 8 \
         "4207" "22'-30'    ~158 MB  (12 files)" OFF \
         "4206" "16'-22'    ~313 MB  (12 files)" OFF \
@@ -495,7 +892,7 @@ choose_narrowfield_indexes()
 download_narrowfield_indexes()
 {
     if [ "${#SELECTED_INDEXES[@]}" -eq 0 ]; then
-        echo "No additional index selected."
+        echo "$(t no_index_selected)"
         return
     fi
     for idx in "${SELECTED_INDEXES[@]}"; do
@@ -504,7 +901,7 @@ download_narrowfield_indexes()
             4200|4201|4202|4203|4204) last=47 ;;
             *)                        last=11 ;;
         esac
-        echo "Downloading index-${idx} (tiles 00-${last})..."
+        echo "$(t downloading_index idx="${idx}" last="${last}")"
         for i in $(seq -w 0 "${last}"); do
             sudo wget -nc -q -P /usr/share/astrometry "http://data.astrometry.net/4200/index-${idx}-${i}.fits"
         done
@@ -518,12 +915,12 @@ install_documentation()
     local doc_url="${GENERIC_REGISTRY}/${channel}/${channel}/${doc_file}"
     local doc_dest="/var/www/pilost/documentation"
 
-    echo "Downloading ${doc_file}..."
+    echo "$(t downloading_x name="${doc_file}")"
     if wget --output-document="${doc_file}" "${doc_url}" 2>/dev/null; then
         sudo mkdir -p "${doc_dest}"
         sudo tar -xzf "${doc_file}" -C "${doc_dest}"
     else
-        echo "Documentation not published for '${channel}', skipping."
+        echo "$(t doc_not_published channel="${channel}")"
     fi
 }
 
@@ -539,7 +936,7 @@ install_gsc()
         arch)   pkg="gsc_arch_x86_64.pkg.tar.zst" ;;
         *)      return ;;
     esac
-    echo "Installing gsc..."
+    echo "$(t installing_gsc)"
     wget --output-document="${pkg}" "${GENERIC_REGISTRY}/gsc/1.2/${pkg}"
     case "${OS_ID}" in
         fedora) sudo dnf install -y "./${pkg}" ;;
@@ -555,11 +952,11 @@ install_gsc()
 # "webui" component (ostserver-complete) is actually installed.
 wire_nginx_arch()
 {
-    echo "Enabling and starting ostserver..."
+    echo "$(t enabling_ostserver)"
     sudo systemctl daemon-reload
     sudo systemctl enable --now ostserver.service
 
-    echo "Wiring the real nginx config (the package only ships an example)..."
+    echo "$(t wiring_nginx)"
     sudo pacman -S --needed --noconfirm nginx
     local conf=/etc/nginx/nginx.conf
     if ! grep -q 'include /etc/nginx/conf\.d/\*\.conf;' "${conf}" 2>/dev/null; then
@@ -573,11 +970,11 @@ wire_nginx_arch()
 
 wire_nginx_fedora()
 {
-    echo "Enabling and starting ostserver..."
+    echo "$(t enabling_ostserver)"
     sudo systemctl daemon-reload
     sudo systemctl enable --now ostserver.service
 
-    echo "Wiring the real nginx config (the package only ships an example)..."
+    echo "$(t wiring_nginx)"
     sudo dnf install -y nginx
     # Fedora's stock nginx.conf has its own default "server_name _;"
     # block built directly into the main file - conf.d loads after it
@@ -606,7 +1003,7 @@ wire_nginx_fedora()
     sudo systemctl enable --now nginx.service
     sudo systemctl reload nginx.service
 
-    echo "Opening the web UI (80) and WebSocket (9624) ports in firewalld..."
+    echo "$(t opening_firewall_ports)"
     sudo firewall-cmd --add-port=80/tcp --add-port=9624/tcp --permanent
     sudo firewall-cmd --reload
 }
@@ -617,14 +1014,14 @@ print_summary()
     this_machine="$(hostname -I 2>/dev/null | awk '{print $1}')"
     this_machine="${this_machine:-$(hostname)}"
     echo ""
-    echo "Done."
-    echo "Web UI: http://${this_machine}/"
+    echo "$(t done_label)"
+    echo "$(t web_ui_label url="http://${this_machine}/")"
     # Same set -e trap as preflight_checks() above: without the trailing
     # "true", a profile without the documentation component would make
     # this function - and whatever bare-called it last - return failure
     # and die silently right here.
     if has_component "documentation"; then
-        echo "Documentation: http://${this_machine}/documentation/"
+        echo "$(t documentation_label url="http://${this_machine}/documentation/")"
     fi
     true
 }
@@ -634,7 +1031,7 @@ print_summary()
 # ---------------------------------------------------------------------
 do_fresh_install()
 {
-    wt_msg "Detected: ${OS_ID} ${OS_VERSION_ID} (${ARCH}).\n\nNo previous run of this script found on this machine - let's set one up."
+    wt_msg "$(t fresh_install_detected os="${OS_ID}" ver="${OS_VERSION_ID}" arch="${ARCH}")"
     preflight_checks
 
     # Every question up front, nothing left to ask once the actual
@@ -646,7 +1043,7 @@ do_fresh_install()
     # (Gilles: the warning only appeared after everything else had
     # already installed, easy to miss scrolling by).
     if [ "${OS_ID}" != "ubuntu" ] && has_component "indi-drivers"; then
-        wt_msg "Heads up: no bundled third-party INDI drivers package exists for ${OS_ID}.\n\nYou'll need to install the ones you actually use individually (AUR for Arch, RPM Fusion/COPR for Fedora if available) - this script won't do it for you."
+        wt_msg "$(t no_3rdparty_bundle_upfront os="${OS_ID}")"
     fi
     has_component "astrometry" && choose_narrowfield_indexes
 
@@ -684,12 +1081,12 @@ do_fresh_install()
 do_update()
 {
     load_state
-    wt_msg "Existing ostserver install found:\n\nSource: ${SOURCE} (${CHANNEL})\nPackage: ${PACKAGE}\nComponents: ${COMPONENTS:-none}\n\nUpdating now."
+    wt_msg "$(t update_found source="${SOURCE}" channel="${CHANNEL}" package="${PACKAGE}" components="${COMPONENTS:-none}")"
 
     # Question up front, same reasoning as do_fresh_install(): nothing
     # left to ask once the actual update work starts below.
     local add_indexes="no"
-    if wt_yesno "Add more astrometry.net indexes?"; then
+    if wt_yesno "$(t add_more_indexes_question)"; then
         add_indexes="yes"
         choose_narrowfield_indexes
     fi
@@ -702,7 +1099,7 @@ do_update()
             file=$(download_gitlab_package "${PACKAGE}" "${CHANNEL}")
             install_package_file "${file}"
         else
-            wt_msg "You're pinned to version ${CHANNEL} - nothing to update there. Re-run with a fresh install if you want to switch versions."
+            wt_msg "$(t pinned_version_notice channel="${CHANNEL}")"
         fi
     else
         # apt upgrade covers it - the package is already tracking
@@ -717,6 +1114,7 @@ do_update()
 
 main()
 {
+    detect_locale
     detect_os
     check_supported_matrix
     ensure_whiptail
