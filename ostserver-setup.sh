@@ -297,19 +297,26 @@ declare -A MSG_installing_indi_drivers=(
     [es]="Instalando drivers INDI de terceros..."
     [it]="Installazione dei driver INDI di terze parti in corso..."
 )
+declare -A MSG_building_aur_pkg=(
+    [en]="Building {pkg} from AUR (compiles real code, can take a while)..."
+    [fr]="Compilation de {pkg} depuis AUR (compile du vrai code, peut prendre du temps)..."
+    [de]="{pkg} wird aus dem AUR kompiliert (echter Code, kann eine Weile dauern)..."
+    [es]="Compilando {pkg} desde AUR (compila código real, puede tardar un poco)..."
+    [it]="Compilazione di {pkg} da AUR (compila codice reale, può richiedere un po' di tempo)..."
+)
 declare -A MSG_no_3rdparty_bundle=(
-    [en]="No bundled third-party INDI drivers package exists for {os} - install the ones you need individually (AUR for Arch, RPM Fusion/COPR for Fedora if available)."
-    [fr]="Aucun paquet groupé de drivers INDI tiers n'existe pour {os} - installez ceux dont vous avez besoin individuellement (AUR pour Arch, RPM Fusion/COPR pour Fedora si disponible)."
-    [de]="Für {os} gibt es kein gebündeltes Paket mit INDI-Treibern von Drittanbietern - installieren Sie die benötigten einzeln (AUR für Arch, RPM Fusion/COPR für Fedora, falls verfügbar)."
-    [es]="No existe un paquete agrupado de drivers INDI de terceros para {os} - instale los que necesite individualmente (AUR para Arch, RPM Fusion/COPR para Fedora si está disponible)."
-    [it]="Per {os} non esiste un pacchetto raggruppato di driver INDI di terze parti - installare individualmente quelli necessari (AUR per Arch, RPM Fusion/COPR per Fedora se disponibile)."
+    [en]="No verified third-party INDI drivers package exists for {os} - install the ones you need individually (RPM Fusion/COPR if available)."
+    [fr]="Aucun paquet vérifié de drivers INDI tiers n'existe pour {os} - installez ceux dont vous avez besoin individuellement (RPM Fusion/COPR si disponible)."
+    [de]="Für {os} gibt es kein verifiziertes Paket mit INDI-Treibern von Drittanbietern - installieren Sie die benötigten einzeln (RPM Fusion/COPR, falls verfügbar)."
+    [es]="No existe un paquete verificado de drivers INDI de terceros para {os} - instale los que necesite individualmente (RPM Fusion/COPR si está disponible)."
+    [it]="Per {os} non esiste un pacchetto verificato di driver INDI di terze parti - installare individualmente quelli necessari (RPM Fusion/COPR se disponibile)."
 )
 declare -A MSG_no_3rdparty_bundle_upfront=(
-    [en]="Heads up: no bundled third-party INDI drivers package exists for {os}.\n\nYou'll need to install the ones you actually use individually (AUR for Arch, RPM Fusion/COPR for Fedora if available) - this script won't do it for you."
-    [fr]="Attention : aucun paquet groupé de drivers INDI tiers n'existe pour {os}.\n\nVous devrez installer individuellement ceux que vous utilisez réellement (AUR pour Arch, RPM Fusion/COPR pour Fedora si disponible) - ce script ne le fera pas pour vous."
-    [de]="Hinweis: Für {os} gibt es kein gebündeltes Paket mit INDI-Treibern von Drittanbietern.\n\nSie müssen die tatsächlich benötigten Treiber einzeln installieren (AUR für Arch, RPM Fusion/COPR für Fedora, falls verfügbar) - dieses Skript übernimmt das nicht für Sie."
-    [es]="Atención: no existe un paquete agrupado de drivers INDI de terceros para {os}.\n\nTendrá que instalar individualmente los que realmente utilice (AUR para Arch, RPM Fusion/COPR para Fedora si está disponible) - este script no lo hará por usted."
-    [it]="Attenzione: per {os} non esiste un pacchetto raggruppato di driver INDI di terze parti.\n\nSarà necessario installare individualmente quelli effettivamente utilizzati (AUR per Arch, RPM Fusion/COPR per Fedora se disponibile) - questo script non lo farà al posto vostro."
+    [en]="Heads up: no verified third-party INDI drivers package exists for {os}.\n\nYou'll need to install the ones you actually use individually (RPM Fusion/COPR if available) - this script won't do it for you."
+    [fr]="Attention : aucun paquet vérifié de drivers INDI tiers n'existe pour {os}.\n\nVous devrez installer individuellement ceux que vous utilisez réellement (RPM Fusion/COPR si disponible) - ce script ne le fera pas pour vous."
+    [de]="Hinweis: Für {os} gibt es kein verifiziertes Paket mit INDI-Treibern von Drittanbietern.\n\nSie müssen die tatsächlich benötigten Treiber einzeln installieren (RPM Fusion/COPR, falls verfügbar) - dieses Skript übernimmt das nicht für Sie."
+    [es]="Atención: no existe un paquete verificado de drivers INDI de terceros para {os}.\n\nTendrá que instalar individualmente los que realmente utilice (RPM Fusion/COPR si está disponible) - este script no lo hará por usted."
+    [it]="Attenzione: per {os} non esiste un pacchetto verificato di driver INDI di terze parti.\n\nSarà necessario installare individualmente quelli effettivamente utilizzati (RPM Fusion/COPR se disponibile) - questo script non lo farà al posto vostro."
 )
 declare -A MSG_installing_astrometry_base=(
     [en]="Installing astrometry.net + base plate-solving indexes (wide field >5°, ~152 MB)..."
@@ -808,18 +815,38 @@ install_indi_drivers()
             echo "$(t installing_indi_drivers)"
             sudo apt install -y indi-3rdparty-libs indi-3rdparty-drivers
             ;;
-        fedora|arch)
+        arch)
+            # indi-3rdparty-drivers (AUR, maintainer astromatto) builds
+            # straight from the official indilib/indi-3rdparty source
+            # tarball - same upstream as the Debian/Fedora packages,
+            # confirmed by reading its actual PKGBUILD. It depends on a
+            # second AUR-only package, indi-3rdparty-libs, which pacman
+            # cannot resolve on its own (no AUR dependency resolution
+            # without a helper) - build and install that one first.
+            # Everything else in its own depends[] (dfu-util, fxload,
+            # gpsd, libdc1394, limesuite, urjtag, zeromq) is in the
+            # official repos, pacman -U pulls those in by itself.
+            sudo pacman -S --needed --noconfirm base-devel git
+            local pkg dir
+            for pkg in indi-3rdparty-libs indi-3rdparty-drivers; do
+                echo "$(t building_aur_pkg pkg="${pkg}")"
+                dir=$(mktemp -d)
+                git clone "https://aur.archlinux.org/${pkg}.git" "${dir}"
+                (cd "${dir}" && makepkg -si --noconfirm)
+                rm -rf "${dir}"
+            done
+            ;;
+        fedora)
             # Unlike Ubuntu's indi-3rdparty-libs/indi-3rdparty-drivers
             # (real packages, confirmed - see documentation/content/
-            # install/fresh.en.md), no equivalent bundle exists here:
-            # the old per-distro scripts this one replaced never
-            # attempted this either (see quick-arch.en.md/
-            # quick-fedora.en.md, silent on third-party drivers) - Arch
-            # has no such pacman package at all (AUR only, one driver
-            # at a time), and no RPM Fusion/dnf equivalent name for
-            # Fedora has actually been verified. Saying so beats
-            # guessing a package name that fails or silently installs
-            # nothing.
+            # install/fresh.en.md) and unlike Arch's own AUR build above
+            # (also confirmed, by reading its actual PKGBUILD), no
+            # verified equivalent exists here: the old per-distro script
+            # this one replaced never attempted it either (see
+            # quick-fedora.en.md, silent on third-party drivers), and no
+            # RPM Fusion/COPR package name has actually been checked.
+            # Saying so beats guessing a package name that fails or
+            # silently installs nothing.
             # Already surfaced up front as a blocking dialog (see
             # do_fresh_install()) - this is just the same fact left in
             # the scrollback at the point it's actually relevant, in red
@@ -1041,8 +1068,10 @@ do_fresh_install()
     # Shown immediately, not buried 15 minutes into package manager
     # output once install_indi_drivers() actually runs - caught live
     # (Gilles: the warning only appeared after everything else had
-    # already installed, easy to miss scrolling by).
-    if [ "${OS_ID}" != "ubuntu" ] && has_component "indi-drivers"; then
+    # already installed, easy to miss scrolling by). Arch gets its own
+    # real AUR build now (see install_indi_drivers()) - only Fedora
+    # still has nothing verified.
+    if [ "${OS_ID}" = "fedora" ] && has_component "indi-drivers"; then
         wt_msg "$(t no_3rdparty_bundle_upfront os="${OS_ID}")"
     fi
     has_component "astrometry" && choose_narrowfield_indexes
