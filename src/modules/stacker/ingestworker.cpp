@@ -125,7 +125,7 @@ constexpr float kHotPixelRatio = 2.0f;
 
 void removeHotPixels(cv::Mat &mono)
 {
-    cv::Mat kernel = (cv::Mat_<float>(3, 3) << 1, 1, 1, 1, 0, 1, 1, 1, 1) / 8.0f;
+    cv::Mat kernel = cv::Mat_<float>({3, 3}, {1, 1, 1, 1, 0, 1, 1, 1, 1}) / 8.0f;
     cv::Mat means;
     cv::filter2D(mono, means, CV_32F, kernel, cv::Point(-1, -1), 0, cv::BORDER_CONSTANT);
 
