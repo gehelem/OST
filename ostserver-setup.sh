@@ -298,9 +298,23 @@ install_prereqs()
             sudo add-apt-repository -y ppa:mutlaqja/ppa
             sudo add-apt-repository -y universe
             sudo apt update
+            # ostserver's own Depends only ever covers libindi1 (it
+            # links against it, so dpkg's shlibs:Depends picks it up
+            # automatically) - indiserver itself is a separate process
+            # this execs, never linked against, so nothing ever pulls
+            # in indi-bin (the package that actually provides it)
+            # automatically. Without this, --indiserver=Y has nothing
+            # to start on a genuinely fresh machine.
+            sudo apt-get install -y indi-bin
             ;;
         fedora)
             sudo dnf install -y wget >/dev/null 2>&1 || true
+            # Same reasoning as indi-bin above, Fedora side: the RPM's
+            # own auto-detected Requires doesn't reliably pull libindi
+            # in (confirmed in the old install-latest-complete-fedora.sh,
+            # which always installed it alongside the package explicitly
+            # for the same reason).
+            sudo dnf install -y libindi >/dev/null 2>&1 || true
             ;;
         arch)
             sudo pacman -S --needed --noconfirm wget
@@ -323,11 +337,25 @@ install_from_ppa()
 # ---------------------------------------------------------------------
 install_indi_drivers()
 {
-    echo "Installing INDI 3rd-party drivers..."
     case "${OS_ID}" in
-        ubuntu) sudo apt install -y indi-3rdparty-libs indi-3rdparty-drivers ;;
-        fedora) sudo dnf install -y indi-3rdparty-libs indi-3rdparty-drivers libindi ;;
-        arch)   sudo pacman -S --needed --noconfirm indi-3rdparty ;;
+        ubuntu)
+            echo "Installing INDI 3rd-party drivers..."
+            sudo apt install -y indi-3rdparty-libs indi-3rdparty-drivers
+            ;;
+        fedora|arch)
+            # Unlike Ubuntu's indi-3rdparty-libs/indi-3rdparty-drivers
+            # (real packages, confirmed - see documentation/content/
+            # install/fresh.en.md), no equivalent bundle exists here:
+            # the old per-distro scripts this one replaced never
+            # attempted this either (see quick-arch.en.md/
+            # quick-fedora.en.md, silent on third-party drivers) - Arch
+            # has no such pacman package at all (AUR only, one driver
+            # at a time), and no RPM Fusion/dnf equivalent name for
+            # Fedora has actually been verified. Saying so beats
+            # guessing a package name that fails or silently installs
+            # nothing.
+            echo "No bundled third-party INDI drivers package exists for ${OS_ID} - install the ones you need individually (AUR for Arch, RPM Fusion/COPR for Fedora if available)."
+            ;;
     esac
 }
 
