@@ -1330,23 +1330,11 @@ export function mount(client, moduleName) {
       // verification technique).
       quickNavEntries.push({ id: "location", label: mod.properties.location.label || "Site", icon: "location_on", iconOnly: true });
     }
-    // navigator.cpp's own "mountposition" mirror of EQUATORIAL_EOD_COORD
-    // was removed as redundant with giveMeMountControls()'s own mirror
-    // (issue #284) - this now points at that one instead. Its key is
-    // prefixed with whatever device is currently "devices.mount", so it's
-    // recomputed here rather than assumed fixed - safe because build()
-    // itself re-runs on every module update (mount() own doc comment,
-    // above), picking this back up whenever the mount device changes.
-    const mountDeviceName = mod.properties.devices && mod.properties.devices.elements.mount
-                             && mod.properties.devices.elements.mount.value;
-    const mountPosKey = mountDeviceName ? mountDeviceName + "EQUATORIAL_EOD_COORD" : null;
-    if (mountPosKey && has(mountPosKey)) {
-      const b = Panels.make({ id: "mountposition", title: mod.properties[mountPosKey].label || "Mount", x: 20, y: 774, w: 260, collapsed: true });
-      // framed:false - same reasoning as "location" just above (Gilles,
-      // 2026-10-03: "idem sur 'mount position'").
-      b.appendChild(track(renderProperty(client, moduleName, mountPosKey, { framed: false })));
-      quickNavEntries.push({ id: "mountposition", label: "Mount" });
-    }
+    // navigator.cpp's own "mountposition" mirror of EQUATORIAL_EOD_COORD,
+    // and the panel that showed it here, were removed as redundant with
+    // the Mount Controls panel just added above (its own Advanced section
+    // shows the same giveMeMountControls() mirror of EQUATORIAL_EOD_COORD -
+    // Gilles, 2026-11-19: "ancien panneau mount... redondant").
 
     // No "Other" catch-all any more (Gilles, 2026-10-03: "enleve le
     // 'other' et la fenetre", same request already applied to guider.js -
@@ -1376,13 +1364,12 @@ export function mount(client, moduleName) {
 // narrower at a sixth since it has no wide content to need more - fits
 // the column's own default right-edge anchor without an xFrac override,
 // unlike guider/focus's half-width right-column panel.
-// location/mountposition/mosaicDefinition stay hidden, same idea as
-// guider's "analyse"/focus's "image-stats".
+// location/mosaicDefinition stay hidden, same idea as guider's
+// "analyse"/focus's "image-stats".
 export const PANEL_LAYOUT = {
   actions: { col: 0, order: 0, wFrac: 1 / 4, hFrac: 1 / 4 },
   search: { col: 0, order: 1, wFrac: 1 / 4 },
   settings: { col: 1, order: 0, wFrac: 1 / 6 },
   location: { hidden: true },
-  mountposition: { hidden: true },
   mosaicDefinition: { hidden: true },
 };
