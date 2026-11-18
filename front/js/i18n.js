@@ -68,6 +68,7 @@ const STRINGS = {
   "common.saveAsNewProfile": { en: "Save as a new profile", fr: "Enregistrer sous un nouveau nom", de: "Als neues Profil speichern", it: "Salva come nuovo profilo", es: "Guardar como nuevo perfil" },
   "common.chooseProfile": { en: "(choose)", fr: "(choisir)", de: "(auswählen)", it: "(scegli)", es: "(elegir)" },
   "common.noProfilesYet": { en: "(none yet)", fr: "(aucun pour l'instant)", de: "(noch keine)", it: "(nessuno ancora)", es: "(ninguno aún)" },
+  "common.notAvailable": { en: "Not available", fr: "Non disponible", de: "Nicht verfügbar", it: "Non disponibile", es: "No disponible" },
 
   // ---- INDI-style property/element status words (dom.js) -----------------
   "status.standby": { en: "Standby", fr: "En attente", de: "Bereit", it: "Standby", es: "En espera" },
@@ -314,6 +315,10 @@ const STRINGS = {
 
   // ---- templates/parkmanager.js ---------------------------------------------
   "parkmanager.tracking": { en: "Tracking", fr: "Suivi", de: "Nachführung", it: "Inseguimento", es: "Seguimiento" },
+
+  // ---- mountcontrolpanel.js --------------------------------------------------
+  "mountcontrols.title": { en: "Mount controls", fr: "Contrôles monture", de: "Montierungssteuerung", it: "Controlli montatura", es: "Controles de montura" },
+  "mountcontrols.advanced": { en: "Advanced", fr: "Avancé", de: "Erweitert", it: "Avanzate", es: "Avanzado" },
 
   // ---- templates/focus.js --------------------------------------------------
   "focus.focusCurve": { en: "Focus curve", fr: "Courbe de mise au point", de: "Fokuskurve", it: "Curva di messa a fuoco", es: "Curva de enfoque" },

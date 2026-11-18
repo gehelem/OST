@@ -57,6 +57,16 @@
 .toggle-btn { min-width: 52px; justify-content: center; }
 .toggle-btn.active { background: var(--accent-subtle); border-color: var(--accent); color: var(--accent-strong); box-shadow: 0 0 10px var(--accent-faint); }
 
+/* mountcontrolpanel.js's own N/S/E/W compass cross - a 3x3 grid, directions
+   on the four edge cells, a plain icon (no click handler) in the center. */
+.mount-controls-basic { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.mount-nsew { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 4px; }
+.mount-nsew-n { grid-column: 2; grid-row: 1; }
+.mount-nsew-w { grid-column: 1; grid-row: 2; }
+.mount-nsew-center { grid-column: 2; grid-row: 2; display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.mount-nsew-e { grid-column: 3; grid-row: 2; }
+.mount-nsew-s { grid-column: 2; grid-row: 3; }
+
 /* -------------------------------------------------------------- inputs */
 .field-input {
   background: var(--bg-input); border: 1px solid var(--border); color: var(--text);

@@ -43,6 +43,7 @@ import { sunAltitudeCurve, altitudeCurve, mosaicTileCenterRaDec } from "../sky-p
 import { t } from "../i18n.js";
 import { mediaUrl } from "../../core/index.js";
 import { showToast } from "../toast.js";
+import { buildMountControlsPanel } from "../mountcontrolpanel.js";
 
 function fmtDeg(v) { return v.toFixed(3) + "°"; }
 function fmtHours(raDeg) {
@@ -1237,6 +1238,14 @@ export function mount(client, moduleName) {
     const searchPanel = Panels.make({ id: "search", title: t("navigator.search"), x: 340, y: 580, w: 340, collapsed: true });
     searchPanel.appendChild(track(buildSearchPanel(client, moduleName, sky.engine, selection.onSelect)));
     quickNavEntries.push({ id: "search", label: t("navigator.search"), icon: "search", iconOnly: true });
+
+    // Mount controls (issue #284) - reusable panel body (mountcontrolpanel.js),
+    // built on giveMeMountControls()'s own generic mirror rather than a
+    // bespoke navigator-only property, so the same component can be wired
+    // into parkmanager.js later too.
+    const mountControlsPanel = Panels.make({ id: "mountcontrols", title: t("mountcontrols.title"), x: 340, y: 92, w: 260, collapsed: true });
+    mountControlsPanel.appendChild(track(buildMountControlsPanel(client, moduleName)));
+    quickNavEntries.push({ id: "mountcontrols", label: t("mountcontrols.title"), icon: "gamepad", iconOnly: true });
 
     if (sky.engine) {
       const settingsPanel = Panels.make({ id: "settings", title: t("navigator.displaySettings"), x: 660, y: 92, w: 260 });
