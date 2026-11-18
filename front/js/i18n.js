@@ -319,6 +319,10 @@ const STRINGS = {
   // ---- mountcontrolpanel.js --------------------------------------------------
   "mountcontrols.title": { en: "Mount controls", fr: "Contrôles monture", de: "Montierungssteuerung", it: "Controlli montatura", es: "Controles de montura" },
   "mountcontrols.advanced": { en: "Advanced", fr: "Avancé", de: "Erweitert", it: "Avanzate", es: "Avanzado" },
+  "mountcontrols.tracking": { en: "Tracking", fr: "Suivi", de: "Nachführung", it: "Inseguimento", es: "Seguimiento" },
+  "mountcontrols.pierSide": { en: "Pier side", fr: "Côté du pilier", de: "Säulenseite", it: "Lato colonna", es: "Lado del pilar" },
+  "mountcontrols.pierWest": { en: "West (pointing east)", fr: "Ouest (pointant à l'est)", de: "West (zeigt nach Osten)", it: "Ovest (punta a est)", es: "Oeste (apunta al este)" },
+  "mountcontrols.pierEast": { en: "East (pointing west)", fr: "Est (pointant à l'ouest)", de: "Ost (zeigt nach Westen)", it: "Est (punta a ovest)", es: "Este (apunta al oeste)" },
 
   // ---- templates/focus.js --------------------------------------------------
   "focus.focusCurve": { en: "Focus curve", fr: "Courbe de mise au point", de: "Fokuskurve", it: "Curva di messa a fuoco", es: "Curva de enfoque" },

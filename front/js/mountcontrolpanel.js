@@ -9,10 +9,17 @@
 // Two sections (Gilles, 2026-11-19): a basic one, always visible - N/S/E/W
 // in a compass cross (TELESCOPE_MOTION_NS/WE combined into one widget,
 // custom-laid-out since the generic renderer has no notion of "two
-// properties, one cross"), Park/UnPark and Track - and an "Advanced"
-// one, collapsed by default, with everything else (Home, Slew Rate,
-// Abort Motion, Eq. Coordinates, Pier Side), each via the generic
-// renderProperty() unchanged.
+// properties, one cross"), Abort Motion in the cross's own center (Gilles,
+// 2026-11-19: the decorative icon that sat there "ne sert à rien"),
+// Park/UnPark, and Track (its own plain-text "Tracking" label to the left
+// of On/Off - framed:false elsewhere in this file drops the property's own
+// label entirely, fine for a self-explanatory button row like Park/UnPark,
+// not for a bare On/Off) - and an "Advanced" one, collapsed by default:
+// Slew Rate (framed:true - same "needs its own label" reasoning as
+// Tracking, but above rather than beside, so just the normal framed
+// header instead of a custom row), Eq. Coordinates, Pier Side. Home
+// (Find/Set/Go) is deliberately left out - Gilles, 2026-11-19: "masque
+// find/set/go".
 //
 // Not wired into any module's own template yet except navigator.js -
 // reusable (buildMountControlsPanel(client, moduleName)) for parkmanager.js
@@ -23,10 +30,16 @@ import { renderProperty } from "./render.js";
 import { t } from "./i18n.js";
 
 // Order matches a natural reading of a mount's own status: direction/park/
-// track first (what you'd act on), then Home/Slew Rate/Abort (secondary
-// actions), then Eq. Coordinates/Pier Side (pure readouts) last.
-const BASIC_PROPS = ["TELESCOPE_PARK", "TELESCOPE_TRACK_STATE"];
-const ADVANCED_PROPS = ["TELESCOPE_HOME", "TELESCOPE_SLEW_RATE", "TELESCOPE_ABORT_MOTION", "EQUATORIAL_EOD_COORD", "TELESCOPE_PIER_SIDE"];
+// track first (what you'd act on), the rest (Slew Rate, Eq. Coordinates)
+// in Advanced - Eq. Coordinates briefly moved up into this section, moved
+// back down (Gilles, 2026-11-19: too much shown by default). Pier Side is
+// in Advanced too, but as its own one-line readout (buildPierSideRow())
+// instead of the generic two-row true/false list.
+const BASIC_PROPS = ["TELESCOPE_PARK"];
+// "TELESCOPE_HOME" (Find/Set/Go) deliberately omitted - see this file's
+// own header comment. "TELESCOPE_PIER_SIDE" isn't in this list either -
+// buildPierSideRow() renders it directly instead of the generic loop.
+const ADVANCED_PROPS = ["TELESCOPE_SLEW_RATE", "EQUATORIAL_EOD_COORD"];
 
 const DIRS = {
   N: { elt: "MOTION_NORTH", sibling: "MOTION_SOUTH", prop: "TELESCOPE_MOTION_NS", cls: "n" },
@@ -59,13 +72,15 @@ function buildNsewCross(client, moduleName, mountDevice) {
     const btn = el("button", { class: "btn toggle-btn mount-nsew-" + DIRS[dir].cls, text: dir, onclick: () => click(dir) });
     buttons[dir] = btn;
   }
-  wrap.append(
-    buttons.N,
-    buttons.W,
-    el("div", { class: "mount-nsew-center" }, [icon("gamepad")]),
-    buttons.E,
-    buttons.S,
-  );
+  // Abort Motion, same icon/"danger" styling as every other module's own
+  // abort button (e.g. guider.js's "Abort guider") - a single-element
+  // switch (ABORT), just sent true directly, not through the same
+  // select/deselect logic as the 4 direction buttons.
+  const abortBtn = el("button", {
+    class: "btn btn-danger mount-nsew-center",
+    onclick: () => client.setAll(moduleName, mountDevice + "TELESCOPE_ABORT_MOTION", { ABORT: true }),
+  }, [icon("stop", { small: true })]);
+  wrap.append(buttons.N, buttons.W, abortBtn, buttons.E, buttons.S);
 
   function applyNS(prop) {
     liveState.MOTION_NORTH = !!(prop && prop.elements.MOTION_NORTH && prop.elements.MOTION_NORTH.value);
@@ -84,6 +99,28 @@ function buildNsewCross(client, moduleName, mountDevice) {
 
   wrap._dispose = () => { unsubNS(); unsubWE(); };
   return wrap;
+}
+
+// One line, the currently-true side only (Gilles, 2026-11-19: "n'affiche
+// que la valeur true") - the generic renderer would list both PIER_WEST/
+// PIER_EAST as their own true/false row, correct but noisy for a value
+// that's always exactly one or the other (IP_RO, ISR_ATMOST1 - the driver
+// itself guarantees that, not re-checked here). Labelled with this file's
+// own i18n strings rather than the live element's own INDI label text,
+// which is never localized (always the driver's own English).
+function buildPierSideRow(client, moduleName, mountDevice) {
+  const valueSpan = el("span", { text: "—" });
+  const row = el("div", { class: "mount-controls-track" }, [
+    el("span", { class: "mount-controls-track-label", text: t("mountcontrols.pierSide") }),
+    valueSpan,
+  ]);
+  const unsub = client.subscribe(client.topics.property(moduleName, mountDevice + "TELESCOPE_PIER_SIDE"), (prop) => {
+    const west = prop && prop.elements.PIER_WEST && prop.elements.PIER_WEST.value;
+    const east = prop && prop.elements.PIER_EAST && prop.elements.PIER_EAST.value;
+    valueSpan.textContent = west ? t("mountcontrols.pierWest") : east ? t("mountcontrols.pierEast") : "—";
+  });
+  row._dispose = unsub;
+  return row;
 }
 
 // Rebuilds the whole body whenever the configured mount device changes -
@@ -113,12 +150,23 @@ export function buildMountControlsPanel(client, moduleName) {
     for (const name of BASIC_PROPS) {
       basic.appendChild(track(renderProperty(client, moduleName, mountDevice + name, { framed: false })));
     }
+    basic.appendChild(el("div", { class: "mount-controls-track" }, [
+      el("span", { class: "mount-controls-track-label", text: t("mountcontrols.tracking") }),
+      track(renderProperty(client, moduleName, mountDevice + "TELESCOPE_TRACK_STATE", { framed: false })),
+    ]));
     wrap.appendChild(basic);
 
     const advanced = el("details", { class: "prop-group" }, [el("summary", { text: t("mountcontrols.advanced") })]);
     for (const name of ADVANCED_PROPS) {
-      advanced.appendChild(track(renderProperty(client, moduleName, mountDevice + name, { framed: false })));
+      // Slew Rate needs its own label (a bare button row otherwise says
+      // nothing about what it's a row OF) - framed:true (render.js's own
+      // default) shows the property's real label as a header; Eq.
+      // Coordinates already has a clear per-element label of its own
+      // (RA/DEC, not a button row), so framed:false stays fine there.
+      const framed = name === "TELESCOPE_SLEW_RATE";
+      advanced.appendChild(track(renderProperty(client, moduleName, mountDevice + name, { framed })));
     }
+    advanced.appendChild(track(buildPierSideRow(client, moduleName, mountDevice)));
     wrap.appendChild(advanced);
 
     innerDispose = () => { while (disposers.length) disposers.pop()(); };
