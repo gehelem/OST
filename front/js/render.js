@@ -811,9 +811,16 @@ function renderPropertyBody(client, moduleName, propName, prop, editTracker, exc
 
   const boolGroup = (prop.rule === 0 || prop.rule === 1) ? boolGroupNames(prop) : [];
 
+  // rule 1 (AtMostOne) allows "none selected", unlike rule 0 (OneOfMany)
+  // where exactly one is always required - re-clicking the already-active
+  // button deselects it (every boolGroup element goes false) instead of
+  // just re-sending the same choice, which otherwise looked like a no-op
+  // click (OST #284 - mount motion N/S/E/W, re-clicking an active
+  // direction button never sent it back to false).
   function sendGroupChoice(chosen) {
+    const deselect = prop.rule === 1 && currentValues[chosen];
     const payload = {};
-    for (const n of editableNames) payload[n] = boolGroup.includes(n) ? (n === chosen) : currentValues[n];
+    for (const n of editableNames) payload[n] = boolGroup.includes(n) ? (!deselect && n === chosen) : currentValues[n];
     client.setAll(moduleName, propName, payload);
   }
 
