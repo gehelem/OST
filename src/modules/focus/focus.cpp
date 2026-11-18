@@ -64,9 +64,14 @@ void Focus::onExternalEvent(OST::ExtEvent event)
     //    return;
     //}
 
+    // onExternalEventBase already applied the incoming SV value before this
+    // runs - getBool() below reads exactly what this click just set. A key
+    // match alone used to be enough to fire every one of these (setValue()'s
+    // return only reflects min/max validity, never false for a plain bool),
+    // so a click that toggled one of these off re-ran the same action.
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
-        if (event.eltkey == "autofocus")
+        if (event.eltkey == "autofocus" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -75,7 +80,7 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 startCoarse();
             }
         }
-        if (event.eltkey == "abortfocus")
+        if (event.eltkey == "abortfocus" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -92,7 +97,7 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 pMachine->stop();
             }
         }
-        if (event.eltkey == "loop")
+        if (event.eltkey == "loop" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {

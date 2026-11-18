@@ -222,9 +222,14 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
     //qDebug() << "Inspector::onExternalEventBase event = " << OST::ExtEvToString(event.ev) << " p=" << event.prpkey << " e=" <<
     //         event.eltkey << " l=" << event.lovkey << " i=" << event.line;
 
+    // onExternalEventBase already applied the incoming SV value before this
+    // runs - getBool() below reads exactly what this click just set, so a
+    // toggle-off click (same key, false) doesn't re-run the action below
+    // (setValue()'s return only reflects min/max validity, never false for
+    // a plain bool, so a key match alone used to be enough to fire these).
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
-        if (event.eltkey == "shoot")
+        if (event.eltkey == "shoot" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -235,7 +240,7 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
                 Shoot();
             }
         }
-        if (event.eltkey == "loop")
+        if (event.eltkey == "loop" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -246,7 +251,7 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
                 Shoot();
             }
         }
-        if (event.eltkey == "reload")
+        if (event.eltkey == "reload" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -254,7 +259,7 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
                 getProperty(event.prpkey)->setState(OST::Ok, true);
             }
         }
-        if (event.eltkey == "stop")
+        if (event.eltkey == "stop" && getBool(event.prpkey, event.eltkey))
         {
             getEltBool("actions", "loop")->setValue(false, false);
             getEltBool("actions", "stop")->setValue(false, true);
@@ -270,7 +275,7 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
             // (see IndiModule::releaseSolver()).
             releaseSolver();
         }
-        if (event.eltkey == "sethome")
+        if (event.eltkey == "sethome" && getBool(event.prpkey, event.eltkey))
         {
             getEltBool(event.prpkey, event.eltkey)->setValue(true, true);
             setHome();
@@ -279,7 +284,8 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
         // Focuser move buttons: press now, and either release immediately (no
         // command sent) or keep pressed until ABS_FOCUS_POSITION settles, which
         // onUpdateProperty() watches for.
-        if (event.eltkey == "gohome" || event.eltkey == "gointra" || event.eltkey == "goextra")
+        if ((event.eltkey == "gohome" || event.eltkey == "gointra" || event.eltkey == "goextra")
+                && getBool(event.prpkey, event.eltkey))
         {
             getEltBool(event.prpkey, event.eltkey)->setValue(true, true);
             bool sent = false;

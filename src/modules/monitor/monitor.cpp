@@ -294,8 +294,11 @@ void Monitor::onExternalEvent(OST::ExtEvent event)
     {
         if (event.prpkey == "actions")
         {
-            if (event.eltkey == "start") startSession();
-            if (event.eltkey == "stop")  stopSession();
+            // onExternalEventBase already applied the incoming value - a
+            // toggle-off click (same key, false) must not re-run the
+            // action, same fix as every other module's "actions" property.
+            if (event.eltkey == "start" && getBool(event.prpkey, event.eltkey)) startSession();
+            if (event.eltkey == "stop"  && getBool(event.prpkey, event.eltkey)) stopSession();
         }
     }
     if (event.ev == OST::ExtEvType::GF && event.prpkey == "archive")

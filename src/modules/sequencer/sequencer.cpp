@@ -108,9 +108,15 @@ Sequencer::~Sequencer() {}
 
 void Sequencer::onExternalEvent(OST::ExtEvent event)
 {
+    // onExternalEventBase already applied the incoming SV value before this
+    // runs - getBool() below reads exactly what this click just set, so a
+    // toggle-off click (same key, false) doesn't re-run the action below
+    // (setValue()'s return only reflects min/max validity, never false for
+    // a plain bool, so a key match alone used to be enough to fire these).
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
-        if (event.eltkey == "startsequence" && getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
+        if (event.eltkey == "startsequence" && getBool(event.prpkey, event.eltkey)
+                && getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
         {
             mCurrentLine          = -1;
             mShotCount            = 0;
@@ -157,7 +163,8 @@ void Sequencer::onExternalEvent(OST::ExtEvent event)
             pMachine->submitEvent("startsequence");
         }
 
-        if (event.eltkey == "abortsequence" && getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
+        if (event.eltkey == "abortsequence" && getBool(event.prpkey, event.eltkey)
+                && getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
         {
             mSettleTimer->stop();
             if (pMachine->isRunning())

@@ -102,7 +102,12 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
         // true) is what actually applies/broadcasts the click - mAutoUpdate
         // defaults to false (ElementBase), so the base class never does
         // this automatically.
-        if (event.eltkey == "gototarget")
+        // getBool(event.prpkey, event.eltkey) guards each - onExternalEventBase
+        // already applied the incoming value, so this reads exactly what the
+        // click just set; without it a toggle-off click (same key, false)
+        // re-ran the action too, setValue()'s return never being false for a
+        // plain bool.
+        if (event.eltkey == "gototarget" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -121,7 +126,7 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
                 slewToSelection();
             }
         }
-        if (event.eltkey == "abortnavigator")
+        if (event.eltkey == "abortnavigator" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -136,7 +141,7 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
                 getEltBool("actions", "abortnavigator")->setValue(false, true);
             }
         }
-        if (event.eltkey == "addtoplanner")
+        if (event.eltkey == "addtoplanner" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {

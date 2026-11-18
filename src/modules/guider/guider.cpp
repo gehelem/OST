@@ -200,16 +200,24 @@ void Guider::onExternalEvent(OST::ExtEvent event)
         }
     }
 
+    // onExternalEventBase already applied the incoming SV value before this
+    // runs, so getBool() below reads exactly what this click just set - a
+    // key match alone used to be enough to fire every one of these
+    // (setValue()'s return only reflects min/max validity, never false for
+    // a plain bool), so re-clicking an action button that a state machine
+    // had since set back to true (guide/calibrate's own ongoing-status use
+    // of the same element, isDirectBtn's !e.value toggle sending false)
+    // re-triggered the action instead of being treated as a no-op.
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
-        if (event.eltkey == "abortguider")
+        if (event.eltkey == "abortguider" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
                 emit Abort();  // Triggers all state machines to abort state
             }
         }
-        if (event.eltkey == "calibrate")
+        if (event.eltkey == "calibrate" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(false, true))
             {
@@ -224,7 +232,7 @@ void Guider::onExternalEvent(OST::ExtEvent event)
                 _SMInit.start();
             }
         }
-        if (event.eltkey == "guide")
+        if (event.eltkey == "guide" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(false, true))
             {
@@ -254,7 +262,7 @@ void Guider::onExternalEvent(OST::ExtEvent event)
                 }
             }
         }
-        if (event.eltkey == "dither")
+        if (event.eltkey == "dither" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(false, true))
             {
@@ -269,7 +277,7 @@ void Guider::onExternalEvent(OST::ExtEvent event)
                 }
             }
         }
-        if (event.eltkey == "resetcalibration")
+        if (event.eltkey == "resetcalibration" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(false, true))
             {
@@ -289,7 +297,7 @@ void Guider::onExternalEvent(OST::ExtEvent event)
                 logInfo("Calibration data reset - recalibration required before guiding");
             }
         }
-        if (event.eltkey == "analyse")
+        if (event.eltkey == "analyse" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(false, true))
                 runLogAnalysis();

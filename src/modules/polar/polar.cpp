@@ -55,9 +55,14 @@ Polar::~Polar()
 }
 void Polar::onExternalEvent(OST::ExtEvent event)
 {
+    // onExternalEventBase already applied the incoming SV value before this
+    // runs - getBool() below reads exactly what this click just set, so a
+    // toggle-off click (same key, false) doesn't re-run the action below
+    // (setValue()'s return only reflects min/max validity, never false for
+    // a plain bool, so a key match alone used to be enough to fire these).
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
-        if (event.eltkey == "start")
+        if (event.eltkey == "start" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -77,7 +82,7 @@ void Polar::onExternalEvent(OST::ExtEvent event)
                 _machine.start();
             }
         }
-        if (event.eltkey == "abort")
+        if (event.eltkey == "abort" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -85,7 +90,7 @@ void Polar::onExternalEvent(OST::ExtEvent event)
                 emit Abort();
             }
         }
-        if (event.eltkey == "test")
+        if (event.eltkey == "test" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
