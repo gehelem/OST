@@ -674,6 +674,12 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - unable to find %1 device. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        // Issue #237 - same reset as every other terminal path in this
+        // file: without it, a goto that fails here before ever reaching
+        // a solve leaves gototarget stuck true forever.
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
+        mState = "idle";
         return;
     }
     INDI::PropertyNumber prop = dp.getProperty("EQUATORIAL_EOD_COORD");
@@ -681,6 +687,9 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - unable to find %1/EQUATORIAL_EOD_COORD property. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
+        mState = "idle";
         return;
     }
     auto *raW = prop.findWidgetByName("RA");
@@ -689,6 +698,9 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - %1/EQUATORIAL_EOD_COORD missing RA/DEC widget. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
+        mState = "idle";
         return;
     }
     raW->value = mTargetRAnow;
@@ -765,6 +777,11 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
     {
         logError("Error - unable to find %1 device for correction.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        // Issue #237 - same reset as every other terminal path in this
+        // file: without it, a correction that fails here mid-centering-loop
+        // leaves gototarget stuck true forever.
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
@@ -774,6 +791,8 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
     {
         logError("Error - unable to find mount coordinates for correction.");
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
@@ -784,6 +803,8 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
     {
         logError("Error - mount EQUATORIAL_EOD_COORD missing RA/DEC widget for correction.");
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
