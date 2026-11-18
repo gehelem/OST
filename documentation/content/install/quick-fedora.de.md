@@ -1,8 +1,15 @@
 ---
 title: Schnellinstallation (Fedora)
-weight: 7
+weight: 92
 description: "Der schnellste Weg, OST auf Fedora zum Laufen zu bringen: ein Skript"
 ---
+
+{{% notice style="warning" title="Veraltet" %}}
+Diese Seite beschreibt `install-latest-complete-fedora.sh`, ersetzt
+durch ein einziges Skript, das jedes unterstützte System abdeckt.
+Siehe stattdessen [Installation per Skript]({{% relref "script.de.md" %}})
+- nur für bestehende Lesezeichen/Links erhalten.
+{{% /notice %}}
 
 {{% notice style="tip" title="Am besten für Einsteiger" %}}
 Noch nie eine Linux-Kommandozeile benutzt? Diese Seite ist genau richtig

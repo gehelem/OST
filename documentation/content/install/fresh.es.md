@@ -1,8 +1,15 @@
 ---
 title: Instalación desde los paquetes .deb
-weight: 10
+weight: 93
 description: "Procedimiento completo en Ubuntu 22.04 / 24.04 / 26.04 LTS usando los paquetes .deb de GitLab"
 ---
+
+{{% notice style="warning" title="Obsoleto" %}}
+Esta página está desactualizada (referencias a Ubuntu 22.04, faltan
+correcciones de empaquetado recientes). Vea
+[Instalación manual]({{% relref "manual.es.md" %}}) para el
+procedimiento actual y correcto.
+{{% /notice %}}
 
 Requisitos previos: Ubuntu Server 22.04 (Jammy), 24.04 (Noble) o 26.04 (Resolute) limpio, acceso sudo, conexión a Internet.
 

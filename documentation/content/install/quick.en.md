@@ -1,8 +1,15 @@
 ---
 title: Quick install (Ubuntu Resolute)
-weight: 5
+weight: 90
 description: "The fastest way to get OST running: one fresh Ubuntu 26.04 machine, one script"
 ---
+
+{{% notice style="warning" title="Deprecated" %}}
+This page describes `install-latest-complete.sh`, replaced by a
+single script covering every supported system. See
+[Install via script]({{% relref "script.en.md" %}}) instead - kept
+only for existing bookmarks/links.
+{{% /notice %}}
 
 {{% notice style="tip" title="Best for beginners" %}}
 Never used a Linux command line before? This is the page for you. Just

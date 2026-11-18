@@ -1,8 +1,15 @@
 ---
 title: Installazione rapida (Fedora)
-weight: 7
+weight: 92
 description: "Il modo più rapido per avviare OST su Fedora: uno script"
 ---
+
+{{% notice style="warning" title="Obsoleto" %}}
+Questa pagina descrive `install-latest-complete-fedora.sh`, sostituito
+da un unico script che copre tutti i sistemi supportati. Vedere
+[Installazione tramite script]({{% relref "script.it.md" %}}) invece
+- mantenuta solo per segnalibri/link esistenti.
+{{% /notice %}}
 
 {{% notice style="tip" title="Ideale per i principianti" %}}
 Non hai mai usato una riga di comando Linux? Questa pagina è per te.

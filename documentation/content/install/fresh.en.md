@@ -1,8 +1,14 @@
 ---
 title: Installation from .deb packages
-weight: 10
+weight: 93
 description: "Full procedure on Ubuntu 22.04 / 24.04 / 26.04 LTS using GitLab .deb packages"
 ---
+
+{{% notice style="warning" title="Deprecated" %}}
+This page is outdated (Ubuntu 22.04 references, missing recent
+packaging fixes). See [Manual installation]({{% relref "manual.en.md" %}})
+for the current, accurate procedure.
+{{% /notice %}}
 
 Prerequisites: fresh Ubuntu Server 22.04 (Jammy), 24.04 (Noble) or 26.04 (Resolute), sudo access, Internet connection.
 

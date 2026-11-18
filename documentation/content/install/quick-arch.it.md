@@ -1,8 +1,15 @@
 ---
 title: Installazione rapida (Arch Linux)
-weight: 6
+weight: 91
 description: "Il modo più rapido per avviare OST su Arch Linux: uno script"
 ---
+
+{{% notice style="warning" title="Obsoleto" %}}
+Questa pagina descrive `install-latest-complete-arch.sh`, sostituito
+da un unico script che copre tutti i sistemi supportati. Vedere
+[Installazione tramite script]({{% relref "script.it.md" %}}) invece
+- mantenuta solo per segnalibri/link esistenti.
+{{% /notice %}}
 
 {{% notice style="tip" title="Ideale per i principianti" %}}
 Non hai mai usato una riga di comando Linux? Questa pagina è per te.

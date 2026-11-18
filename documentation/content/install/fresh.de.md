@@ -1,8 +1,15 @@
 ---
 title: Installation aus den .deb-Paketen
-weight: 10
+weight: 93
 description: "Vollständiges Vorgehen unter Ubuntu 22.04 / 24.04 / 26.04 LTS mit den .deb-Paketen von GitLab"
 ---
+
+{{% notice style="warning" title="Veraltet" %}}
+Diese Seite ist veraltet (Verweise auf Ubuntu 22.04, neuere
+Packaging-Korrekturen fehlen). Siehe
+[Manuelle Installation]({{% relref "manual.de.md" %}}) für das
+aktuelle, korrekte Vorgehen.
+{{% /notice %}}
 
 Voraussetzungen: frisches Ubuntu Server 22.04 (Jammy), 24.04 (Noble) oder 26.04 (Resolute), sudo-Zugriff, Internetverbindung.
 
