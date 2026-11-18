@@ -27,7 +27,12 @@ static const QStringList MOUNT_CONTROL_PROPERTIES =
     "EQUATORIAL_EOD_COORD",
     // TELESCOPE_PIER_SIDE is IP_RO (just reported by the driver, never
     // written) - conditional on the driver's own HasPierSide().
-    "TELESCOPE_PIER_SIDE"
+    "TELESCOPE_PIER_SIDE",
+    // TELESCOPE_TRACK_STATE (switch, TRACK_ON/TRACK_OFF, IP_RW,
+    // ISR_1OFMANY, always defined - confirmed in inditelescope.cpp) -
+    // added to retire parkmanager's own redundant "mountstate.tracking"
+    // mirror of it (issue #284).
+    "TELESCOPE_TRACK_STATE"
 };
 static const QStringList FOCUSER_CONTROL_PROPERTIES =
 {

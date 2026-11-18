@@ -312,6 +312,9 @@ const STRINGS = {
   "navigator.maxAltitude": { en: "Max altitude", fr: "Hauteur maximale", de: "Max. Höhe", it: "Altezza massima", es: "Altura máxima" },
   "navigator.airmassAtTransit": { en: "Airmass at transit", fr: "Masse d'air au passage", de: "Luftmasse beim Durchgang", it: "Massa d'aria al passaggio", es: "Masa de aire en el paso" },
 
+  // ---- templates/parkmanager.js ---------------------------------------------
+  "parkmanager.tracking": { en: "Tracking", fr: "Suivi", de: "Nachführung", it: "Inseguimento", es: "Seguimiento" },
+
   // ---- templates/focus.js --------------------------------------------------
   "focus.focusCurve": { en: "Focus curve", fr: "Courbe de mise au point", de: "Fokuskurve", it: "Curva di messa a fuoco", es: "Curva de enfoque" },
   "focus.tilt": { en: "Tilt", fr: "Tilt", de: "Tilt", it: "Tilt", es: "Tilt" },
