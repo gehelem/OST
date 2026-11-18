@@ -378,26 +378,6 @@ void Navigator::onUpdateProperty(INDI::Property property)
         emit cameraAlert();
     }
     if (
-        (property.getDeviceName() == getString("devices", "mount"))
-        &&  (property.getName()   == std::string("EQUATORIAL_EOD_COORD"))
-    )
-    {
-        // Update mount position
-        // Issue #237 - findWidgetByName() can return nullptr even on a
-        // property matched by name: a non-compliant/transient driver
-        // update isn't guaranteed to carry every widget the standard
-        // defines (same lesson as parkmanager.cpp's own fix, issue #227).
-        INDI::PropertyNumber prop = property;
-        auto *raW = prop.isValid() ? prop.findWidgetByName("RA") : nullptr;
-        auto *decW = prop.isValid() ? prop.findWidgetByName("DEC") : nullptr;
-        if (raW && decW)
-        {
-            getEltFloat("mountposition", "RA")->setValue(raW->value, false);
-            getEltFloat("mountposition", "DEC")->setValue(decW->value, true);
-        }
-        else logWarning("EQUATORIAL_EOD_COORD update missing RA/DEC widget, skipping");
-    }
-    if (
         (property.getDeviceName() == getString("devices", "gps"))
         &&  (property.getName()   == std::string("GEOGRAPHIC_COORD"))
     )
