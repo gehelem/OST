@@ -28,14 +28,17 @@ import { t } from "../i18n.js";
 
 /**
  * `panelSpecs`: array of `{ id, title?, x, y, w, extra?, icon?, iconOnly?,
- * framed?, custom?, customProps? }` — `id` is both the panel id and the
+ * framed?, custom?, customProps?, collapsed? }` — `id` is both the panel id and the
  * property name passed to renderProperty(); `extra`, if given, is a list
  * of further property names appended into the SAME panel body (see
  * guider's own values+calibrationvalues pairing); `icon`/`iconOnly`, if
  * given, are passed straight through to the quicknav entry (views.js's own
  * renderQuickNav(), same fields renderActionsPanel()'s "actions" button
  * already uses — e.g. sequencer.js's own "sequence" entry, Gilles,
- * 2026-10-03: "bouton 'sequence' => icone seulement = 'list'"); `framed:
+ * 2026-10-03: "bouton 'sequence' => icone seulement = 'list'"); `collapsed`
+ * is passed straight through to Panels.make() as its own first-ever-render
+ * default (panels.js's own doc comment on it - a browser with saved state
+ * for this panel ignores it from then on); `framed:
  * false`, like navigator.js's own location/mountposition calls, drops
  * renderProperty()'s own redundant inner header for a panel with only one
  * property in it (Gilles, same thread: "fenetre 'progress' : pas besoin
@@ -165,7 +168,7 @@ export function buildScaffoldTemplate(panelSpecs, imagePos, opts) {
         // keeps it reactive instead of frozen at whatever language was
         // current on import.
         const title = (spec.title && t(spec.title)) || (!spec.custom && mod.properties[spec.id].label) || spec.id;
-        const b = Panels.make({ id: spec.id, title, x: spec.x, y: spec.y, w: spec.w });
+        const b = Panels.make({ id: spec.id, title, x: spec.x, y: spec.y, w: spec.w, collapsed: spec.collapsed });
         if (spec.custom) {
           b.appendChild(track(spec.custom(client, moduleName)));
         } else {

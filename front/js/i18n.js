@@ -324,6 +324,10 @@ const STRINGS = {
   "mountcontrols.pierWest": { en: "West (pointing east)", fr: "Ouest (pointant à l'est)", de: "West (zeigt nach Osten)", it: "Ovest (punta a est)", es: "Oeste (apunta al este)" },
   "mountcontrols.pierEast": { en: "East (pointing west)", fr: "Est (pointant à l'ouest)", de: "Ost (zeigt nach Westen)", it: "Est (punta a ovest)", es: "Este (apunta al oeste)" },
 
+  // ---- focuscontrolpanel.js --------------------------------------------------
+  "focuscontrols.title": { en: "Focuser controls", fr: "Contrôles focuser", de: "Fokussteuerung", it: "Controlli focheggiatore", es: "Controles de enfocador" },
+  "focuscontrols.advanced": { en: "Advanced", fr: "Avancé", de: "Erweitert", it: "Avanzate", es: "Avanzado" },
+
   // ---- templates/focus.js --------------------------------------------------
   "focus.focusCurve": { en: "Focus curve", fr: "Courbe de mise au point", de: "Fokuskurve", it: "Curva di messa a fuoco", es: "Curva de enfoque" },
   "focus.tilt": { en: "Tilt", fr: "Tilt", de: "Tilt", it: "Tilt", es: "Tilt" },

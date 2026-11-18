@@ -33,6 +33,7 @@
 
 import { buildScaffoldTemplate } from "./scaffold.js";
 import { buildImageGridPanel } from "../imagelayer.js";
+import { buildFocusControlsPanel } from "../focuscontrolpanel.js";
 import { el } from "../dom.js";
 
 // Exported too — reused as-is (same 4 properties) by views.js's Home
@@ -106,6 +107,18 @@ export const mount = buildScaffoldTemplate(
       id: "maps", title: "inspector.maps", x: 900, y: 92, w: 460, icon: "experiment", iconOnly: true,
       customProps: ["hfr", "shape", "collim", "corners"],
       custom: (client, moduleName) => buildImageGridPanel(client, moduleName, MAP_ITEMS),
+    },
+    // Focuser controls (issue #284) - reusable panel body
+    // (focuscontrolpanel.js), built on giveMeAFocuser()'s own generic
+    // mirror, same as navigator.js's Mount Controls panel. Coexists with
+    // this module's own goHome/goIntra/goExtra actions buttons (a
+    // different, bespoke preconfigured-step/remembered-home UX) rather
+    // than replacing them.
+    {
+      id: "focuscontrols", title: "focuscontrols.title", x: 900, y: 580, w: 260,
+      icon: "straighten", iconOnly: true, collapsed: true,
+      customProps: ["devices"],
+      custom: (client, moduleName) => buildFocusControlsPanel(client, moduleName),
     },
   ],
   { x: 1380, y: 92, w: 260 },
