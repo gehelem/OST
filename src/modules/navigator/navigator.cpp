@@ -49,6 +49,7 @@ Navigator::Navigator(QString name, QString label, QString profile, QVariantMap a
 
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
     giveMeADevice("mount", "Mount", INDI::BaseDevice::TELESCOPE_INTERFACE);
+    giveMeMountControls();
     giveMeADevice("gps", "GPS", INDI::BaseDevice::GPS_INTERFACE);
     // Optional: issue #253, lets navigator switch to a known-good filter
     // before solving instead of solving through whatever narrowband filter

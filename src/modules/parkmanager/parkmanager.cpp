@@ -60,6 +60,7 @@ Parkmanager::Parkmanager(QString name, QString label, QString profile, QVariantM
 
     giveMeADevice("dome", "Dome", INDI::BaseDevice::DOME_INTERFACE);
     giveMeADevice("mount", "Mount", INDI::BaseDevice::TELESCOPE_INTERFACE);
+    giveMeMountControls();
     giveMeADevice("weather", "Weather", INDI::BaseDevice::WEATHER_INTERFACE);
 
     // Was unconditional here, ignoring "startup" entirely - now decided by

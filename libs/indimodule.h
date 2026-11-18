@@ -297,6 +297,15 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         bool giveMeALocation();
         bool giveMeAnActions();
         bool giveMeATarget();
+        // Opt-in (issue #284): mirrors a fixed list of mount-related INDI
+        // switch properties (direction, park/unpark, go-home, slew rate)
+        // as they appear/disappear on the "mount" device registered via
+        // giveMeADevice() - same create/update/remove mechanism as
+        // IndiPanel's own generic property mirroring (indipanel.cpp), just
+        // restricted to this known list instead of every property on
+        // every device. See newProperty()/updateProperty()/
+        // removeProperty()/onExternalEventIndi() below for the mechanism.
+        void giveMeMountControls();
         bool setFocalLengthAndDiameter();
         bool setFocalLengthAndDiameter(QString device, double fl, double diam);
 
@@ -365,6 +374,13 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         void newProperty    (INDI::Property property) override;
         void removeProperty (INDI::Property property) override;
         void serverDisconnected(int exit_code) override;
+
+        // giveMeMountControls() mechanism (issue #284) - see its own
+        // comment above. mWantMountControls gates all of it to near
+        // nothing for every module that never calls giveMeMountControls().
+        bool mWantMountControls = false;
+        bool isMountControlProperty(INDI::Property property, QString &matchedName);
+        void createMountControlProperty(INDI::Property property, const QString &name);
 
         // serveractions.conserv/disconserv only ever mean "is the server
         // actually connected right now" - set from this single place so
