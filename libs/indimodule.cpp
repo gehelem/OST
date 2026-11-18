@@ -8,15 +8,25 @@
 #include <unistd.h>
 #endif
 
-// The fixed list of mount-related INDI switch properties giveMeMountControls()
-// mirrors (issue #284) - see its own comment (indimodule.h) for why this is
-// restricted rather than generic like IndiPanel's own mirroring. All five
-// are INDI_SWITCH on every driver (confirmed in libindi's inditelescope.h/
-// .cpp: ParkSP, HomeSP, SlewRateSP, MovementNSSP/MovementWESP), so no other
-// INDI type needs handling here.
+// The fixed lists of device-related INDI properties giveMeMountControls()/
+// giveMeAFocuser() mirror (issue #284) - see their own comments
+// (indimodule.h) for why this is restricted rather than generic like
+// IndiPanel's own mirroring. All of MOUNT_CONTROL_PROPERTIES are INDI_SWITCH
+// on every driver (confirmed in libindi's inditelescope.h/.cpp: ParkSP,
+// HomeSP, SlewRateSP, MovementNSSP/MovementWESP, AbortSP). FOCUSER_CONTROL_
+// PROPERTIES is a mix of switch and number (confirmed in
+// indifocuserinterface.cpp) - createFocusControlProperties() below handles
+// both.
 static const QStringList MOUNT_CONTROL_PROPERTIES =
 {
-    "TELESCOPE_MOTION_NS", "TELESCOPE_MOTION_WE", "TELESCOPE_PARK", "TELESCOPE_HOME", "TELESCOPE_SLEW_RATE"
+    "TELESCOPE_MOTION_NS", "TELESCOPE_MOTION_WE", "TELESCOPE_PARK", "TELESCOPE_HOME", "TELESCOPE_SLEW_RATE",
+    "TELESCOPE_ABORT_MOTION"
+};
+static const QStringList FOCUSER_CONTROL_PROPERTIES =
+{
+    "FOCUS_MOTION", "ABS_FOCUS_POSITION", "REL_FOCUS_POSITION", "FOCUS_MAX", "FOCUS_SYNC",
+    "FOCUS_ABORT_MOTION", "FOCUS_REVERSE_MOTION", "FOCUS_BACKLASH_TOGGLE", "FOCUS_BACKLASH_STEPS",
+    "FOCUS_SPEED", "FOCUS_TIMER"
 };
 
 IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
@@ -97,7 +107,9 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
     // invariant those drivers expect. Only ever forwards the states the
     // event actually carries and lets the driver own the rest, same
     // principle already applied for INDI's own dynamic constraints
-    // elsewhere (indipanel).
+    // elsewhere (indipanel). Kept separate from the focuser block below -
+    // see createMountControlProperties()'s own comment for why mount and
+    // focuser stay decorrelated throughout this mechanism.
     if (mWantMountControls && (event.ev == OST::ExtEvType::SV || event.ev == OST::ExtEvType::SA))
     {
         QString mount = getString("devices", "mount");
@@ -140,6 +152,76 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
                 }
             }
             sendNewSwitch(sw);
+            return true;
+        }
+    }
+
+    // giveMeAFocuser() (issue #284) - same principle as the mount block
+    // above, just for the focuser's own switch or number properties (see
+    // FOCUSER_CONTROL_PROPERTIES' own comment for why both types).
+    if (mWantFocuserControls && (event.ev == OST::ExtEvType::SV || event.ev == OST::ExtEvType::SA))
+    {
+        QString focuser = getString("devices", "focuser");
+        QString matchedName;
+        for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
+        {
+            if (event.prpkey == focuser + name)
+            {
+                matchedName = name;
+                break;
+            }
+        }
+        if (!matchedName.isEmpty())
+        {
+            INDI::BaseDevice dp = getDevice(focuser.toStdString().c_str());
+            if (!dp.isValid())
+            {
+                logError("%1 - Unable to find %2 device. Aborting.", {QString("onExternalEventIndi"), focuser});
+                return true;
+            }
+            INDI::PropertySwitch sw = dp.getSwitch(matchedName.toStdString().c_str());
+            if (sw.isValid())
+            {
+                if (event.ev == OST::ExtEvType::SV)
+                {
+                    for (std::size_t i = 0; i < sw.size(); i++)
+                        if (strcmp(sw[i].getName(), event.eltkey.toStdString().c_str()) == 0)
+                            sw[i].setState(e.begin().value().toBool() ? ISS_ON : ISS_OFF);
+                }
+                else // SA
+                {
+                    for (std::size_t i = 0; i < sw.size(); i++)
+                    {
+                        QString eltName = QString::fromLocal8Bit(sw[i].getName());
+                        if (!e.contains(eltName)) continue;
+                        sw[i].setState(e.value(eltName).toBool() ? ISS_ON : ISS_OFF);
+                    }
+                }
+                sendNewSwitch(sw);
+                return true;
+            }
+            INDI::PropertyNumber np = dp.getNumber(matchedName.toStdString().c_str());
+            if (np.isValid())
+            {
+                if (event.ev == OST::ExtEvType::SV)
+                {
+                    for (std::size_t i = 0; i < np.size(); i++)
+                        if (strcmp(np[i].getName(), event.eltkey.toStdString().c_str()) == 0)
+                            np[i].setValue(e.begin().value().toDouble());
+                }
+                else // SA
+                {
+                    for (std::size_t i = 0; i < np.size(); i++)
+                    {
+                        QString eltName = QString::fromLocal8Bit(np[i].getName());
+                        if (!e.contains(eltName)) continue;
+                        np[i].setValue(e.value(eltName).toDouble());
+                    }
+                }
+                sendNewNumber(np);
+                return true;
+            }
+            logError("%1 - Unable to find %2/%3 property. Aborting.", {QString("onExternalEventIndi"), focuser, matchedName});
             return true;
         }
     }
@@ -384,7 +466,9 @@ void IndiModule::newProperty(INDI::Property pProperty)
 
     QString matchedName;
     if (isMountControlProperty(pProperty, matchedName))
-        createMountControlProperty(pProperty, matchedName);
+        createMountControlProperties(pProperty, matchedName);
+    if (isFocusControlProperty(pProperty, matchedName))
+        createFocusControlProperties(pProperty, matchedName);
 
     onNewProperty(pProperty);
 }
@@ -411,17 +495,37 @@ void IndiModule::updateProperty (INDI::Property property)
         refreshDeviceslovs();
     }
 
-    QString mountControlMatchedName;
-    if (isMountControlProperty(property, mountControlMatchedName))
+    QString mountMatchedName;
+    if (isMountControlProperty(property, mountMatchedName))
     {
-        QString devpro = QString(property.getDeviceName()) + mountControlMatchedName;
-        INDI::PropertySwitch s = property;
+        QString devpro = QString(property.getDeviceName()) + mountMatchedName;
         OST::PropertyMulti* p = getStore().value(devpro);
-        if (s.isValid() && p)
+        INDI::PropertySwitch s = property;
+        if (p && s.isValid())
         {
             QVariantMap values;
             for (unsigned int i = 0; i < s.count(); i++) values[s[i].getName()] = (s[i].s == ISS_ON);
             p->setAll(values);
+            OST::State newState = OST::IntToState(property.getState());
+            if (p->state() != newState) p->setState(newState, true);
+        }
+    }
+
+    QString focusMatchedName;
+    if (isFocusControlProperty(property, focusMatchedName))
+    {
+        QString devpro = QString(property.getDeviceName()) + focusMatchedName;
+        OST::PropertyMulti* p = getStore().value(devpro);
+        if (p)
+        {
+            QVariantMap values;
+            INDI::PropertySwitch s = property;
+            INDI::PropertyNumber n = property;
+            if (s.isValid())
+                for (unsigned int i = 0; i < s.count(); i++) values[s[i].getName()] = (s[i].s == ISS_ON);
+            else if (n.isValid())
+                for (unsigned int i = 0; i < n.count(); i++) values[n[i].getName()] = n[i].getValue();
+            if (!values.isEmpty()) p->setAll(values);
             OST::State newState = OST::IntToState(property.getState());
             if (p->state() != newState) p->setState(newState, true);
         }
@@ -471,6 +575,8 @@ void IndiModule::removeProperty(INDI::Property property)
     //logDebug("IndiModule::removeProperty %1 %2", {property.getDeviceName(), property.getName()});
     QString matchedName;
     if (isMountControlProperty(property, matchedName))
+        deleteOstProperty(QString(property.getDeviceName()) + matchedName);
+    if (isFocusControlProperty(property, matchedName))
         deleteOstProperty(QString(property.getDeviceName()) + matchedName);
     onRemoveProperty(property);
 }
@@ -2268,6 +2374,23 @@ void IndiModule::giveMeMountControls()
     mWantMountControls = true;
 }
 
+void IndiModule::giveMeAFocuser()
+{
+    mWantFocuserControls = true;
+    giveMeADevice("focuser", "Focuser", INDI::BaseDevice::FOCUSER_INTERFACE);
+}
+
+// Mount and focuser controls are deliberately NOT a single generic
+// "device control" mechanism sharing one matcher/one builder - that
+// shared version computed its own mount/focuser distinction by comparing
+// property.getDeviceName() against getString("devices", "mount"), which
+// crashes (Datastore::getString() dereferences a null element) on any
+// module that calls giveMeAFocuser() without also calling
+// giveMeMountControls(): "devices" never got a "mount" element defined
+// for it at all in that case, confirmed live (SIGSEGV, Focuser Simulator/
+// FOCUS_MOTION, Focus module). Two fully independent pairs instead - each
+// knows only its own device key and its own property list, nothing to
+// get wrong about which one a given property belongs to.
 bool IndiModule::isMountControlProperty(INDI::Property property, QString &matchedName)
 {
     if (!mWantMountControls) return false;
@@ -2278,12 +2401,27 @@ bool IndiModule::isMountControlProperty(INDI::Property property, QString &matche
     return true;
 }
 
+bool IndiModule::isFocusControlProperty(INDI::Property property, QString &matchedName)
+{
+    if (!mWantFocuserControls) return false;
+    if (QString(property.getDeviceName()) != getString("devices", "focuser")) return false;
+    QString name = property.getName();
+    if (!FOCUSER_CONTROL_PROPERTIES.contains(name)) return false;
+    matchedName = name;
+    return true;
+}
+
 // Builds the OST mirror of one mount-control INDI switch property exactly
 // as IndiPanel's own onNewProperty() does for INDI_SWITCH (same devpro key
 // convention, same element-per-switch-widget shape, same exclusivity rule
 // read straight from the driver via s.getRule()) - just for this one
-// property instead of a generic switch-case over every INDI type.
-void IndiModule::createMountControlProperty(INDI::Property property, const QString &name)
+// property instead of a generic switch-case over every INDI type. Plural
+// name (matches createFocusControlProperties()) even though it currently
+// builds one property per call - this is expected to grow its own
+// mount-specific behavior over time (e.g. the NSEW consolidation idea
+// discussed and deferred for issue #284), which createFocusControlProperties()
+// has no reason to share.
+void IndiModule::createMountControlProperties(INDI::Property property, const QString &name)
 {
     QString dev = property.getDeviceName();
     QString devpro = dev + name;
@@ -2298,7 +2436,7 @@ void IndiModule::createMountControlProperty(INDI::Property property, const QStri
 
     OST::PropertyMulti* p = new OST::PropertyMulti(devpro, property.getLabel(),
             OST::IntToPermission(property.getPermission()),
-            dev, "Mount controls", "0", false, false);
+            "mountcontrol", "Mount controls", "0", false, false);
     p->setFreeValue(dev);
     p->setState(OST::IntToState(property.getState()), false);
     for (unsigned int i = 0; i < s.count(); i++)
@@ -2308,5 +2446,54 @@ void IndiModule::createMountControlProperty(INDI::Property property, const QStri
         p->addElt(v);
     }
     p->setRule(OST::IntToRule(s.getRule()));
+    createProperty(p);
+}
+
+// Builds the OST mirror of one focuser-control INDI property (switch or
+// number - see FOCUSER_CONTROL_PROPERTIES' own comment) exactly as
+// IndiPanel's own onNewProperty() does for each type. See
+// createMountControlProperties()'s own comment for why this is a separate
+// function rather than one shared with it.
+void IndiModule::createFocusControlProperties(INDI::Property property, const QString &name)
+{
+    QString dev = property.getDeviceName();
+    QString devpro = dev + name;
+    if (getStore().contains(devpro)) return;
+
+    OST::PropertyMulti* p = new OST::PropertyMulti(devpro, property.getLabel(),
+            OST::IntToPermission(property.getPermission()),
+            "focusercontrol", "Focuser controls", "0", false, false);
+    p->setFreeValue(dev);
+    p->setState(OST::IntToState(property.getState()), false);
+
+    INDI::PropertySwitch s = property;
+    INDI::PropertyNumber n = property;
+    if (s.isValid())
+    {
+        for (unsigned int i = 0; i < s.count(); i++)
+        {
+            OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
+            v->setValue(s[i].s == ISS_ON, false);
+            p->addElt(v);
+        }
+        p->setRule(OST::IntToRule(s.getRule()));
+    }
+    else if (n.isValid())
+    {
+        for (unsigned int i = 0; i < n.count(); i++)
+        {
+            OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
+            v->setValue(n[i].getValue(), false);
+            v->setStep(n[i].step, false);
+            v->setFormat(n[i].format, false);
+            p->addElt(v);
+        }
+    }
+    else
+    {
+        logWarning("%1 - %2/%3 is neither a switch nor a number property, ignoring", {QString("giveMeAFocuser"), dev, name});
+        delete p;
+        return;
+    }
     createProperty(p);
 }

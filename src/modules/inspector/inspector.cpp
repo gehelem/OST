@@ -66,7 +66,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     setMetadata("template", "inspector");
 
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
-    giveMeADevice("focuser", "Focuser", INDI::BaseDevice::FOCUSER_INTERFACE);
+    giveMeAFocuser();
 
     giveMeAnActions();
     defineMeAsImager();
@@ -1386,35 +1386,89 @@ bool Inspector::goHome(void)
         getProperty("actions")->setState(OST::Ok, true);
         return false;
     }
-    sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", mHomePosition);
+
+    QString focuser = getString("devices", "focuser");
+    INDI::BaseDevice dp = getDevice(focuser.toStdString().c_str());
+    if (!dp.isValid())
+    {
+        logError("goHome - Unable to find %1 device. Aborting.", {focuser});
+        getProperty("actions")->setState(OST::Error, true);
+        return false;
+    }
+    // Native INDI API rather than sendModNewNumber() - that helper only
+    // writes the one element it's given, sending every other element of
+    // the property out with its last known value instead of what the
+    // driver actually expects (see client-messages/device-actions docs'
+    // own warning). ABS_FOCUS_POSITION only has one element, so this is
+    // mostly for consistency with goIntra()/goExtra() below, where it
+    // genuinely matters.
+    INDI::PropertyNumber np = dp.getNumber("ABS_FOCUS_POSITION");
+    if (!np.isValid())
+    {
+        logError("goHome - Unable to find %1/ABS_FOCUS_POSITION property. Aborting.", {focuser});
+        getProperty("actions")->setState(OST::Error, true);
+        return false;
+    }
+    np[0].setValue(mHomePosition);
+    sendNewNumber(np);
     getProperty("actions")->setState(OST::Busy, true);
     return true;
 }
 
 bool Inspector::goIntra(void)
 {
-    if (!hasFocuser())
-    {
-        getProperty("actions")->setState(OST::Error, true);
-        return false;
-    }
-    sendModNewSwitch(getString("devices", "focuser"), "FOCUS_MOTION", "FOCUS_INWARD", ISS_ON);
-    sendModNewNumber(getString("devices", "focuser"), "REL_FOCUS_POSITION", "FOCUS_RELATIVE_POSITION",
-                     getInt("focusparams", "offset"));
-    getProperty("actions")->setState(OST::Busy, true);
-    return true;
+    return moveFocuser("FOCUS_INWARD");
 }
 
 bool Inspector::goExtra(void)
+{
+    return moveFocuser("FOCUS_OUTWARD");
+}
+
+// Shared by goIntra()/goExtra() - direction is "FOCUS_INWARD" or
+// "FOCUS_OUTWARD" (the two FOCUS_MOTION switch elements). Native INDI API
+// rather than sendModNewSwitch()/sendModNewNumber(): FOCUS_MOTION has two
+// elements, and that helper only ever writes the one it's given, sending
+// the other out with its last known value - exactly the case its own
+// warning calls out (see device-actions.en.md).
+bool Inspector::moveFocuser(const char *direction)
 {
     if (!hasFocuser())
     {
         getProperty("actions")->setState(OST::Error, true);
         return false;
     }
-    sendModNewSwitch(getString("devices", "focuser"), "FOCUS_MOTION", "FOCUS_OUTWARD", ISS_ON);
-    sendModNewNumber(getString("devices", "focuser"), "REL_FOCUS_POSITION", "FOCUS_RELATIVE_POSITION",
-                     getInt("focusparams", "offset"));
+
+    QString focuser = getString("devices", "focuser");
+    INDI::BaseDevice dp = getDevice(focuser.toStdString().c_str());
+    if (!dp.isValid())
+    {
+        logError("moveFocuser - Unable to find %1 device. Aborting.", {focuser});
+        getProperty("actions")->setState(OST::Error, true);
+        return false;
+    }
+
+    INDI::PropertySwitch sw = dp.getSwitch("FOCUS_MOTION");
+    if (!sw.isValid())
+    {
+        logError("moveFocuser - Unable to find %1/FOCUS_MOTION property. Aborting.", {focuser});
+        getProperty("actions")->setState(OST::Error, true);
+        return false;
+    }
+    for (std::size_t i = 0; i < sw.size(); i++)
+        sw[i].setState(strcmp(sw[i].getName(), direction) == 0 ? ISS_ON : ISS_OFF);
+    sendNewSwitch(sw);
+
+    INDI::PropertyNumber np = dp.getNumber("REL_FOCUS_POSITION");
+    if (!np.isValid())
+    {
+        logError("moveFocuser - Unable to find %1/REL_FOCUS_POSITION property. Aborting.", {focuser});
+        getProperty("actions")->setState(OST::Error, true);
+        return false;
+    }
+    np[0].setValue(getInt("focusparams", "offset"));
+    sendNewNumber(np);
+
     getProperty("actions")->setState(OST::Busy, true);
     return true;
 }
