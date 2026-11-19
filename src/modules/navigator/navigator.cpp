@@ -113,6 +113,10 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
             {
                 mState = "running";
                 mCurrentIteration = 0;
+                // A manual click on the mount controls panel while this
+                // routine is in flight would fight its own slews - re-
+                // enabled on every path that ends the routine below.
+                disableMountControls();
                 convertSelection();
                 // Load centering parameters from properties
                 mMaxIterations = getInt("centeringparams", "maxiterations");
@@ -138,6 +142,7 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
                 // same reset-both-buttons pattern as OnSucessSolve()'s own
                 // completion handling further down.
                 getEltBool("actions", "gototarget")->setValue(false, false);
+                enableMountControls();
                 getEltBool("actions", "abortnavigator")->setValue(false, true);
             }
         }
@@ -554,6 +559,7 @@ void Navigator::OnFailSolve()
     // Issue #237 - same reset OnSucessSolve()'s own success path does
     // further down: an error path left these buttons stuck instead.
     getEltBool("actions", "gototarget")->setValue(false, false);
+    enableMountControls();
     getEltBool("actions", "abortnavigator")->setValue(false, true);
     mState = "idle";
     mCurrentIteration = 0;
@@ -595,6 +601,7 @@ void Navigator::OnSucessSolve()
         getProperty("actions")->setState(OST::Ok, true);
         setStateEvent(OST::Ok, "ready", "navigatordone", "Navigator done");
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, false);
         getEltBool("actions", "addtoplanner")->setValue(false, true);
         syncMountIfNeeded(solvedRA, solvedDEC);
@@ -613,6 +620,7 @@ void Navigator::OnSucessSolve()
         // Issue #237 - same reset as the success path and the solver-
         // failed path above.
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         mCurrentIteration = 0;
@@ -678,6 +686,7 @@ void Navigator::slewToSelection(void)
         // file: without it, a goto that fails here before ever reaching
         // a solve leaves gototarget stuck true forever.
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
@@ -688,6 +697,7 @@ void Navigator::slewToSelection(void)
         logError("Error - unable to find %1/EQUATORIAL_EOD_COORD property. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
@@ -699,6 +709,7 @@ void Navigator::slewToSelection(void)
         logError("Error - %1/EQUATORIAL_EOD_COORD missing RA/DEC widget. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
@@ -781,6 +792,7 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
         // file: without it, a correction that fails here mid-centering-loop
         // leaves gototarget stuck true forever.
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
@@ -792,6 +804,7 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
         logError("Error - unable to find mount coordinates for correction.");
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
@@ -804,6 +817,7 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
         logError("Error - mount EQUATORIAL_EOD_COORD missing RA/DEC widget for correction.");
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;

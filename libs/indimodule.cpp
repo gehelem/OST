@@ -2501,6 +2501,27 @@ void IndiModule::createMountControlProperties(INDI::Property property, const QSt
     createProperty(p);
 }
 
+void IndiModule::disableMountControls()
+{
+    if (!mWantMountControls) return;
+    QString mount = getString("devices", "mount");
+    for (const QString &name : MOUNT_CONTROL_PROPERTIES)
+    {
+        QString devpro = mount + name;
+        if (getStore().contains(devpro)) getProperty(devpro)->disable();
+    }
+}
+void IndiModule::enableMountControls()
+{
+    if (!mWantMountControls) return;
+    QString mount = getString("devices", "mount");
+    for (const QString &name : MOUNT_CONTROL_PROPERTIES)
+    {
+        QString devpro = mount + name;
+        if (getStore().contains(devpro)) getProperty(devpro)->enable();
+    }
+}
+
 // Builds the OST mirror of one focuser-control INDI property (switch or
 // number - see FOCUSER_CONTROL_PROPERTIES' own comment) exactly as
 // IndiPanel's own onNewProperty() does for each type. See
@@ -2559,4 +2580,25 @@ void IndiModule::createFocusControlProperties(INDI::Property property, const QSt
         return;
     }
     createProperty(p);
+}
+
+void IndiModule::disableFocusControls()
+{
+    if (!mWantFocuserControls) return;
+    QString focuser = getString("devices", "focuser");
+    for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
+    {
+        QString devpro = focuser + name;
+        if (getStore().contains(devpro)) getProperty(devpro)->disable();
+    }
+}
+void IndiModule::enableFocusControls()
+{
+    if (!mWantFocuserControls) return;
+    QString focuser = getString("devices", "focuser");
+    for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
+    {
+        QString devpro = focuser + name;
+        if (getStore().contains(devpro)) getProperty(devpro)->enable();
+    }
 }

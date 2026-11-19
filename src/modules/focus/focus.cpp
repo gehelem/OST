@@ -92,6 +92,7 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 getProperty("parms")->enable();
                 getProperty("devices")->enable();
                 getProperty("parameters")->enable();
+                enableFocusControls();
                 _loopRunning = false;
                 pMachine->submitEvent("abort");
                 pMachine->stop();
@@ -264,6 +265,11 @@ void Focus::startCoarse()
     getProperty("parms")->disable();
     getProperty("devices")->disable();
     getProperty("parameters")->disable();
+    // Issue #284 - a manual click on the focuser controls panel while
+    // this routine is in flight would fight its own focuser moves.
+    // startLoop() deliberately does NOT do this - manually nudging the
+    // focuser while a loop runs is the whole point of that mode.
+    disableFocusControls();
     if (!isServerConnected()) connectIndi();
     connectDevice(getString("devices", "camera"));
     connectDevice(getString("devices", "focuser"));
@@ -808,6 +814,7 @@ void Focus::SMComputeResult()
     getProperty("parms")->enable();
     getProperty("devices")->enable();
     getProperty("parameters")->enable();
+    enableFocusControls();
 
     // Tilt heatmap image
     if (mZoning >= 2)

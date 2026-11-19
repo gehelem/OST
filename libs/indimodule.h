@@ -307,6 +307,15 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // every device. See newProperty()/updateProperty()/
         // removeProperty()/onExternalEventIndi() below for the mechanism.
         void giveMeMountControls();
+        // For a module running its own automated mount routine (e.g. a
+        // centering sequence): disables every mount-control property
+        // giveMeMountControls() mirrors, so a manual click on one of them
+        // can't interfere with the routine in flight - re-enable with
+        // enableMountControls() once it ends (success, failure or abort).
+        // A no-op before giveMeMountControls() was ever called, or before
+        // any of these properties exist yet.
+        void disableMountControls();
+        void enableMountControls();
         // Same mechanism as giveMeMountControls(), on the "focuser" device -
         // calls giveMeADevice("focuser", ...) itself, no separate call
         // needed. Direction, absolute/relative position, max, sync, abort,
@@ -314,6 +323,15 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // mount's, these are a mix of INDI switch and number properties -
         // both are mirrored.
         void giveMeAFocuser();
+        // For a module running its own automated focuser routine (issue
+        // #284): disables every focus-control property giveMeAFocuser()
+        // mirrors, so a manual click on one of them can't interfere with
+        // the routine in flight - re-enable with enableFocusControls()
+        // once it ends (success, failure or abort). A no-op before
+        // giveMeAFocuser() was ever called, or before any of these
+        // properties exist yet.
+        void disableFocusControls();
+        void enableFocusControls();
         bool setFocalLengthAndDiameter();
         bool setFocalLengthAndDiameter(QString device, double fl, double diam);
 
