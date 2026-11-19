@@ -897,7 +897,17 @@ install_indi_drivers()
             # without a helper) - build and install that one first.
             # Everything else in its own depends[] (dfu-util, fxload,
             # gpsd, libdc1394, limesuite, urjtag, zeromq) is in the
-            # official repos, pacman -U pulls those in by itself.
+            # official repos, pacman -U pulls those in by itself -
+            # except libftdi (needed by libqsi's own CMakeLists.txt,
+            # confirmed live: cmake's configure step fails outright
+            # without it - Arch's own package is "libftdi", not
+            # "libftdi1" the way the cmake error message itself
+            # suggests, that's a Debian-style package name), missing
+            # from that depends[] entirely, so installed explicitly
+            # here instead. indi-3rdparty-libs builds a wide spread of
+            # optional drivers, each wanting its own library - this one
+            # gap surfaced first, there may be others of the same kind
+            # still to find.
             # Plain "pacman -R jack2" (tried first) breaks ffmpeg/
             # portaudio, which depend on the "jack"/libjack.so=0-64
             # virtual packages jack2 happens to provide too - removing
@@ -912,7 +922,7 @@ install_indi_drivers()
             # package?" question, which plain --noconfirm never does
             # (its own default there is no).
             [ "${REMOVE_JACK2}" = "1" ] && sudo pacman -S --needed --noconfirm --ask=4 pipewire-jack
-            sudo pacman -S --needed --noconfirm base-devel git
+            sudo pacman -S --needed --noconfirm base-devel git libftdi
             local pkg dir
             for pkg in indi-3rdparty-libs indi-3rdparty-drivers; do
                 echo "$(t building_aur_pkg pkg="${pkg}")"
