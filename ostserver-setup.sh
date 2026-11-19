@@ -545,9 +545,16 @@ start_sudo_keepalive()
 {
     sudo -v
     (
+        # set -e (on for the whole script) reaches into this background
+        # subshell too - without "|| true", the very first time sudo -n
+        # true returns non-zero (the normal, expected outcome whenever
+        # the ticket has lapsed a bit, not a real error) would kill this
+        # loop for good, silently, long before the script itself exits.
+        # Caught live: the keepalive stopped refreshing partway through
+        # a run and every later sudo call went back to prompting.
         while kill -0 "$$" 2>/dev/null; do
-            sudo -n true 2>/dev/null
-            sleep 60
+            sudo -n true 2>/dev/null || true
+            sleep 60 || true
         done
     ) &
     SUDO_KEEPALIVE_PID=$!
