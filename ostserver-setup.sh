@@ -903,6 +903,11 @@ install_indi_drivers()
             # Everything else in its own depends[] (dfu-util, fxload,
             # gpsd, libdc1394, limesuite, urjtag, zeromq) is in the
             # official repos, pacman -U pulls those in by itself -
+            # except fxload, dropped from them at some point (confirmed
+            # live: pacman can't find a target for it at all) - still
+            # on the AUR though, same maintainer as indi-3rdparty-libs/
+            # drivers themselves, so built the same way, first in the
+            # loop below since indi-3rdparty-drivers needs it. And
             # except libftdi (needed by libqsi's own CMakeLists.txt,
             # confirmed live: cmake's configure step fails outright
             # without it - Arch's own package is "libftdi", not
@@ -929,7 +934,7 @@ install_indi_drivers()
             [ "${REMOVE_JACK2}" = "1" ] && sudo pacman -S --needed --noconfirm --ask=4 pipewire-jack
             sudo pacman -S --needed --noconfirm base-devel git libftdi
             local pkg dir
-            for pkg in indi-3rdparty-libs indi-3rdparty-drivers; do
+            for pkg in fxload indi-3rdparty-libs indi-3rdparty-drivers; do
                 echo "$(t building_aur_pkg pkg="${pkg}")"
                 # /var/tmp, not plain mktemp -d's own /tmp default -
                 # confirmed live that /tmp is tmpfs (RAM-backed) on this
@@ -1164,8 +1169,17 @@ wire_nginx_fedora()
 print_summary()
 {
     local this_machine
-    this_machine="$(hostname -I 2>/dev/null | awk '{print $1}')"
-    this_machine="${this_machine:-$(hostname)}"
+    # hostname itself isn't guaranteed to exist - on Arch it's the
+    # inetutils package, not part of base, confirmed live: set -e
+    # turned that missing binary into a crash right here, after
+    # ostserver/nginx were already fully installed and running, making
+    # a cosmetic failure (just this closing message) look like the
+    # whole install had failed near the very end.
+    this_machine="$(hostname -I 2>/dev/null | awk '{print $1}')" || true
+    if [ -z "${this_machine}" ]; then
+        this_machine="$(hostname 2>/dev/null)" || true
+    fi
+    this_machine="${this_machine:-localhost}"
     echo ""
     echo "$(t done_label)"
     echo "$(t web_ui_label url="http://${this_machine}/")"
