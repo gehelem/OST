@@ -1633,7 +1633,7 @@ bool IndiModule::loadImageFromFits(const QString &path, const std::function<void
     bool ok = _image->loadFits(path);
     if (ok)
         _image->generateQImage();
-    if (afterLoad)
+    if (ok && afterLoad)
         afterLoad();
     return ok;
 }

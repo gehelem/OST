@@ -305,13 +305,22 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
 
     if (event.ev == OST::ExtEvType::J2 && event.prpkey == "fileselect" && event.eltkey == "name")
     {
-        getProperty("actions")->setState(OST::Ok, true);
-        logDebug(" file = %1", {getString("fileselect", "name")});
-        loadImageFromFits(getString("fileselect", "name"), [this]()
+        QString path = getString("fileselect", "name");
+        logDebug(" file = %1", {path});
+        bool ok = loadImageFromFits(path, [this]()
         {
             mState = "single";
         });
-        emit newImage();
+        if (ok)
+        {
+            getProperty("actions")->setState(OST::Ok, true);
+            emit newImage();
+        }
+        else
+        {
+            getProperty("actions")->setState(OST::Error, true);
+            logDebug(" failed to load %1", {path});
+        }
     }
 }
 
