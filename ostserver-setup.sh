@@ -535,10 +535,15 @@ ensure_curl()
 # through. Without this, pacman/makepkg/apt/dnf/wget's own internal
 # sudo call can hit an expired credential and reprompt buried in the
 # middle of that work - miss it and the whole step has to restart from
-# scratch, not just resume. sudo -v up front, then refreshed every 60s
+# scratch, not just resume. sudo -v up front, then refreshed every 20s
 # in the background for the rest of the script's run, keeps every
 # later sudo call - ours or a tool's own internal one, same tty, same
-# session - already authenticated when it happens.
+# session - already authenticated when it happens. 20s rather than a
+# more relaxed interval: still re-prompted several times live even
+# after the set -e fix below, on a machine whose actual sudoers
+# timestamp_timeout is unknown (not ours to inspect/change) - a
+# shorter refresh costs nothing (sudo -n true is near-instant) and
+# leaves far more margin against whatever that value turns out to be.
 # ---------------------------------------------------------------------
 SUDO_KEEPALIVE_PID=""
 start_sudo_keepalive()
@@ -554,7 +559,7 @@ start_sudo_keepalive()
         # a run and every later sudo call went back to prompting.
         while kill -0 "$$" 2>/dev/null; do
             sudo -n true 2>/dev/null || true
-            sleep 60 || true
+            sleep 20 || true
         done
     ) &
     SUDO_KEEPALIVE_PID=$!
@@ -854,12 +859,12 @@ install_from_ppa()
 # they can be called once instead of copy-pasted per distro.
 # ---------------------------------------------------------------------
 # Split choose/do like choose_narrowfield_indexes() above: the question
-# (does the user want jack2 gone) belongs with every other up-front
-# question in do_fresh_install(), not buried in the middle of the long
-# unattended install_indi_drivers() run below. REMOVE_JACK2 carries the
-# answer across to it; declining instead drops "indi-drivers" from
-# COMPONENTS, since building it would just fail later without removing
-# jack2 first.
+# (does the user want jack2 gone) is asked right before the long
+# unattended install_indi_drivers() run, not buried in the middle of
+# it - but NOT any earlier than that (see do_fresh_install()'s own
+# comment on why). REMOVE_JACK2 carries the answer across; declining
+# instead drops "indi-drivers" from COMPONENTS, since building it would
+# just fail later without removing jack2 first.
 REMOVE_JACK2=0
 check_arch_jack2_conflict()
 {
@@ -926,9 +931,21 @@ install_indi_drivers()
             local pkg dir
             for pkg in indi-3rdparty-libs indi-3rdparty-drivers; do
                 echo "$(t building_aur_pkg pkg="${pkg}")"
-                dir=$(mktemp -d)
+                # /var/tmp, not plain mktemp -d's own /tmp default -
+                # confirmed live that /tmp is tmpfs (RAM-backed) on this
+                # machine and too small for indi-3rdparty-libs' build
+                # (bundles sizeable binary vendor SDKs - meade, nncam/
+                # touptek...), killed mid-build with "Disk quota
+                # exceeded". /var/tmp lives on the real disk instead.
+                # TMPDIR exported too - moving makepkg's own working
+                # directory isn't enough on its own, gcc/ld's LTO still
+                # wrote their own intermediate .o files straight to
+                # /tmp (that's their own default, independent of where
+                # the source/build tree lives), confirmed live with the
+                # exact same out-of-space failure one level down.
+                dir=$(mktemp -d --tmpdir=/var/tmp)
                 git clone "https://aur.archlinux.org/${pkg}.git" "${dir}"
-                (cd "${dir}" && makepkg -si --noconfirm)
+                (cd "${dir}" && TMPDIR=/var/tmp makepkg -si --noconfirm)
                 rm -rf "${dir}"
             done
             ;;
@@ -978,9 +995,14 @@ install_astrometry_base()
             ;;
         arch)
             sudo pacman -S --needed --noconfirm libnewt base-devel git
-            local dir; dir=$(mktemp -d)
+            # /var/tmp + TMPDIR, same reasoning as install_indi_drivers()'s
+            # own AUR builds above - /tmp being tmpfs (RAM-backed) is an
+            # Arch default, too small on some machines for a real build,
+            # and gcc/ld's own LTO temp files need TMPDIR set too, not
+            # just makepkg's own working directory moved.
+            local dir; dir=$(mktemp -d --tmpdir=/var/tmp)
             git clone "https://aur.archlinux.org/astrometry.net.git" "${dir}"
-            (cd "${dir}" && makepkg -si --noconfirm)
+            (cd "${dir}" && TMPDIR=/var/tmp makepkg -si --noconfirm)
             rm -rf "${dir}"
             ;;
     esac
@@ -1169,7 +1191,6 @@ do_fresh_install()
     # (possibly long-running) install work starts below.
     choose_source_and_channel
     choose_profile
-    check_arch_jack2_conflict
     has_component "astrometry" && choose_narrowfield_indexes
 
     install_prereqs
@@ -1182,6 +1203,16 @@ do_fresh_install()
         install_from_ppa "${CHANNEL}" "${PACKAGE}"
     fi
 
+    # Not up front with the other questions above on purpose - jack2
+    # isn't actually pre-existing on the machine, ostserver-complete's
+    # own package install just above pulls it in transitively (ffmpeg/
+    # portaudio depend on it) - confirmed live that checking any
+    # earlier, before that install, always finds jack2 absent and skips
+    # straight past this, leaving install_indi_drivers() below to hit
+    # the exact same unresolved conflict it's meant to prevent. Still
+    # asked before install_indi_drivers() itself, the one genuinely
+    # long step left.
+    check_arch_jack2_conflict
     has_component "indi-drivers" && install_indi_drivers
     has_component "astrometry"   && install_astrometry_base
     has_component "documentation" && install_documentation "${CHANNEL}"
