@@ -434,6 +434,11 @@ void Focus::onLoopFrameMeasured(double quality)
     _loopIndex++;
     getEltInt("values", "focpos")->setValue(_loopIndex, false);
     getEltFloat("values", "loopHFRavg")->setValue(quality, true);
+    // A single live measurement, no deviation to report - without this,
+    // every row pushed here kept whatever imgHFRdev a previous autofocus
+    // run (or an earlier loop session) last left on the element, rendered
+    // as the same stale error bar on every frame.
+    getEltFloat("values", "imgHFRdev")->setValue(0, false);
     getStore()["values"]->push();
 
     OST::ImgData dta = getEltImg("image", "image")->value();
