@@ -353,6 +353,8 @@ class IndiModule : public Basemodule, public INDI::BaseClient
     private:
         // Returns mSolverProc, spawning it first if this is the first
         // call since construction or since the last releaseSolver().
+        // Thread-safe: bounces itself onto this module's own thread first
+        // if called from another one (own doc comment, indimodule.cpp).
         QProcess *ensureSolverProcess();
         // Writes the given raw buffer to a fresh /dev/shm file dedicated
         // to this module+pid, returning its path - deleted by whichever
@@ -385,12 +387,12 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // QEventLoop) - that one only fires once the child reaches its
         // solve/extraction loop, so a child stuck before that point (or
         // whose event loop never spins at all) would otherwise leave the
-        // caller waiting forever. Started from findStars()/solveField(),
-        // which may run on a thread other than this module's own (same
-        // reasoning as the Shoot()-after-slew fix), so arming it goes
-        // through invokeMethod; every path that stops it (a response
-        // arriving, the child crashing, releaseSolver()) already runs on
-        // this module's own thread, so those stay direct calls.
+        // caller waiting forever. findStars()/solveField() may be called
+        // from a thread other than this module's own (same reasoning as
+        // the Shoot()-after-slew fix) - each bounces its own whole body
+        // onto this module's own thread first when that happens (own
+        // comment, indimodule.cpp), so arming/stopping this timer are
+        // always plain direct calls from there on.
         void onSolverTimeout();
         QTimer *mSolverTimeoutTimer = nullptr;
 

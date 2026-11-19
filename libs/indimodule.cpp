@@ -1644,6 +1644,22 @@ QProcess *IndiModule::ensureSolverProcess()
 {
     if (mSolverProc)
         return mSolverProc;
+
+    // findStars()/solveField() can call this from a thread other than
+    // this module's own (same reasoning as mSolverTimeoutTimer's own
+    // comment) - QProcess is a QObject parented to `this`, so creating it
+    // from the wrong thread hits Qt's own parent/child thread-affinity
+    // check ("Cannot create children for a parent that is in a different
+    // thread"). Bounced onto this module's own thread and blocked on,
+    // rather than just the timer-arming call as before - the caller needs
+    // the real pointer back immediately to write the request to it.
+    if (QThread::currentThread() != thread())
+    {
+        QProcess *result = nullptr;
+        QMetaObject::invokeMethod(this, [this, &result]() { result = ensureSolverProcess(); }, Qt::BlockingQueuedConnection);
+        return result;
+    }
+
     mSolverProc = new QProcess(this);
     mSolverProc->setProcessChannelMode(QProcess::SeparateChannels);
 #ifdef Q_OS_UNIX
@@ -1769,6 +1785,23 @@ void IndiModule::onSolverProcessOutput()
 
 bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int zones)
 {
+    // Can be reached from a thread other than this module's own (e.g. a
+    // BLOB arriving while a loop measures frames one after another, or a
+    // state machine step off an INDI property update) - proc->write()
+    // below touches the QProcess's own QSocketNotifiers, which (like the
+    // QObject-creation issue ensureSolverProcess() itself already guards
+    // against) only ever work from the object's own thread. The whole
+    // body is bounced in one go rather than just that one call, since
+    // callers (polar.cpp/sequencer.cpp) need the real return value back
+    // synchronously too.
+    if (QThread::currentThread() != thread())
+    {
+        bool result = false;
+        QMetaObject::invokeMethod(this, [this, &buildParams, zones, &result]() { result = findStars(buildParams, zones); },
+                                   Qt::BlockingQueuedConnection);
+        return result;
+    }
+
     mAnalysisImage = currentImage();
     if (!mAnalysisImage)
         return false;
@@ -1835,15 +1868,24 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
     };
 
     proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
-    // findStars() can be reached from a thread other than this module's
-    // own (e.g. driven by a state machine step off an INDI property
-    // update) - see mSolverTimeoutTimer's own comment in indimodule.h.
-    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kParentSolverTimeoutMs); }, Qt::AutoConnection);
+    // Already on this module's own thread at this point (the bounce at
+    // the top of this function guarantees it) - a direct call.
+    mSolverTimeoutTimer->start(kParentSolverTimeoutMs);
     return true;
 }
 
 bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildRequest)
 {
+    // See findStars()'s own comment - same cross-thread reasoning,
+    // same whole-body bounce.
+    if (QThread::currentThread() != thread())
+    {
+        bool result = false;
+        QMetaObject::invokeMethod(this, [this, &buildRequest, &result]() { result = solveField(buildRequest); },
+                                   Qt::BlockingQueuedConnection);
+        return result;
+    }
+
     mAnalysisImage = currentImage();
     if (!mAnalysisImage)
         return false;
@@ -1899,7 +1941,9 @@ bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildReque
     };
 
     proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
-    QMetaObject::invokeMethod(this, [this]() { mSolverTimeoutTimer->start(kParentSolverTimeoutMs); }, Qt::AutoConnection);
+    // Already on this module's own thread at this point (the bounce at
+    // the top of this function guarantees it) - a direct call.
+    mSolverTimeoutTimer->start(kParentSolverTimeoutMs);
     return true;
 }
 
