@@ -509,7 +509,7 @@ void Inspector::runInspection(void)
     findStars([this]()
     {
         return StellarSolver::getBuiltInProfiles()[0];
-    }, getInt("parameters", "zoning"));
+    }, qBound(1, getInt("parameters", "zoning"), 64));
 }
 
 void Inspector::OnSucessSEP()
@@ -534,144 +534,153 @@ void Inspector::OnSucessSEP()
 
     double ech = getSampling();
 
+    // A solver run that fails or hasn't produced its first result yet
+    // leaves HFRZones at its default of 1 and HFRavgZone empty - skip the
+    // zone maps this cycle instead of indexing into those empty arrays.
+    bool haveZoneData = _solver.HFRZones >= 2
+                         && _solver.HFRavgZone.size() == _solver.HFRZones * _solver.HFRZones;
+
     /****************************************************************** HFR */
     /****************************************************************** HFR */
     /****************************************************************** HFR */
     /****************************************************************** HFR */
 
-    /* smoothing avg 8 surround cell */
-    QList<float> smoothedHFR = _solver.HFRavgZone;
-    for (int line = 1; line < _solver.HFRZones - 1 ; line++)
+    QPainter p2;
+    if (haveZoneData)
     {
+        /* smoothing avg 8 surround cell */
+        QList<float> smoothedHFR = _solver.HFRavgZone;
+        for (int line = 1; line < _solver.HFRZones - 1 ; line++)
+        {
+            for (int column = 1; column < _solver.HFRZones - 1; column++)
+            {
+                int i = _solver.HFRZones * line + column;
+                smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 1];
+                smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 0];
+                smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 1];
+                smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column - 1];
+                smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column + 1];
+                smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 1];
+                smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 0];
+                smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 1];
+                smoothedHFR[i] = smoothedHFR[i] / 9;
+            }
+        }
+        /* first row */
         for (int column = 1; column < _solver.HFRZones - 1; column++)
         {
+            int line = 0;
+            int i = _solver.HFRZones * line + column;
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column + 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 0];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 1];
+            smoothedHFR[i] = smoothedHFR[i] / 6;
+        }
+        /* last row */
+        for (int column = 1; column < _solver.HFRZones - 1; column++)
+        {
+            int line = _solver.HFRZones - 1;
             int i = _solver.HFRZones * line + column;
             smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 1];
             smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 0];
             smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 1];
             smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column - 1];
             smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column + 1];
-            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] / 6;
+        }
+        /* first column */
+        for (int line = 1; line < _solver.HFRZones - 1 ; line++)
+        {
+            int column = 0;
+            int i = _solver.HFRZones * line + column;
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 0];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column + 1];
             smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 0];
             smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 1];
-            smoothedHFR[i] = smoothedHFR[i] / 9;
+            smoothedHFR[i] = smoothedHFR[i] / 6;
         }
-    }
-    /* first row */
-    for (int column = 1; column < _solver.HFRZones - 1; column++)
-    {
-        int line = 0;
-        int i = _solver.HFRZones * line + column;
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 0];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] / 6;
-    }
-    /* last row */
-    for (int column = 1; column < _solver.HFRZones - 1; column++)
-    {
-        int line = _solver.HFRZones - 1;
-        int i = _solver.HFRZones * line + column;
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 0];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] / 6;
-    }
-    /* first column */
-    for (int line = 1; line < _solver.HFRZones - 1 ; line++)
-    {
-        int column = 0;
-        int i = _solver.HFRZones * line + column;
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 0];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 0];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] / 6;
-    }
-    /* last column */
-    for (int line = 1; line < _solver.HFRZones - 1 ; line++)
-    {
-        int column = _solver.HFRZones - 1;
-        int i = _solver.HFRZones * line + column;
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 0];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 0];
-        smoothedHFR[i] = smoothedHFR[i] / 6;
-    }
-    /*corners*/
-    {
-        /* upper left */
-        int line = 0;
-        int column = 0;
-        int i = _solver.HFRZones * line + column;
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 0];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] / 4;
-        /* upper right */
-        line = 0;
-        column = _solver.HFRZones - 1;
-        i = _solver.HFRZones * line + column;
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 0];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] / 4;
-        /* lower left */
-        line = _solver.HFRZones - 1;
-        column = 0;
-        i = _solver.HFRZones * line + column;
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 0];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 0) + column + 1];
-        smoothedHFR[i] = smoothedHFR[i] / 4;
-        /* lower right */
-        line = _solver.HFRZones - 1;
-        column = _solver.HFRZones - 1;
-        i = _solver.HFRZones * line + column;
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 0];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 0) + column - 1];
-        smoothedHFR[i] = smoothedHFR[i] / 4;
-    }
-    /* calculate min & max HFR */
-    float minHFR = 99;
-    float maxHFR = 0;
-    for (int i = 0; i < _solver.HFRZones * _solver.HFRZones ; i++)
-    {
-        if (smoothedHFR[i] < minHFR) minHFR = smoothedHFR[i];
-        if ((smoothedHFR[i] > maxHFR) && (smoothedHFR[i] < 99)) maxHFR = smoothedHFR[i];
-    }
-    /*zoning*/
-    QPainter p2;
-    p2.begin(&imHFR);
-    p2.setOpacity(0.5);
-    for (int line = 0; line < _solver.HFRZones ; line++)
-    {
-        for (int column = 0; column < _solver.HFRZones; column++)
+        /* last column */
+        for (int line = 1; line < _solver.HFRZones - 1 ; line++)
         {
-            int zone = _solver.HFRZones * line + column;
-
-            int x = (imgWidth / _solver.HFRZones) * (column) ;
-            int y = (imgHeight / _solver.HFRZones) * (line) ;
-            int dx = imgWidth / _solver.HFRZones;
-            int dy = imgHeight / _solver.HFRZones;
-
-            qreal alpha = 1 * (smoothedHFR[zone] - minHFR) / (maxHFR - minHFR);
-            unsigned int r = 255 * (smoothedHFR[zone] - minHFR) / (maxHFR - minHFR);
-            unsigned int g = 255 * (maxHFR - smoothedHFR[zone]) / (maxHFR - minHFR);
-            p2.fillRect(QRect(x / 2, y / 2, dx / 2, dy / 2), qRgb(r, 0, 0));
-
-
+            int column = _solver.HFRZones - 1;
+            int i = _solver.HFRZones * line + column;
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 0];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 0];
+            smoothedHFR[i] = smoothedHFR[i] / 6;
         }
+        /*corners*/
+        {
+            /* upper left */
+            int line = 0;
+            int column = 0;
+            int i = _solver.HFRZones * line + column;
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column + 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 0];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 1];
+            smoothedHFR[i] = smoothedHFR[i] / 4;
+            /* upper right */
+            line = 0;
+            column = _solver.HFRZones - 1;
+            i = _solver.HFRZones * line + column;
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 0) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column + 0];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 1) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] / 4;
+            /* lower left */
+            line = _solver.HFRZones - 1;
+            column = 0;
+            i = _solver.HFRZones * line + column;
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 0];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 0) + column + 1];
+            smoothedHFR[i] = smoothedHFR[i] / 4;
+            /* lower right */
+            line = _solver.HFRZones - 1;
+            column = _solver.HFRZones - 1;
+            i = _solver.HFRZones * line + column;
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column + 0];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line - 1) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] + _solver.HFRavgZone[_solver.HFRZones * (line + 0) + column - 1];
+            smoothedHFR[i] = smoothedHFR[i] / 4;
+        }
+        /* calculate min & max HFR */
+        float minHFR = 99;
+        float maxHFR = 0;
+        for (int i = 0; i < _solver.HFRZones * _solver.HFRZones ; i++)
+        {
+            if (smoothedHFR[i] < minHFR) minHFR = smoothedHFR[i];
+            if ((smoothedHFR[i] > maxHFR) && (smoothedHFR[i] < 99)) maxHFR = smoothedHFR[i];
+        }
+        /*zoning*/
+        p2.begin(&imHFR);
+        p2.setOpacity(0.5);
+        for (int line = 0; line < _solver.HFRZones ; line++)
+        {
+            for (int column = 0; column < _solver.HFRZones; column++)
+            {
+                int zone = _solver.HFRZones * line + column;
+
+                int x = (imgWidth / _solver.HFRZones) * (column) ;
+                int y = (imgHeight / _solver.HFRZones) * (line) ;
+                int dx = imgWidth / _solver.HFRZones;
+                int dy = imgHeight / _solver.HFRZones;
+
+                qreal alpha = 1 * (smoothedHFR[zone] - minHFR) / (maxHFR - minHFR);
+                unsigned int r = 255 * (smoothedHFR[zone] - minHFR) / (maxHFR - minHFR);
+                unsigned int g = 255 * (maxHFR - smoothedHFR[zone]) / (maxHFR - minHFR);
+                p2.fillRect(QRect(x / 2, y / 2, dx / 2, dy / 2), qRgb(r, 0, 0));
+
+
+            }
+        }
+        p2.end();
     }
-    p2.end();
 
     /*surround stars*/
     p2.begin(&imHFR);
@@ -793,42 +802,45 @@ void Inspector::OnSucessSEP()
 
     int ellipseSize = 0.20 * imgHeight / _solver.HFRZones;
 
-    /* min and max aberations */
-    float eMin = 99;
-    float eMax = 0;
-    for (int line = 0; line < _solver.HFRZones ; line++)
+    if (haveZoneData)
     {
-        for (int column = 0; column < _solver.HFRZones; column++)
+        /* min and max aberations */
+        float eMin = 99;
+        float eMax = 0;
+        for (int line = 0; line < _solver.HFRZones ; line++)
         {
-            int zone = _solver.HFRZones * line + column;
-            float e = _solver.aAxeAvgZone[zone] / _solver.bAxeAvgZone[zone] - 1;
-            if (e < eMin) eMin = e;
-            if (e > eMax) eMax = e;
+            for (int column = 0; column < _solver.HFRZones; column++)
+            {
+                int zone = _solver.HFRZones * line + column;
+                float e = _solver.aAxeAvgZone[zone] / _solver.bAxeAvgZone[zone] - 1;
+                if (e < eMin) eMin = e;
+                if (e > eMax) eMax = e;
+            }
         }
-    }
 
-    /* draw aberations */
-    p2.begin(&imShape);
-    p2.setOpacity(0.5);
-    p2.setPen(QPen(Qt::red, 10));
-    for (int line = 0; line < _solver.HFRZones ; line++)
-    {
-        for (int column = 0; column < _solver.HFRZones; column++)
+        /* draw aberations */
+        p2.begin(&imShape);
+        p2.setOpacity(0.5);
+        p2.setPen(QPen(Qt::red, 10));
+        for (int line = 0; line < _solver.HFRZones ; line++)
         {
-            int zone = _solver.HFRZones * line + column;
+            for (int column = 0; column < _solver.HFRZones; column++)
+            {
+                int zone = _solver.HFRZones * line + column;
 
-            int x = (imgWidth / _solver.HFRZones) * (column + 0.5) ;
-            int y = (imgHeight / _solver.HFRZones) * (line + 0.5) ;
-            float e = _solver.aAxeAvgZone[zone] / _solver.bAxeAvgZone[zone] - 1;
-            float dx = (0.5 * imgWidth / _solver.HFRZones) * ((e - eMin) / (eMax - eMin)) * cos(_solver.thetaAvgZone[zone] * 3.14159 /
-                       360);
-            float dy = (0.5 * imgWidth / _solver.HFRZones) * ((e - eMin) / (eMax - eMin)) * sin(_solver.thetaAvgZone[zone] * 3.14159 /
-                       360);
+                int x = (imgWidth / _solver.HFRZones) * (column + 0.5) ;
+                int y = (imgHeight / _solver.HFRZones) * (line + 0.5) ;
+                float e = _solver.aAxeAvgZone[zone] / _solver.bAxeAvgZone[zone] - 1;
+                float dx = (0.5 * imgWidth / _solver.HFRZones) * ((e - eMin) / (eMax - eMin)) * cos(_solver.thetaAvgZone[zone] * 3.14159 /
+                           360);
+                float dy = (0.5 * imgWidth / _solver.HFRZones) * ((e - eMin) / (eMax - eMin)) * sin(_solver.thetaAvgZone[zone] * 3.14159 /
+                           360);
 
-            p2.drawLine(x / 2 - dx, y / 2 - dy, x / 2 + dx, y / 2 + dy);
+                p2.drawLine(x / 2 - dx, y / 2 - dy, x / 2 + dx, y / 2 + dy);
+            }
         }
+        p2.end();
     }
-    p2.end();
     atomicSaveJpeg(imShape, getWebroot() + "/" + getModuleName() + "shape.jpeg");
 
 
