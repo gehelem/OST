@@ -657,6 +657,7 @@ target_compile_definitions(oststacker PRIVATE STACKER_MODULE)
 # could quietly drift out of sync whenever a module is added.
 set(OST_RUNTIME_TARGETS
     ostserver
+    ostsolverhost
     ostbasemodule ostindimodule
     ostindipanel
     ostfocus

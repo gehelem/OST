@@ -11,6 +11,7 @@
 # share/doc/ostserver-complete/ - cmake/Frontend.cmake doesn't produce
 # that yet, left as a known rough edge rather than solved here).
 usr/bin/ostserver
+usr/bin/ostsolverhost
 usr/lib/libost*.so*
 # Same runtime dependency as ostserver.install - see its own comment
 # for the full rationale (Launchpad build failure, dh_missing,

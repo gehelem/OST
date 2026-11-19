@@ -13,6 +13,7 @@
 # Launchpad's debhelper-driven build had no "-dev" package at all until
 # then, which broke ost/ostmodules's own build-deps there.
 usr/bin/ostserver
+usr/bin/ostsolverhost
 usr/lib/libost*.so*
 # StellarSolver (libs/stellarsolver, vendored) is installed to
 # CMAKE_INSTALL_LIBDIR by the top-level CMakeLists.txt itself (its own
