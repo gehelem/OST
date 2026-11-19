@@ -457,11 +457,6 @@ declare -A MSG_cancelled_label=(
 # "ask this, get that" instead of repeating the 3>&1 1>&2 2>&3 dance
 # everywhere. All of them exit the script if the user cancels/escapes
 # (Cancel during setup has no sane partial state to fall back to).
-# Briefly replaced with plain read-based prompts over a suspected
-# whiptail terminal-corruption bug - traced down instead to a genuine
-# set -e bug of our own (choose_profile()'s own fix has the story) that
-# had nothing to do with whiptail, so back to this, the nicer UX of the
-# two for someone's first contact with a Linux command line.
 # ---------------------------------------------------------------------
 wt_msg() { whiptail --title "ostserver setup" --msgbox "$1" 20 78; }
 
@@ -551,8 +546,7 @@ ensure_curl()
 # in the background for the rest of the script's run, keeps every
 # later sudo call - ours or a tool's own internal one, same tty, same
 # session - already authenticated when it happens. 20s rather than a
-# more relaxed interval: still re-prompted several times live even
-# after the set -e fix below, on a machine whose actual sudoers
+# more relaxed interval: this machine's actual sudoers
 # timestamp_timeout is unknown (not ours to inspect/change) - a
 # shorter refresh costs nothing (sudo -n true is near-instant) and
 # leaves far more margin against whatever that value turns out to be.
@@ -566,9 +560,8 @@ start_sudo_keepalive()
         # subshell too - without "|| true", the very first time sudo -n
         # true returns non-zero (the normal, expected outcome whenever
         # the ticket has lapsed a bit, not a real error) would kill this
-        # loop for good, silently, long before the script itself exits.
-        # Caught live: the keepalive stopped refreshing partway through
-        # a run and every later sudo call went back to prompting.
+        # loop for good, silently, long before the script itself exits,
+        # leaving every later sudo call back to prompting.
         while kill -0 "$$" 2>/dev/null; do
             sudo -n true 2>/dev/null || true
             sleep 20 || true
@@ -634,8 +627,8 @@ preflight_checks()
     # last statement leaves behind - without the explicit "true" below,
     # the no-warnings case (the common one) would make this function
     # itself return failure, and since it's called as a bare statement
-    # in do_fresh_install(), that silently killed the whole script right
-    # after the very first dialog. Caught live on real Fedora hardware.
+    # in do_fresh_install(), that would silently kill the whole script
+    # right after the very first dialog.
     if [ -n "${warnings}" ]; then
         wt_msg "$(t preflight_header warnings="${warnings}")"
     fi
@@ -741,25 +734,21 @@ choose_profile()
             PACKAGE="ostserver-complete"
             # indi-drivers left out of "complete" on Arch on purpose -
             # unlike Ubuntu/Fedora's prebuilt packages, it means
-            # compiling a long list of AUR packages from source
-            # (confirmed live: a lot slower, and several real packaging
-            # gaps hit along the way). Still available through "custom"
-            # below for whoever actually wants it.
+            # compiling a long list of AUR packages from source, much
+            # slower and prone to packaging gaps. Still available
+            # through "custom" below for whoever actually wants it.
             if [ "${OS_ID}" = "arch" ]; then
                 COMPONENTS="astrometry documentation"
             else
                 COMPONENTS="indi-drivers astrometry documentation"
             fi
             # if/then, not a bare "cond && action" - this is the last
-            # statement of this branch, and set -e (on for the whole
-            # script) treats a function's own last-executed command's
-            # exit status as that function's own, propagating up to
-            # whatever bare-called it in turn. On Ubuntu specifically
-            # (the condition is always false there), the old "cond &&
-            # action" form silently killed the entire script right
-            # here, straight through choose_profile()'s own caller -
-            # confirmed live, misread at first as a whiptail bug before
-            # tracing it down to this.
+            # statement of this branch, and set -e treats a function's
+            # own last-executed command's exit status as the
+            # function's own. On Ubuntu the condition here is always
+            # false, so a bare "cond && action" form would make
+            # choose_profile() itself look like it failed to whatever
+            # bare-called it, with nothing actually wrong.
             if [ "${OS_ID}" != "ubuntu" ]; then
                 COMPONENTS="${COMPONENTS} gsc"
             fi
@@ -815,12 +804,12 @@ download_gitlab_package()
     # the filename back - stdout has to carry that value and nothing
     # else. Our own status line goes to stderr for that reason (still
     # shows up live, just not captured) - but wget's own progress output
-    # can't be trusted to stay off stdout too: confirmed live on real
-    # Fedora hardware (wget2, Fedora's default wget provider since
-    # Fedora 38) that it writes "Downloading/Saving/HTTP response"
-    # straight to stdout, not stderr the way classic wget1 does. -q
-    # silences it outright instead of guessing which stream it prefers -
-    # our own line above already tells the user what's happening.
+    # can't be trusted to stay off stdout too: wget2 (Fedora's default
+    # wget provider since Fedora 38) writes "Downloading/Saving/HTTP
+    # response" straight to stdout, not stderr the way classic wget1
+    # does. -q silences it outright instead of guessing which stream it
+    # prefers - our own line above already tells the user what's
+    # happening.
     echo "$(t downloading_x name="${file}")" >&2
     if ! wget -q --output-document="${file}" "${url}"; then
         echo "$(t download_error file="${file}" channel="${channel}")" >&2
@@ -859,9 +848,9 @@ install_prereqs()
             sudo apt-get install -y wget software-properties-common
             # libindi1 has never shipped in Ubuntu's own archives - this
             # PPA is the only source, on every Ubuntu path (GitLab .deb
-            # or Launchpad alike). Confirmed via the Launchpad API
-            # (getPublishedBinaries) that it publishes libindi1 for
-            # resolute/26.04 on both amd64 and arm64 - no gap on the Pi.
+            # or Launchpad alike). Its Launchpad build publishes
+            # libindi1 for resolute/26.04 on both amd64 and arm64 - no
+            # gap on the Pi.
             sudo add-apt-repository -y ppa:mutlaqja/ppa
             sudo add-apt-repository -y universe
             sudo apt update
@@ -878,9 +867,9 @@ install_prereqs()
             sudo dnf install -y wget >/dev/null 2>&1 || true
             # Same reasoning as indi-bin above, Fedora side: the RPM's
             # own auto-detected Requires doesn't reliably pull libindi
-            # in (confirmed in the old install-latest-complete-fedora.sh,
-            # which always installed it alongside the package explicitly
-            # for the same reason).
+            # in - the old install-latest-complete-fedora.sh always
+            # installed it alongside the package explicitly for the
+            # same reason.
             sudo dnf install -y libindi >/dev/null 2>&1 || true
             ;;
         arch)
@@ -939,59 +928,55 @@ install_indi_drivers()
         arch)
             # indi-3rdparty-drivers (AUR, maintainer astromatto) builds
             # straight from the official indilib/indi-3rdparty source
-            # tarball - same upstream as the Debian/Fedora packages,
-            # confirmed by reading its actual PKGBUILD. It depends on a
+            # tarball, per its own PKGBUILD - same upstream as the
+            # Debian/Fedora packages. It depends on a
             # second AUR-only package, indi-3rdparty-libs, which pacman
             # cannot resolve on its own (no AUR dependency resolution
             # without a helper) - build and install that one first.
             # Everything else in its own depends[] (dfu-util, fxload,
             # gpsd, libdc1394, limesuite, urjtag, zeromq) is in the
             # official repos, pacman -U pulls those in by itself -
-            # except fxload, dropped from them at some point (confirmed
-            # live: pacman can't find a target for it at all) - still
-            # on the AUR though, same maintainer as indi-3rdparty-libs/
-            # drivers themselves, so built the same way, first in the
-            # loop below since indi-3rdparty-drivers needs it. And
-            # except libftdi (needed by libqsi's own CMakeLists.txt,
-            # confirmed live: cmake's configure step fails outright
-            # without it - Arch's own package is "libftdi", not
-            # "libftdi1" the way the cmake error message itself
-            # suggests, that's a Debian-style package name), missing
-            # from that depends[] entirely, so installed explicitly
-            # here instead. indi-3rdparty-libs builds a wide spread of
-            # optional drivers, each wanting its own library - this one
-            # gap surfaced first, there may be others of the same kind
-            # still to find.
-            # Plain "pacman -R jack2" (tried first) breaks ffmpeg/
-            # portaudio, which depend on the "jack"/libjack.so=0-64
-            # virtual packages jack2 happens to provide too - removing
-            # it alone, outside of any transaction that also installs
-            # its replacement, leaves those unresolved. Installing
+            # except fxload, no longer in them at all (pacman can't
+            # find a target for it) - still on the AUR though, same
+            # maintainer as indi-3rdparty-libs/drivers themselves, so
+            # built the same way, first in the loop below since
+            # indi-3rdparty-drivers depends on it. And except libftdi
+            # (needed by libqsi's own CMakeLists.txt, missing from that
+            # depends[] entirely) - Arch's own package is "libftdi",
+            # not "libftdi1", the Debian-style name cmake's own error
+            # message suggests. indi-3rdparty-libs builds a wide spread
+            # of optional drivers, each wanting its own library - other
+            # gaps of the same kind may still turn up.
+            # Plain "pacman -R jack2" breaks ffmpeg/portaudio, which
+            # also depend on the "jack"/libjack.so=0-64 virtual
+            # packages jack2 happens to provide - removing it alone,
+            # outside of any transaction that also installs its
+            # replacement, leaves those unresolved. Installing
             # pipewire-jack directly instead makes pacman replace jack2
-            # for real/within the one transaction, so ffmpeg/portaudio
+            # for real, within the one transaction, so ffmpeg/portaudio
             # end up satisfied by pipewire-jack's own copy of the same
-            # provides instead. --ask=4 (undocumented but stable,
-            # confirmed used by Arch's own devtools for the same
-            # purpose) pre-answers pacman's "remove the conflicting
-            # package?" question, which plain --noconfirm never does
-            # (its own default there is no).
+            # provides instead. --ask=4 (undocumented but stable, used
+            # by Arch's own devtools for the same purpose) pre-answers
+            # pacman's "remove the conflicting package?" question,
+            # which plain --noconfirm never does (its own default
+            # there is no).
             [ "${REMOVE_JACK2}" = "1" ] && sudo pacman -S --needed --noconfirm --ask=4 pipewire-jack
             sudo pacman -S --needed --noconfirm base-devel git libftdi
             local pkg dir
             for pkg in fxload indi-3rdparty-libs indi-3rdparty-drivers; do
                 echo "$(t building_aur_pkg pkg="${pkg}")"
                 # /var/tmp, not plain mktemp -d's own /tmp default -
-                # confirmed live that /tmp is tmpfs (RAM-backed) on this
-                # machine and too small for indi-3rdparty-libs' build
+                # /tmp is tmpfs (RAM-backed) on Arch by default, too
+                # small on some machines for indi-3rdparty-libs' build
                 # (bundles sizeable binary vendor SDKs - meade, nncam/
-                # touptek...), killed mid-build with "Disk quota
-                # exceeded". /var/tmp lives on the real disk instead.
-                # TMPDIR exported too - moving makepkg's own working
-                # directory isn't enough on its own, gcc/ld's LTO still
-                # wrote their own intermediate .o files straight to
-                # /tmp (that's their own default, independent of where
-                # the source/build tree lives), confirmed live with the
-                # exact same out-of-space failure one level down.
+                # touptek...), which fails outright with "Disk quota
+                # exceeded" otherwise. /var/tmp lives on the real disk
+                # instead. TMPDIR exported too - moving makepkg's own
+                # working directory isn't enough on its own, gcc/ld's
+                # LTO still writes its own intermediate .o files
+                # straight to /tmp (its own default, independent of
+                # where the source/build tree lives), hitting the exact
+                # same out-of-space failure one level down.
                 dir=$(mktemp -d --tmpdir=/var/tmp)
                 git clone "https://aur.archlinux.org/${pkg}.git" "${dir}"
                 (cd "${dir}" && TMPDIR=/var/tmp makepkg -si --noconfirm)
@@ -999,27 +984,26 @@ install_indi_drivers()
             done
             ;;
         fedora)
-            # xsnrg/indi-3rdparty-bleeding (COPR) - confirmed via the
-            # COPR API, same maintainer as xsnrg/libindi and
-            # xsnrg/kstars (also used for Fedora builds of this
-            # project's own dependencies elsewhere), one RPM per driver
-            # (indi-asi, indi-qhy, indi-playerone...) covering the same
-            # vendors targeted on every other distro. Unlike
-            # libindi/kstars, this maintainer has no stable/tagged
-            # counterpart for the 3rd-party drivers, only this
+            # xsnrg/indi-3rdparty-bleeding (COPR) - same maintainer as
+            # xsnrg/libindi and xsnrg/kstars (also used for Fedora
+            # builds of this project's own dependencies elsewhere), one
+            # RPM per driver (indi-asi, indi-qhy, indi-playerone...)
+            # covering the same vendors targeted on every other distro.
+            # Unlike libindi/kstars, this maintainer has no stable/
+            # tagged counterpart for the 3rd-party drivers, only this
             # git-tracking "-bleeding" repo - closer in spirit to the
             # nightly channel this project otherwise refuses to offer
-            # end users, but for a third-party dependency, not OST's
-            # own build; Gilles decided it's an acceptable tradeoff
-            # here. 'indi-*' (quoted so dnf expands it, not the shell)
+            # end users, but an acceptable tradeoff for a third-party
+            # dependency, not OST's own build. 'indi-*' (quoted so dnf
+            # expands it, not the shell)
             # installs every driver package in the repo rather than a
             # hardcoded list that would go stale as new ones are added.
-            # --skip-broken: confirmed live that at least one of those
-            # packages (indi-avalonud) has an unresolvable dependency
-            # (libzmq, no provider in Fedora 44's own repos) - without
-            # it, that one broken package blocks every other driver in
-            # the repo from installing at all. Same "bleeding, variable
-            # quality" tradeoff as the repo choice itself above.
+            # --skip-broken: at least one of those packages
+            # (indi-avalonud) has an unresolvable dependency (libzmq,
+            # no provider in Fedora 44's own repos) - without it, that
+            # one broken package blocks every other driver in the repo
+            # from installing at all. Same "bleeding, variable quality"
+            # tradeoff as the repo choice itself above.
             echo "$(t enabling_copr repo="xsnrg/indi-3rdparty-bleeding")"
             sudo dnf copr enable -y xsnrg/indi-3rdparty-bleeding
             sudo dnf install -y --skip-broken 'indi-*'
@@ -1034,12 +1018,12 @@ install_astrometry_base()
         ubuntu) sudo apt install -y astrometry.net ;;
         fedora)
             # Fedora's astrometry RPM pulls in astrometry-data-4107-4119
-            # (339 MB, confirmed live) as a dependency - a different,
-            # older index series than the 4200-series this script fetches
-            # itself for every distro alike, pure redundant weight.
+            # (339 MB) as a dependency - a different, older index series
+            # than the 4200-series this script fetches itself for every
+            # distro alike, pure redundant weight.
             # --setopt=install_weak_deps=False should skip it if it's a
             # weak/Recommends dependency rather than a hard Requires -
-            # not independently verified yet, Gilles is testing it live.
+            # not independently verified whether it actually does here.
             sudo dnf install -y --setopt=install_weak_deps=False astrometry
             ;;
         arch)
@@ -1089,11 +1073,10 @@ choose_narrowfield_indexes()
 
     # Early return, not a bare "cond && action" at the end of the
     # function - an empty ${choices} (the common case - nothing
-    # preselected here) is not an error, but letting it be the last,
-    # failing half of a "cond && action" statement would still make
+    # preselected here) is not an error, but it would still make
     # set -e treat this whole function as having failed, straight
-    # through to this function's own caller (confirmed live, same
-    # class of bug fixed in choose_profile()).
+    # through to this function's own caller - same class of bug as
+    # choose_profile()'s own.
     [ -z "${choices}" ] && { SELECTED_INDEXES=(); return; }
     eval "SELECTED_INDEXES=(${choices})"
 }
@@ -1221,10 +1204,10 @@ print_summary()
 {
     local this_machine
     # hostname itself isn't guaranteed to exist - on Arch it's the
-    # inetutils package, not part of base, confirmed live: set -e
-    # turned that missing binary into a crash right here, after
-    # ostserver/nginx were already fully installed and running, making
-    # a cosmetic failure (just this closing message) look like the
+    # inetutils package, not part of base. A missing binary here would
+    # otherwise crash the whole script under set -e, after ostserver/
+    # nginx are already fully installed and running - a purely
+    # cosmetic failure (just this closing message) would look like the
     # whole install had failed near the very end.
     this_machine="$(hostname -I 2>/dev/null | awk '{print $1}')" || true
     if [ -z "${this_machine}" ]; then
@@ -1277,10 +1260,10 @@ do_fresh_install()
     # Not up front with the other questions above on purpose - jack2
     # isn't actually pre-existing on the machine, ostserver-complete's
     # own package install just above pulls it in transitively (ffmpeg/
-    # portaudio depend on it) - confirmed live that checking any
-    # earlier, before that install, always finds jack2 absent and skips
-    # straight past this, leaving install_indi_drivers() below to hit
-    # the exact same unresolved conflict it's meant to prevent. Still
+    # portaudio depend on it). Checking any earlier, before that
+    # install, always finds jack2 absent and skips straight past this,
+    # leaving install_indi_drivers() below to hit the exact same
+    # unresolved conflict it's meant to prevent. Still
     # asked before install_indi_drivers() itself, the one genuinely
     # long step left.
     check_arch_jack2_conflict
