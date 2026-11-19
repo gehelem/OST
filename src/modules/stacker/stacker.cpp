@@ -141,21 +141,29 @@ void Stacker::onStretchModeChanged()
 
 void Stacker::onExternalEvent(OST::ExtEvent event)
 {
+    // onExternalEventBase already applied the incoming SV value before this
+    // runs - getBool() below reads exactly what this click just set, so a
+    // toggle-off click (same key, false) doesn't re-run the action below
+    // (setValue()'s return only reflects min/max validity, never false for
+    // a plain bool, so a key match alone used to be enough to fire these).
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
-        if (event.eltkey == "play" && getEltBool("actions", "play")->setValue(true, true))
+        if (event.eltkey == "play" && getBool(event.prpkey, event.eltkey)
+                && getEltBool("actions", "play")->setValue(true, true))
         {
             getEltBool("actions", "pause")->setValue(false, true);
             getEltBool("actions", "stop")->setValue(false, true);
             play();
         }
-        if (event.eltkey == "pause" && getEltBool("actions", "pause")->setValue(true, true))
+        if (event.eltkey == "pause" && getBool(event.prpkey, event.eltkey)
+                && getEltBool("actions", "pause")->setValue(true, true))
         {
             getEltBool("actions", "play")->setValue(false, true);
             getEltBool("actions", "stop")->setValue(false, true);
             pause();
         }
-        if (event.eltkey == "stop" && getEltBool("actions", "stop")->setValue(true, true))
+        if (event.eltkey == "stop" && getBool(event.prpkey, event.eltkey)
+                && getEltBool("actions", "stop")->setValue(true, true))
         {
             getEltBool("actions", "play")->setValue(false, true);
             getEltBool("actions", "pause")->setValue(false, true);

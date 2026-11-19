@@ -43,7 +43,7 @@ Focus::Focus(QString name, QString label, QString profile, QVariantMap available
 
     defineMeAsFocuser();
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
-    giveMeADevice("focuser", "Focuser", INDI::BaseDevice::FOCUSER_INTERFACE);
+    giveMeAFocuser();
     giveMeADevice("filter", "Filter wheel", INDI::BaseDevice::FILTER_INTERFACE);
 
 }
@@ -64,9 +64,14 @@ void Focus::onExternalEvent(OST::ExtEvent event)
     //    return;
     //}
 
+    // onExternalEventBase already applied the incoming SV value before this
+    // runs - getBool() below reads exactly what this click just set. A key
+    // match alone used to be enough to fire every one of these (setValue()'s
+    // return only reflects min/max validity, never false for a plain bool),
+    // so a click that toggled one of these off re-ran the same action.
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
-        if (event.eltkey == "autofocus")
+        if (event.eltkey == "autofocus" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -75,7 +80,7 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 startCoarse();
             }
         }
-        if (event.eltkey == "abortfocus")
+        if (event.eltkey == "abortfocus" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -87,12 +92,13 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 getProperty("parms")->enable();
                 getProperty("devices")->enable();
                 getProperty("parameters")->enable();
+                enableFocusControls();
                 _loopRunning = false;
                 pMachine->submitEvent("abort");
                 pMachine->stop();
             }
         }
-        if (event.eltkey == "loop")
+        if (event.eltkey == "loop" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -259,6 +265,11 @@ void Focus::startCoarse()
     getProperty("parms")->disable();
     getProperty("devices")->disable();
     getProperty("parameters")->disable();
+    // Issue #284 - a manual click on the focuser controls panel while
+    // this routine is in flight would fight its own focuser moves.
+    // startLoop() deliberately does NOT do this - manually nudging the
+    // focuser while a loop runs is the whole point of that mode.
+    disableFocusControls();
     if (!isServerConnected()) connectIndi();
     connectDevice(getString("devices", "camera"));
     connectDevice(getString("devices", "focuser"));
@@ -803,6 +814,7 @@ void Focus::SMComputeResult()
     getProperty("parms")->enable();
     getProperty("devices")->enable();
     getProperty("parameters")->enable();
+    enableFocusControls();
 
     // Tilt heatmap image
     if (mZoning >= 2)

@@ -68,6 +68,7 @@ const STRINGS = {
   "common.saveAsNewProfile": { en: "Save as a new profile", fr: "Enregistrer sous un nouveau nom", de: "Als neues Profil speichern", it: "Salva come nuovo profilo", es: "Guardar como nuevo perfil" },
   "common.chooseProfile": { en: "(choose)", fr: "(choisir)", de: "(auswählen)", it: "(scegli)", es: "(elegir)" },
   "common.noProfilesYet": { en: "(none yet)", fr: "(aucun pour l'instant)", de: "(noch keine)", it: "(nessuno ancora)", es: "(ninguno aún)" },
+  "common.notAvailable": { en: "Not available", fr: "Non disponible", de: "Nicht verfügbar", it: "Non disponibile", es: "No disponible" },
 
   // ---- INDI-style property/element status words (dom.js) -----------------
   "status.standby": { en: "Standby", fr: "En attente", de: "Bereit", it: "Standby", es: "En espera" },
@@ -311,6 +312,21 @@ const STRINGS = {
   "navigator.set": { en: "Set", fr: "Coucher", de: "Untergang", it: "Tramonto", es: "Puesta" },
   "navigator.maxAltitude": { en: "Max altitude", fr: "Hauteur maximale", de: "Max. Höhe", it: "Altezza massima", es: "Altura máxima" },
   "navigator.airmassAtTransit": { en: "Airmass at transit", fr: "Masse d'air au passage", de: "Luftmasse beim Durchgang", it: "Massa d'aria al passaggio", es: "Masa de aire en el paso" },
+
+  // ---- templates/parkmanager.js ---------------------------------------------
+  "parkmanager.tracking": { en: "Tracking", fr: "Suivi", de: "Nachführung", it: "Inseguimento", es: "Seguimiento" },
+
+  // ---- mountcontrolpanel.js --------------------------------------------------
+  "mountcontrols.title": { en: "Mount controls", fr: "Contrôles monture", de: "Montierungssteuerung", it: "Controlli montatura", es: "Controles de montura" },
+  "mountcontrols.advanced": { en: "Advanced", fr: "Avancé", de: "Erweitert", it: "Avanzate", es: "Avanzado" },
+  "mountcontrols.tracking": { en: "Tracking", fr: "Suivi", de: "Nachführung", it: "Inseguimento", es: "Seguimiento" },
+  "mountcontrols.pierSide": { en: "Pier side", fr: "Côté du pilier", de: "Säulenseite", it: "Lato colonna", es: "Lado del pilar" },
+  "mountcontrols.pierWest": { en: "West (pointing east)", fr: "Ouest (pointant à l'est)", de: "West (zeigt nach Osten)", it: "Ovest (punta a est)", es: "Oeste (apunta al este)" },
+  "mountcontrols.pierEast": { en: "East (pointing west)", fr: "Est (pointant à l'ouest)", de: "Ost (zeigt nach Westen)", it: "Est (punta a ovest)", es: "Este (apunta al oeste)" },
+
+  // ---- focuscontrolpanel.js --------------------------------------------------
+  "focuscontrols.title": { en: "Focuser controls", fr: "Contrôles focuser", de: "Fokussteuerung", it: "Controlli focheggiatore", es: "Controles de enfocador" },
+  "focuscontrols.advanced": { en: "Advanced", fr: "Avancé", de: "Erweitert", it: "Avanzate", es: "Avanzado" },
 
   // ---- templates/focus.js --------------------------------------------------
   "focus.focusCurve": { en: "Focus curve", fr: "Courbe de mise au point", de: "Fokuskurve", it: "Curva di messa a fuoco", es: "Curva de enfoque" },

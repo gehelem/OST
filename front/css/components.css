@@ -57,6 +57,29 @@
 .toggle-btn { min-width: 52px; justify-content: center; }
 .toggle-btn.active { background: var(--accent-subtle); border-color: var(--accent); color: var(--accent-strong); box-shadow: 0 0 10px var(--accent-faint); }
 
+/* mountcontrolpanel.js's own N/S/E/W compass cross - a 3x3 grid, directions
+   on the four edge cells, a plain icon (no click handler) in the center. */
+.mount-controls-basic { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.mount-nsew { display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); gap: 4px; justify-content: center; }
+/* .btn/.toggle-btn/.btn-danger all bring their own min-width/padding,
+   bigger than this grid's own cells - overridden here so N/S/E/W and the
+   center Abort button come out as four identical, tightly-packed squares
+   instead of each keeping its own natural (and inconsistent) size. */
+.mount-nsew button.btn { width: 48px; height: 48px; min-width: 0; padding: 0; margin: 0; }
+.mount-nsew-n { grid-column: 2; grid-row: 1; }
+.mount-nsew-w { grid-column: 1; grid-row: 2; }
+.mount-nsew-center { grid-column: 2; grid-row: 2; justify-content: center; }
+.mount-nsew-e { grid-column: 3; grid-row: 2; }
+.mount-nsew-s { grid-column: 2; grid-row: 3; }
+.mount-controls-track { display: flex; align-items: center; gap: var(--space-2); }
+.mount-controls-track-label { color: var(--text-muted); font-size: 12.5px; }
+
+/* focuscontrolpanel.js's own +/- step control - same "identical squares"
+   sizing idea as mountcontrolpanel.js's cross buttons, just in a row
+   instead of a grid. */
+.focus-step { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.focus-step-btn { width: 40px; height: 40px; min-width: 0; padding: 0; justify-content: center; font-size: 18px; }
+
 /* -------------------------------------------------------------- inputs */
 .field-input {
   background: var(--bg-input); border: 1px solid var(--border); color: var(--text);

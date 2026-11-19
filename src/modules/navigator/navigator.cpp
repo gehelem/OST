@@ -49,6 +49,7 @@ Navigator::Navigator(QString name, QString label, QString profile, QVariantMap a
 
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
     giveMeADevice("mount", "Mount", INDI::BaseDevice::TELESCOPE_INTERFACE);
+    giveMeMountControls();
     giveMeADevice("gps", "GPS", INDI::BaseDevice::GPS_INTERFACE);
     // Optional: issue #253, lets navigator switch to a known-good filter
     // before solving instead of solving through whatever narrowband filter
@@ -101,12 +102,21 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
         // true) is what actually applies/broadcasts the click - mAutoUpdate
         // defaults to false (ElementBase), so the base class never does
         // this automatically.
-        if (event.eltkey == "gototarget")
+        // getBool(event.prpkey, event.eltkey) guards each - onExternalEventBase
+        // already applied the incoming value, so this reads exactly what the
+        // click just set; without it a toggle-off click (same key, false)
+        // re-ran the action too, setValue()'s return never being false for a
+        // plain bool.
+        if (event.eltkey == "gototarget" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
                 mState = "running";
                 mCurrentIteration = 0;
+                // A manual click on the mount controls panel while this
+                // routine is in flight would fight its own slews - re-
+                // enabled on every path that ends the routine below.
+                disableMountControls();
                 convertSelection();
                 // Load centering parameters from properties
                 mMaxIterations = getInt("centeringparams", "maxiterations");
@@ -120,7 +130,7 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
                 slewToSelection();
             }
         }
-        if (event.eltkey == "abortnavigator")
+        if (event.eltkey == "abortnavigator" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -132,10 +142,11 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
                 // same reset-both-buttons pattern as OnSucessSolve()'s own
                 // completion handling further down.
                 getEltBool("actions", "gototarget")->setValue(false, false);
+                enableMountControls();
                 getEltBool("actions", "abortnavigator")->setValue(false, true);
             }
         }
-        if (event.eltkey == "addtoplanner")
+        if (event.eltkey == "addtoplanner" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -372,26 +383,6 @@ void Navigator::onUpdateProperty(INDI::Property property)
         emit cameraAlert();
     }
     if (
-        (property.getDeviceName() == getString("devices", "mount"))
-        &&  (property.getName()   == std::string("EQUATORIAL_EOD_COORD"))
-    )
-    {
-        // Update mount position
-        // Issue #237 - findWidgetByName() can return nullptr even on a
-        // property matched by name: a non-compliant/transient driver
-        // update isn't guaranteed to carry every widget the standard
-        // defines (same lesson as parkmanager.cpp's own fix, issue #227).
-        INDI::PropertyNumber prop = property;
-        auto *raW = prop.isValid() ? prop.findWidgetByName("RA") : nullptr;
-        auto *decW = prop.isValid() ? prop.findWidgetByName("DEC") : nullptr;
-        if (raW && decW)
-        {
-            getEltFloat("mountposition", "RA")->setValue(raW->value, false);
-            getEltFloat("mountposition", "DEC")->setValue(decW->value, true);
-        }
-        else logWarning("EQUATORIAL_EOD_COORD update missing RA/DEC widget, skipping");
-    }
-    if (
         (property.getDeviceName() == getString("devices", "gps"))
         &&  (property.getName()   == std::string("GEOGRAPHIC_COORD"))
     )
@@ -568,6 +559,7 @@ void Navigator::OnFailSolve()
     // Issue #237 - same reset OnSucessSolve()'s own success path does
     // further down: an error path left these buttons stuck instead.
     getEltBool("actions", "gototarget")->setValue(false, false);
+    enableMountControls();
     getEltBool("actions", "abortnavigator")->setValue(false, true);
     mState = "idle";
     mCurrentIteration = 0;
@@ -609,6 +601,7 @@ void Navigator::OnSucessSolve()
         getProperty("actions")->setState(OST::Ok, true);
         setStateEvent(OST::Ok, "ready", "navigatordone", "Navigator done");
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, false);
         getEltBool("actions", "addtoplanner")->setValue(false, true);
         syncMountIfNeeded(solvedRA, solvedDEC);
@@ -627,6 +620,7 @@ void Navigator::OnSucessSolve()
         // Issue #237 - same reset as the success path and the solver-
         // failed path above.
         getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         mCurrentIteration = 0;
@@ -688,6 +682,13 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - unable to find %1 device. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        // Issue #237 - same reset as every other terminal path in this
+        // file: without it, a goto that fails here before ever reaching
+        // a solve leaves gototarget stuck true forever.
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
+        mState = "idle";
         return;
     }
     INDI::PropertyNumber prop = dp.getProperty("EQUATORIAL_EOD_COORD");
@@ -695,6 +696,10 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - unable to find %1/EQUATORIAL_EOD_COORD property. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
+        mState = "idle";
         return;
     }
     auto *raW = prop.findWidgetByName("RA");
@@ -703,6 +708,10 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - %1/EQUATORIAL_EOD_COORD missing RA/DEC widget. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
+        mState = "idle";
         return;
     }
     raW->value = mTargetRAnow;
@@ -779,6 +788,12 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
     {
         logError("Error - unable to find %1 device for correction.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        // Issue #237 - same reset as every other terminal path in this
+        // file: without it, a correction that fails here mid-centering-loop
+        // leaves gototarget stuck true forever.
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
@@ -788,6 +803,9 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
     {
         logError("Error - unable to find mount coordinates for correction.");
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
@@ -798,6 +816,9 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
     {
         logError("Error - mount EQUATORIAL_EOD_COORD missing RA/DEC widget for correction.");
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }

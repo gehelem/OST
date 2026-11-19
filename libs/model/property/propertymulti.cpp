@@ -313,6 +313,26 @@ void PropertyMulti::setAll(const QVariantMap &pValues)
 
     for(const QString &elt : mElts.keys())
     {
+        if (mElts[elt]->getType() == "bool")
+        {
+            // setAll()'s own payload already specifies every bool
+            // element's intended final value (the validity check above
+            // guarantees it) - write it directly rather than through
+            // setElt(), whose OneOfMany/AtMostOne handling clears every
+            // OTHER bool sibling on each call. Called once per element
+            // here, that side effect undid whichever bool this same loop
+            // had already set on an earlier iteration: setAll({A:true,
+            // B:false}) on a 2-element AtMostOne property ended up with
+            // both false, the second call's own sibling-clearing wiping
+            // out the first's true (issue #284 - a motion direction
+            // switch set true then immediately echoed back false).
+            ElementUpdate vu;
+            QVariantMap m;
+            m["value"] = pValues[elt];
+            bool s = false;
+            mElts[elt]->accept(&vu, m, s);
+            continue;
+        }
         setElt(elt, pValues[elt], false);
 
     }

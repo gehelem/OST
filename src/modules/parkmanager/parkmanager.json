@@ -29,18 +29,6 @@
         "rule":2,
         "label": "Mount state",
         "e": {
-            "RA": {
-                "type": "float",
-                "label": "Mount RA",
-                "order": "10",
-                "value": 0.0
-            },
-            "DEC": {
-                "type": "float",
-                "label": "Mount DEC",
-                "order": "20",
-                "value": 0.0
-            },
             "home": {
                 "type": "bool",
                 "label": "Mount is at home",
@@ -50,11 +38,6 @@
                 "type": "bool",
                 "label": "Mount is parked",
                 "order": "40"
-            },
-            "tracking": {
-                "type": "bool",
-                "label": "Mount is tracking",
-                "order": "50"
             }
         }
     },
