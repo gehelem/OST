@@ -891,7 +891,20 @@ install_indi_drivers()
             # Everything else in its own depends[] (dfu-util, fxload,
             # gpsd, libdc1394, limesuite, urjtag, zeromq) is in the
             # official repos, pacman -U pulls those in by itself.
-            [ "${REMOVE_JACK2}" = "1" ] && sudo pacman -R --noconfirm jack2
+            # Plain "pacman -R jack2" (tried first) breaks ffmpeg/
+            # portaudio, which depend on the "jack"/libjack.so=0-64
+            # virtual packages jack2 happens to provide too - removing
+            # it alone, outside of any transaction that also installs
+            # its replacement, leaves those unresolved. Installing
+            # pipewire-jack directly instead makes pacman replace jack2
+            # for real/within the one transaction, so ffmpeg/portaudio
+            # end up satisfied by pipewire-jack's own copy of the same
+            # provides instead. --ask=4 (undocumented but stable,
+            # confirmed used by Arch's own devtools for the same
+            # purpose) pre-answers pacman's "remove the conflicting
+            # package?" question, which plain --noconfirm never does
+            # (its own default there is no).
+            [ "${REMOVE_JACK2}" = "1" ] && sudo pacman -S --needed --noconfirm --ask=4 pipewire-jack
             sudo pacman -S --needed --noconfirm base-devel git
             local pkg dir
             for pkg in indi-3rdparty-libs indi-3rdparty-drivers; do
