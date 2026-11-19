@@ -82,23 +82,26 @@ function buildFocusStepControl(client, moduleName, focuserDevice) {
   const stepInput = el("input", { type: "number", class: "field-input small", value: String(loadFocusStep(client, moduleName)) });
   stepInput.addEventListener("change", () => saveFocusStep(client, moduleName, stepInput.value));
 
-  function move(dir) {
+  function move(dir, multiplier) {
     // Two successive updates, same order/shape as Inspector::moveFocuser()
     // on the backend: arm the direction, then send the step field's own
-    // current value to actually trigger the move.
+    // current value (scaled by multiplier, for the x10 buttons) to
+    // actually trigger the move.
     client.setAll(moduleName, focuserDevice + "FOCUS_MOTION", {
       FOCUS_INWARD: dir === "in",
       FOCUS_OUTWARD: dir === "out",
     });
     client.setAll(moduleName, focuserDevice + "REL_FOCUS_POSITION", {
-      FOCUS_RELATIVE_POSITION: parseFloat(stepInput.value) || 0,
+      FOCUS_RELATIVE_POSITION: (parseFloat(stepInput.value) || 0) * multiplier,
     });
   }
 
-  const minusBtn = el("button", { class: "btn btn-primary focus-step-btn", text: "−", onclick: () => move("in") });
-  const plusBtn = el("button", { class: "btn btn-primary focus-step-btn", text: "+", onclick: () => move("out") });
+  const minus10Btn = el("button", { class: "btn btn-primary focus-step-btn focus-step-btn-x10", text: "−x10", onclick: () => move("in", 10) });
+  const minusBtn = el("button", { class: "btn btn-primary focus-step-btn", text: "−", onclick: () => move("in", 1) });
+  const plusBtn = el("button", { class: "btn btn-primary focus-step-btn", text: "+", onclick: () => move("out", 1) });
+  const plus10Btn = el("button", { class: "btn btn-primary focus-step-btn focus-step-btn-x10", text: "+x10", onclick: () => move("out", 10) });
 
-  wrap.append(minusBtn, stepInput, plusBtn);
+  wrap.append(minus10Btn, minusBtn, stepInput, plusBtn, plus10Btn);
   return wrap;
 }
 

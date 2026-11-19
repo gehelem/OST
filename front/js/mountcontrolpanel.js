@@ -36,6 +36,10 @@ const BASIC_PROPS = ["TELESCOPE_PARK"];
 // "TELESCOPE_HOME" (Find/Set/Go) deliberately omitted - see this file's
 // own header comment. "TELESCOPE_PIER_SIDE" isn't in this list either -
 // buildPierSideRow() renders it directly instead of the generic loop.
+// "EQUATORIAL_EOD_COORD" IS generic here - its own RA/DEC elements carry
+// INDI's own sexagesimal format string ("%010.6m"), which render.js's own
+// formatScalar() now renders correctly (own comment there) - no bespoke
+// widget needed for this one.
 const ADVANCED_PROPS = ["TELESCOPE_SLEW_RATE", "EQUATORIAL_EOD_COORD"];
 
 const DIRS = {
@@ -157,7 +161,7 @@ export function buildMountControlsPanel(client, moduleName) {
     for (const name of ADVANCED_PROPS) {
       // Slew Rate needs its own label (a bare button row otherwise says
       // nothing about what it's a row OF) - framed:true (render.js's own
-      // default) shows the property's real label as a header; Eq.
+      // default) shows the property's real label as a header. Eq.
       // Coordinates already has a clear per-element label of its own
       // (RA/DEC, not a button row), so framed:false stays fine there.
       const framed = name === "TELESCOPE_SLEW_RATE";

@@ -434,6 +434,16 @@ void Focus::onLoopFrameMeasured(double quality)
     _loopIndex++;
     getEltInt("values", "focpos")->setValue(_loopIndex, false);
     getEltFloat("values", "loopHFRavg")->setValue(quality, true);
+    // Each loop frame is its own single exposure - no "Average over"
+    // concept here, unlike the autofocus sweep's own per-position
+    // averaging (SMCompute()'s own comment) - so this frame's real
+    // intra-image star HFR deviation is a correctly-scoped error bar for
+    // it (0 in sharpness mode, which has no per-star statistic at all).
+    // Previously hardcoded to 0 here, which left every row showing
+    // whatever a previous autofocus run (or earlier loop session) last
+    // left on the element instead - same stale-error-bar symptom.
+    bool const sharp = getBool("parameters", "usesharpness");
+    getEltFloat("values", "imgHFRdev")->setValue(sharp ? 0 : _solver.HFRavgDev * getSampling(), false);
     getStore()["values"]->push();
 
     OST::ImgData dta = getEltImg("image", "image")->value();
@@ -639,6 +649,20 @@ void Focus::SMCompute()
         _besthfr = _loopHFRavg;
         _bestpos = _startpos + _iteration * _steps;
     }
+
+    // Real inter-exposure standard deviation across this position's own
+    // "Average over" sub-exposures (_loopSamples, filled by
+    // SMComputeLoopFrame()) - population stddev (divide by N, not N-1),
+    // which stays well-defined (0) even at N=1.
+    double loopDev = 0;
+    if (!_loopSamples.empty())
+    {
+        double var = 0;
+        for (double v : _loopSamples) var += (v - _loopHFRavg) * (v - _loopHFRavg);
+        var /= _loopSamples.size();
+        loopDev = std::sqrt(var);
+    }
+    getEltFloat("values", "imgHFRdev")->setValue(loopDev, false);
 
     getEltFloat("values", "loopHFRavg")->setValue(_loopHFRavg, false);
     getEltInt("values", "bestpos")->setValue(_bestpos, false);
@@ -1152,6 +1176,7 @@ void Focus::SMInitLoopFrame()
     //sendMessage("SMInitLoopFrame");
     _loopIteration = 0;
     _loopHFRavg = 99;
+    _loopSamples.clear();
     _zoneloopHFRavg.clear();
     _zoneLoopIteration.clear();
     for (int i = 0; i < mZoning * mZoning; i++)
@@ -1191,9 +1216,14 @@ void Focus::SMComputeLoopFrame()
             }
         }
     }
+    // One sample per sub-exposure at this focuser position - SMCompute()
+    // turns these into a real inter-exposure standard deviation once all
+    // of them are in, instead of this function's own imgHFRdev write
+    // (removed) just reflecting the last sub-exposure's own intra-image
+    // star HFR deviation.
+    _loopSamples.push_back(sharp ? _sharpnessQuality : _solver.HFRavg * ech);
     getEltFloat("values", "loopHFRavg")->setValue(_loopHFRavg, true);
     getEltFloat("values", "imgHFR")->setValue(sharp ? _sharpnessQuality : _solver.HFRavg, false);
-    getEltFloat("values", "imgHFRdev")->setValue(sharp ? 0 : _solver.HFRavgDev * ech, true);
 
     //qDebug() << "Loop    " << _loopIteration << "/" << _loopIterations << " = " <<  _solver.HFRavg;
 
