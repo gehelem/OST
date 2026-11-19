@@ -323,6 +323,8 @@ const STRINGS = {
   "mountcontrols.pierSide": { en: "Pier side", fr: "Côté du pilier", de: "Säulenseite", it: "Lato colonna", es: "Lado del pilar" },
   "mountcontrols.pierWest": { en: "West (pointing east)", fr: "Ouest (pointant à l'est)", de: "West (zeigt nach Osten)", it: "Ovest (punta a est)", es: "Oeste (apunta al este)" },
   "mountcontrols.pierEast": { en: "East (pointing west)", fr: "Est (pointant à l'ouest)", de: "Ost (zeigt nach Westen)", it: "Est (punta a ovest)", es: "Este (apunta al oeste)" },
+  "mountcontrols.ra": { en: "RA", fr: "AD", de: "RA", it: "AR", es: "AR" },
+  "mountcontrols.dec": { en: "Dec", fr: "Déc", de: "Dek", it: "Dec", es: "Dec" },
 
   // ---- focuscontrolpanel.js --------------------------------------------------
   "focuscontrols.title": { en: "Focuser controls", fr: "Contrôles focuser", de: "Fokussteuerung", it: "Controlli focheggiatore", es: "Controles de enfocador" },

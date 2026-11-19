@@ -34,9 +34,24 @@ import { t } from "./i18n.js";
 // (buildPierSideRow()) instead of the generic two-row true/false list.
 const BASIC_PROPS = ["TELESCOPE_PARK"];
 // "TELESCOPE_HOME" (Find/Set/Go) deliberately omitted - see this file's
-// own header comment. "TELESCOPE_PIER_SIDE" isn't in this list either -
-// buildPierSideRow() renders it directly instead of the generic loop.
-const ADVANCED_PROPS = ["TELESCOPE_SLEW_RATE", "EQUATORIAL_EOD_COORD"];
+// own header comment. "TELESCOPE_PIER_SIDE"/"EQUATORIAL_EOD_COORD" aren't
+// in this list either - buildPierSideRow()/buildEqCoordRows() render them
+// directly instead of the generic loop.
+const ADVANCED_PROPS = ["TELESCOPE_SLEW_RATE"];
+
+// RA (hours, 0-24) / Dec (degrees, signed) -> sexagesimal, carrying a
+// rounded-up 60 into the next unit instead of ever printing it.
+function toSexagesimal(value) {
+  let whole = Math.floor(value);
+  let frac = value - whole;
+  let mm = Math.floor(frac * 60);
+  let ss = Math.round((frac * 60 - mm) * 60);
+  if (ss >= 60) { ss = 0; mm += 1; }
+  if (mm >= 60) { mm = 0; whole += 1; }
+  return `${String(whole).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+}
+function fmtHMS(hours) { return toSexagesimal(((hours % 24) + 24) % 24); }
+function fmtDMS(deg) { return (deg < 0 ? "-" : "+") + toSexagesimal(Math.abs(deg)); }
 
 const DIRS = {
   N: { elt: "MOTION_NORTH", sibling: "MOTION_SOUTH", prop: "TELESCOPE_MOTION_NS", cls: "n" },
@@ -120,6 +135,33 @@ function buildPierSideRow(client, moduleName, mountDevice) {
   return row;
 }
 
+// RA/DEC, sexagesimal (fmtHMS()/fmtDMS() above) instead of the generic
+// renderer's own plain decimal values - EQUATORIAL_EOD_COORD's own
+// element labels ("RA (hh:mm:ss)"/"DEC (dd:mm:ss)") already promise this
+// format, the raw decimal value just didn't match it.
+function buildEqCoordRows(client, moduleName, mountDevice) {
+  const raValue = el("span", { class: "mono", text: "—" });
+  const decValue = el("span", { class: "mono", text: "—" });
+  const wrap = el("div", {}, [
+    el("div", { class: "mount-controls-track" }, [
+      el("span", { class: "mount-controls-track-label", text: t("mountcontrols.ra") }),
+      raValue,
+    ]),
+    el("div", { class: "mount-controls-track" }, [
+      el("span", { class: "mount-controls-track-label", text: t("mountcontrols.dec") }),
+      decValue,
+    ]),
+  ]);
+  const unsub = client.subscribe(client.topics.property(moduleName, mountDevice + "EQUATORIAL_EOD_COORD"), (prop) => {
+    const ra = prop && prop.elements.RA;
+    const dec = prop && prop.elements.DEC;
+    raValue.textContent = ra ? fmtHMS(ra.value) : "—";
+    decValue.textContent = dec ? fmtDMS(dec.value) : "—";
+  });
+  wrap._dispose = unsub;
+  return wrap;
+}
+
 // Rebuilds the whole body whenever the configured mount device changes -
 // rare mid-session, but correct regardless (same reasoning as
 // navigator.js's own sky-dome marker and parkmanager.js's own tracking
@@ -157,12 +199,10 @@ export function buildMountControlsPanel(client, moduleName) {
     for (const name of ADVANCED_PROPS) {
       // Slew Rate needs its own label (a bare button row otherwise says
       // nothing about what it's a row OF) - framed:true (render.js's own
-      // default) shows the property's real label as a header; Eq.
-      // Coordinates already has a clear per-element label of its own
-      // (RA/DEC, not a button row), so framed:false stays fine there.
-      const framed = name === "TELESCOPE_SLEW_RATE";
-      advanced.appendChild(track(renderProperty(client, moduleName, mountDevice + name, { framed })));
+      // default) shows the property's real label as a header.
+      advanced.appendChild(track(renderProperty(client, moduleName, mountDevice + name, { framed: true })));
     }
+    advanced.appendChild(track(buildEqCoordRows(client, moduleName, mountDevice)));
     advanced.appendChild(track(buildPierSideRow(client, moduleName, mountDevice)));
     wrap.appendChild(advanced);
 
