@@ -311,6 +311,20 @@ declare -A MSG_enabling_copr=(
     [es]="Activando el repositorio COPR {repo} (mantenido por la comunidad, no un repositorio oficial de Fedora/RPM Fusion) e instalando los drivers INDI de terceros..."
     [it]="Abilitazione del repository COPR {repo} (mantenuto dalla community, non un repository ufficiale Fedora/RPM Fusion) e installazione dei driver INDI di terze parti..."
 )
+declare -A MSG_jack2_conflict_question=(
+    [en]="The INDI 3rd-party drivers build needs pipewire-jack, which conflicts with jack2 (already installed on this machine - pacman can't have both at once). Remove jack2 so pipewire-jack can be installed? (ostserver itself has no use for either package.)"
+    [fr]="La compilation des drivers INDI tiers a besoin de pipewire-jack, qui est en conflit avec jack2 (déjà installé sur cette machine - pacman ne peut pas garder les deux). Supprimer jack2 pour pouvoir installer pipewire-jack ? (ostserver n'a lui-même besoin d'aucun des deux.)"
+    [de]="Der Build der INDI-Treiber von Drittanbietern benötigt pipewire-jack, das mit jack2 in Konflikt steht (auf dieser Maschine bereits installiert - pacman kann nicht beide gleichzeitig behalten). jack2 entfernen, damit pipewire-jack installiert werden kann? (ostserver selbst benötigt keines von beiden.)"
+    [es]="La compilación de los drivers INDI de terceros necesita pipewire-jack, que entra en conflicto con jack2 (ya instalado en esta máquina - pacman no puede mantener ambos a la vez). ¿Eliminar jack2 para poder instalar pipewire-jack? (ostserver no necesita ninguno de los dos.)"
+    [it]="La compilazione dei driver INDI di terze parti richiede pipewire-jack, che è in conflitto con jack2 (già installato su questa macchina - pacman non può mantenere entrambi). Rimuovere jack2 per poter installare pipewire-jack? (ostserver di per sé non ha bisogno di nessuno dei due.)"
+)
+declare -A MSG_jack2_conflict_skipped=(
+    [en]="Skipping the INDI 3rd-party drivers for now, since jack2 is in the way. Remove it yourself and run this installer again to install them later."
+    [fr]="Les drivers INDI tiers sont ignorés pour l'instant, jack2 étant dans le passage. Supprimez-le vous-même puis relancez cet installeur pour les installer plus tard."
+    [de]="Die INDI-Treiber von Drittanbietern werden vorerst übersprungen, da jack2 im Weg ist. Entfernen Sie es selbst und starten Sie diesen Installer erneut, um sie später zu installieren."
+    [es]="Se omiten por ahora los drivers INDI de terceros, ya que jack2 lo impide. Elimínelo usted mismo y vuelva a ejecutar este instalador para instalarlos más adelante."
+    [it]="I driver INDI di terze parti vengono saltati per ora, poiché jack2 è di intralcio. Rimuovetelo voi stessi e rieseguite questo programma di installazione per installarli in seguito."
+)
 declare -A MSG_installing_astrometry_base=(
     [en]="Installing astrometry.net + base plate-solving indexes (wide field >5°, ~152 MB)..."
     [fr]="Installation d'astrometry.net + index de base pour le plate solving (champ large >5°, ~152 Mo)..."
@@ -832,6 +846,33 @@ install_from_ppa()
 # in install-latest-complete{,-arch,-fedora}.sh, just factored out so
 # they can be called once instead of copy-pasted per distro.
 # ---------------------------------------------------------------------
+# Split choose/do like choose_narrowfield_indexes() above: the question
+# (does the user want jack2 gone) belongs with every other up-front
+# question in do_fresh_install(), not buried in the middle of the long
+# unattended install_indi_drivers() run below. REMOVE_JACK2 carries the
+# answer across to it; declining instead drops "indi-drivers" from
+# COMPONENTS, since building it would just fail later without removing
+# jack2 first.
+REMOVE_JACK2=0
+check_arch_jack2_conflict()
+{
+    [ "${OS_ID}" = "arch" ] || return 0
+    has_component "indi-drivers" || return 0
+    # pipewire-jack (pulled in by indi-3rdparty-libs' own dependencies)
+    # and jack2 provide the same files - pacman refuses to have both
+    # installed at once. --noconfirm alone can't answer that "remove
+    # the conflicting package?" question (its own default is no), so
+    # left unresolved this kills the whole AUR build further down.
+    pacman -Qq jack2 >/dev/null 2>&1 || return 0
+
+    if wt_yesno "$(t jack2_conflict_question)"; then
+        REMOVE_JACK2=1
+    else
+        COMPONENTS="${COMPONENTS//indi-drivers/}"
+        wt_msg "$(t jack2_conflict_skipped)"
+    fi
+}
+
 install_indi_drivers()
 {
     case "${OS_ID}" in
@@ -850,6 +891,7 @@ install_indi_drivers()
             # Everything else in its own depends[] (dfu-util, fxload,
             # gpsd, libdc1394, limesuite, urjtag, zeromq) is in the
             # official repos, pacman -U pulls those in by itself.
+            [ "${REMOVE_JACK2}" = "1" ] && sudo pacman -R --noconfirm jack2
             sudo pacman -S --needed --noconfirm base-devel git
             local pkg dir
             for pkg in indi-3rdparty-libs indi-3rdparty-drivers; do
@@ -1091,6 +1133,7 @@ do_fresh_install()
     # (possibly long-running) install work starts below.
     choose_source_and_channel
     choose_profile
+    check_arch_jack2_conflict
     has_component "astrometry" && choose_narrowfield_indexes
 
     install_prereqs
