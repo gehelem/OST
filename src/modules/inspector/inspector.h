@@ -102,6 +102,9 @@ class MODULE_INIT Inspector : public IndiModule
         bool goHome(void);
         bool goIntra(void);
         bool goExtra(void);
+        // Shared by goIntra()/goExtra() - direction is "FOCUS_INWARD" or
+        // "FOCUS_OUTWARD".
+        bool moveFocuser(const char *direction);
         bool hasFocuser(void);
 
         // Reset an image element to a blank URL so the frontend stops showing it.

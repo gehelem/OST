@@ -297,6 +297,41 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         bool giveMeALocation();
         bool giveMeAnActions();
         bool giveMeATarget();
+        // Opt-in (issue #284): mirrors a fixed list of mount-related INDI
+        // switch properties (direction, park/unpark, go-home, slew rate,
+        // abort motion) as they appear/disappear on the "mount" device
+        // registered via
+        // giveMeADevice() - same create/update/remove mechanism as
+        // IndiPanel's own generic property mirroring (indipanel.cpp), just
+        // restricted to this known list instead of every property on
+        // every device. See newProperty()/updateProperty()/
+        // removeProperty()/onExternalEventIndi() below for the mechanism.
+        void giveMeMountControls();
+        // For a module running its own automated mount routine (e.g. a
+        // centering sequence): disables every mount-control property
+        // giveMeMountControls() mirrors, so a manual click on one of them
+        // can't interfere with the routine in flight - re-enable with
+        // enableMountControls() once it ends (success, failure or abort).
+        // A no-op before giveMeMountControls() was ever called, or before
+        // any of these properties exist yet.
+        void disableMountControls();
+        void enableMountControls();
+        // Same mechanism as giveMeMountControls(), on the "focuser" device -
+        // calls giveMeADevice("focuser", ...) itself, no separate call
+        // needed. Direction, absolute/relative position, max, sync, abort,
+        // reverse, backlash (toggle + steps), speed, timer. Unlike the
+        // mount's, these are a mix of INDI switch and number properties -
+        // both are mirrored.
+        void giveMeAFocuser();
+        // For a module running its own automated focuser routine (issue
+        // #284): disables every focus-control property giveMeAFocuser()
+        // mirrors, so a manual click on one of them can't interfere with
+        // the routine in flight - re-enable with enableFocusControls()
+        // once it ends (success, failure or abort). A no-op before
+        // giveMeAFocuser() was ever called, or before any of these
+        // properties exist yet.
+        void disableFocusControls();
+        void enableFocusControls();
         bool setFocalLengthAndDiameter();
         bool setFocalLengthAndDiameter(QString device, double fl, double diam);
 
@@ -318,6 +353,8 @@ class IndiModule : public Basemodule, public INDI::BaseClient
     private:
         // Returns mSolverProc, spawning it first if this is the first
         // call since construction or since the last releaseSolver().
+        // Thread-safe: bounces itself onto this module's own thread first
+        // if called from another one (own doc comment, indimodule.cpp).
         QProcess *ensureSolverProcess();
         // Writes the given raw buffer to a fresh /dev/shm file dedicated
         // to this module+pid, returning its path - deleted by whichever
@@ -350,12 +387,12 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // QEventLoop) - that one only fires once the child reaches its
         // solve/extraction loop, so a child stuck before that point (or
         // whose event loop never spins at all) would otherwise leave the
-        // caller waiting forever. Started from findStars()/solveField(),
-        // which may run on a thread other than this module's own (same
-        // reasoning as the Shoot()-after-slew fix), so arming it goes
-        // through invokeMethod; every path that stops it (a response
-        // arriving, the child crashing, releaseSolver()) already runs on
-        // this module's own thread, so those stay direct calls.
+        // caller waiting forever. findStars()/solveField() may be called
+        // from a thread other than this module's own (same reasoning as
+        // the Shoot()-after-slew fix) - each bounces its own whole body
+        // onto this module's own thread first when that happens (own
+        // comment, indimodule.cpp), so arming/stopping this timer are
+        // always plain direct calls from there on.
         void onSolverTimeout();
         QTimer *mSolverTimeoutTimer = nullptr;
 
@@ -365,6 +402,20 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         void newProperty    (INDI::Property property) override;
         void removeProperty (INDI::Property property) override;
         void serverDisconnected(int exit_code) override;
+
+        // giveMeMountControls()/giveMeAFocuser() mechanism (issue #284) -
+        // see their own comments above. mWantMountControls/
+        // mWantFocuserControls gate all of it to near nothing for every
+        // module that never calls either. Deliberately two fully
+        // independent pairs, not one shared (device-role) mechanism - see
+        // createMountControlProperties()'s own comment (indimodule.cpp) for
+        // why.
+        bool mWantMountControls = false;
+        bool mWantFocuserControls = false;
+        bool isMountControlProperty(INDI::Property property, QString &matchedName);
+        void createMountControlProperties(INDI::Property property, const QString &name);
+        bool isFocusControlProperty(INDI::Property property, QString &matchedName);
+        void createFocusControlProperties(INDI::Property property, const QString &name);
 
         // serveractions.conserv/disconserv only ever mean "is the server
         // actually connected right now" - set from this single place so

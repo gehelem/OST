@@ -55,7 +55,10 @@ Meteo::~Meteo()
 void Meteo::onExternalEvent(OST::ExtEvent event)
 {
 
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
+    // onExternalEventBase already applied the incoming SV value before this
+    // runs - a toggle-off click (same key, false) must not re-run the
+    // action, same fix as every other module's "actions" property.
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions" && getBool(event.prpkey, event.eltkey))
     {
         getProperty("actions")->setState(OST::Busy, true);
         getEltBool("actions", "reset")->setValue(true, true);

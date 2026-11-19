@@ -28,7 +28,7 @@
 //
 // Real property names confirmed against src/modules/navigator/navigator.json
 // / libs/indimodule.cpp's defineMeAsNavigator()/giveMeALocation(): search,
-// results, selectnow, target (targetname/targetra/targetde), mountposition,
+// results, selectnow, target (targetname/targetra/targetde),
 // gpslocation, gpstime, location, actions (abortnavigator/gototarget/
 // addtoplanner), centeringparams, slaves - plus image/optic/parms, generic
 // to any imager.
@@ -43,6 +43,7 @@ import { sunAltitudeCurve, altitudeCurve, mosaicTileCenterRaDec } from "../sky-p
 import { t } from "../i18n.js";
 import { mediaUrl } from "../../core/index.js";
 import { showToast } from "../toast.js";
+import { buildMountControlsPanel } from "../mountcontrolpanel.js";
 
 function fmtDeg(v) { return v.toFixed(3) + "°"; }
 function fmtHours(raDeg) {
@@ -712,8 +713,8 @@ function saveSearchCatalogs(client, moduleName, state) {
  *
  * Two wire-format quirks confirmed against a real search (not guessed):
  * - `RA` is in HOURS (navigator.cpp/dbmanager.cpp store raw INDI-style
- *   equatorial coordinates, same convention as mountposition.RA/
- *   target.targetra elsewhere in this file) - *15 to this file's own
+ *   equatorial coordinates, same convention as the mirrored
+ *   EQUATORIAL_EOD_COORD/target.targetra elsewhere in this file) - *15 to this file's own
  *   degrees convention, right at this wire boundary, same pattern as
  *   buildSelectionPanel()'s own targetra conversion.
  * - `DEC` is an unsigned magnitude with the sign carried SEPARATELY in
@@ -1010,30 +1011,50 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
   });
 
   // Telescope position (Gilles, 2026-10-03: "affiche la position du
-  // telescope (repere orange)") - navigator.cpp's own mountposition, fed
-  // straight from the mount's INDI EQUATORIAL_EOD_COORD (RA in HOURS,
+  // telescope (repere orange)") - fed straight from the mount's own
+  // mirrored EQUATORIAL_EOD_COORD (giveMeMountControls(), issue #284;
+  // navigator.cpp's own separate "mountposition" mirror of the same INDI
+  // property was removed as redundant - two OST properties independently
+  // carrying the same RA/DEC on every single update). RA in HOURS,
   // of-date - see engine.mountRaDeg's own doc comment in sky-engine.js
   // for why that's a different conversion than everything else here uses;
   // /15 here mirrors the *15 templates/navigator.js already does the
-  // other way for target.targetra).
-  const unsubMount = client.subscribe(client.topics.property(moduleName, "mountposition"), (prop) => {
-    const ra = prop && prop.elements.RA && prop.elements.RA.value;
-    const dec = prop && prop.elements.DEC && prop.elements.DEC.value;
-    if (typeof ra === "number" && typeof dec === "number") {
-      engine.mountRaDeg = ra * 15;
-      engine.mountDecDeg = dec;
-      engine.render();
-      if (onMountUpdate) onMountUpdate();
-    }
-    // Keep the "center on mount"/"lock on mount" quicknav buttons' enabled
-    // state current even though this doesn't trigger a module rebuild (see
-    // those entries' own doc comment in mount()'s build()) - a no-op
-    // before they exist yet (first dump, build() hasn't reached
-    // updateQuickNav() yet).
-    const btn = getQuickNavButton("centerOnMount");
-    if (btn) btn.disabled = engine.mountRaDeg === null;
-    const lockBtn = getQuickNavButton("lockOnMount");
-    if (lockBtn) lockBtn.disabled = engine.mountRaDeg === null;
+  // other way for target.targetra.
+  //
+  // The mirrored property's own key is prefixed with whatever device is
+  // currently configured as "devices.mount" (same convention as every
+  // other giveMeMountControls()-mirrored property) - unlike the old fixed
+  // "mountposition" topic, this re-subscribes whenever that device name
+  // changes instead of assuming a stable one.
+  let mountPosDevice = null;
+  let unsubMountPos = null;
+  function subscribeMountPosition(mountDevice) {
+    if (mountDevice === mountPosDevice) return;
+    if (unsubMountPos) { unsubMountPos(); unsubMountPos = null; }
+    mountPosDevice = mountDevice;
+    if (!mountDevice) return;
+    unsubMountPos = client.subscribe(client.topics.property(moduleName, mountDevice + "EQUATORIAL_EOD_COORD"), (prop) => {
+      const ra = prop && prop.elements.RA && prop.elements.RA.value;
+      const dec = prop && prop.elements.DEC && prop.elements.DEC.value;
+      if (typeof ra === "number" && typeof dec === "number") {
+        engine.mountRaDeg = ra * 15;
+        engine.mountDecDeg = dec;
+        engine.render();
+        if (onMountUpdate) onMountUpdate();
+      }
+      // Keep the "center on mount"/"lock on mount" quicknav buttons' enabled
+      // state current even though this doesn't trigger a module rebuild (see
+      // those entries' own doc comment in mount()'s build()) - a no-op
+      // before they exist yet (first dump, build() hasn't reached
+      // updateQuickNav() yet).
+      const btn = getQuickNavButton("centerOnMount");
+      if (btn) btn.disabled = engine.mountRaDeg === null;
+      const lockBtn = getQuickNavButton("lockOnMount");
+      if (lockBtn) lockBtn.disabled = engine.mountRaDeg === null;
+    });
+  }
+  const unsubDevices = client.subscribe(client.topics.property(moduleName, "devices"), (prop) => {
+    subscribeMountPosition(prop && prop.elements.mount && prop.elements.mount.value);
   });
 
   // Sensor field of view (Gilles, 2026-10-03: "le champ du capteur (cadre
@@ -1085,7 +1106,8 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
     hips: hipsBg,
     dispose: () => {
       unsub();
-      unsubMount();
+      unsubDevices();
+      if (unsubMountPos) unsubMountPos();
       unsubImage();
       ro.disconnect();
       themeObserver.disconnect();
@@ -1112,7 +1134,7 @@ export function mount(client, moduleName) {
   let simulatedTime = null;
 
   // "Lock on mount" (Gilles, 2026-10-25) - like repeatedly clicking "center
-  // on mount", but on every mountposition tick instead of once. Lives here
+  // on mount", but on every mount position update instead of once. Lives here
   // too, same reasoning as simulatedTime above. suppressUnlockMount guards
   // the recenter this feature itself triggers: centerOn()/centerOnMount()
   // (sky-engine.js) fires onRotationChange() same as a real drag gesture
@@ -1217,6 +1239,14 @@ export function mount(client, moduleName) {
     searchPanel.appendChild(track(buildSearchPanel(client, moduleName, sky.engine, selection.onSelect)));
     quickNavEntries.push({ id: "search", label: t("navigator.search"), icon: "search", iconOnly: true });
 
+    // Mount controls (issue #284) - reusable panel body (mountcontrolpanel.js),
+    // built on giveMeMountControls()'s own generic mirror rather than a
+    // bespoke navigator-only property, so the same component can be wired
+    // into parkmanager.js later too.
+    const mountControlsPanel = Panels.make({ id: "mountcontrols", title: t("mountcontrols.title"), x: 340, y: 92, w: 260, collapsed: true });
+    mountControlsPanel.appendChild(track(buildMountControlsPanel(client, moduleName)));
+    quickNavEntries.push({ id: "mountcontrols", label: t("mountcontrols.title"), icon: "gamepad", iconOnly: true });
+
     if (sky.engine) {
       const settingsPanel = Panels.make({ id: "settings", title: t("navigator.displaySettings"), x: 660, y: 92, w: 260 });
       settingsPanel.appendChild(track(buildSettingsPanel(client, moduleName, sky.engine, sky.hips)));
@@ -1249,12 +1279,12 @@ export function mount(client, moduleName) {
       // sinon)") - a pure action, no panel to toggle (onClick, see
       // views.js's renderQuickNav() own doc comment on that field).
       // Initial disabled state read straight off the engine (already
-      // live by this point - see buildSkyDome()'s own mountposition
+      // live by this point - see buildSkyDome()'s own mount position
       // subscribe, which delivers its cached value synchronously same as
       // every other subscribe in this file); kept in sync afterwards by
       // that same handler directly flipping this button's `disabled`
       // attribute (getQuickNavButton()) - build() only reruns on a real
-      // module dump, not on every mountposition tick, so there's no
+      // module dump, not on every mount position update, so there's no
       // other hook to redo this from.
       quickNavEntries.push({
         id: "centerOnMount", label: t("navigator.centerOnMount"), icon: "align_flex_center", iconOnly: true,
@@ -1263,7 +1293,7 @@ export function mount(client, moduleName) {
       });
 
       // "Lock on mount" (Gilles, 2026-10-25): like clicking "center on
-      // mount" on every single mountposition tick instead of once, until
+      // mount" on every single mount position update instead of once, until
       // toggled off again - either by clicking this same button again, or
       // by the user manually zooming/dragging the view (unlockMount(),
       // chained onto onZoomChange/onRotationChange above). onClick, same
@@ -1300,13 +1330,10 @@ export function mount(client, moduleName) {
       // verification technique).
       quickNavEntries.push({ id: "location", label: mod.properties.location.label || "Site", icon: "location_on", iconOnly: true });
     }
-    if (has("mountposition")) {
-      const b = Panels.make({ id: "mountposition", title: mod.properties.mountposition.label || "Mount", x: 20, y: 774, w: 260, collapsed: true });
-      // framed:false - same reasoning as "location" just above (Gilles,
-      // 2026-10-03: "idem sur 'mount position'").
-      b.appendChild(track(renderProperty(client, moduleName, "mountposition", { framed: false })));
-      quickNavEntries.push({ id: "mountposition", label: "Mount" });
-    }
+    // navigator.cpp's own "mountposition" mirror of EQUATORIAL_EOD_COORD,
+    // and the panel that showed it here, were removed as redundant with
+    // the Mount Controls panel just added above (its own Advanced section
+    // shows the same giveMeMountControls() mirror of EQUATORIAL_EOD_COORD).
 
     // No "Other" catch-all any more (Gilles, 2026-10-03: "enleve le
     // 'other' et la fenetre", same request already applied to guider.js -
@@ -1336,13 +1363,12 @@ export function mount(client, moduleName) {
 // narrower at a sixth since it has no wide content to need more - fits
 // the column's own default right-edge anchor without an xFrac override,
 // unlike guider/focus's half-width right-column panel.
-// location/mountposition/mosaicDefinition stay hidden, same idea as
-// guider's "analyse"/focus's "image-stats".
+// location/mosaicDefinition stay hidden, same idea as guider's
+// "analyse"/focus's "image-stats".
 export const PANEL_LAYOUT = {
   actions: { col: 0, order: 0, wFrac: 1 / 4, hFrac: 1 / 4 },
   search: { col: 0, order: 1, wFrac: 1 / 4 },
   settings: { col: 1, order: 0, wFrac: 1 / 6 },
   location: { hidden: true },
-  mountposition: { hidden: true },
   mosaicDefinition: { hidden: true },
 };

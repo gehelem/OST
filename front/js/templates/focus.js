@@ -49,6 +49,7 @@ import { addImageBlock, buildImageAlternatesPanel } from "../imagelayer.js";
 import { el } from "../dom.js";
 import * as Panels from "../panels.js";
 import { t } from "../i18n.js";
+import { buildFocusControlsPanel } from "../focuscontrolpanel.js";
 
 if (window.Chart && window.Chart.registerables) {
   try { window.Chart.register(...window.Chart.registerables); } catch (e) { /* already done */ }
@@ -283,6 +284,14 @@ export function mount(client, moduleName) {
       const b = Panels.make({ id: "values", title: mod.properties.values.label || "Focus curve", x: 350, y: 92, w: 480 });
       b.appendChild(track(buildFocusCurvePanel(client, moduleName)));
       quickNavEntries.push({ id: "values", label: mod.properties.values.label || "Focus curve" });
+    }
+    // Focuser controls (issue #284) - reusable panel body
+    // (focuscontrolpanel.js), built on giveMeAFocuser()'s own generic
+    // mirror, same as navigator.js's Mount Controls panel.
+    if (has("devices")) {
+      const b = Panels.make({ id: "focuscontrols", title: t("focuscontrols.title"), x: 350, y: 580, w: 260, collapsed: true });
+      b.appendChild(track(buildFocusControlsPanel(client, moduleName)));
+      quickNavEntries.push({ id: "focuscontrols", label: t("focuscontrols.title"), icon: "straighten", iconOnly: true });
     }
     // No small "Image" quick-stats panel/button here (Gilles, 2026-10-03:
     // "supprime le bouton 'image' et la fenetre associee") - the

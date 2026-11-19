@@ -43,7 +43,7 @@ Focus::Focus(QString name, QString label, QString profile, QVariantMap available
 
     defineMeAsFocuser();
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
-    giveMeADevice("focuser", "Focuser", INDI::BaseDevice::FOCUSER_INTERFACE);
+    giveMeAFocuser();
     giveMeADevice("filter", "Filter wheel", INDI::BaseDevice::FILTER_INTERFACE);
 
 }
@@ -64,9 +64,14 @@ void Focus::onExternalEvent(OST::ExtEvent event)
     //    return;
     //}
 
+    // onExternalEventBase already applied the incoming SV value before this
+    // runs - getBool() below reads exactly what this click just set. A key
+    // match alone used to be enough to fire every one of these (setValue()'s
+    // return only reflects min/max validity, never false for a plain bool),
+    // so a click that toggled one of these off re-ran the same action.
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
-        if (event.eltkey == "autofocus")
+        if (event.eltkey == "autofocus" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -75,7 +80,7 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 startCoarse();
             }
         }
-        if (event.eltkey == "abortfocus")
+        if (event.eltkey == "abortfocus" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -87,12 +92,13 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 getProperty("parms")->enable();
                 getProperty("devices")->enable();
                 getProperty("parameters")->enable();
+                enableFocusControls();
                 _loopRunning = false;
                 pMachine->submitEvent("abort");
                 pMachine->stop();
             }
         }
-        if (event.eltkey == "loop")
+        if (event.eltkey == "loop" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
             {
@@ -259,6 +265,11 @@ void Focus::startCoarse()
     getProperty("parms")->disable();
     getProperty("devices")->disable();
     getProperty("parameters")->disable();
+    // Issue #284 - a manual click on the focuser controls panel while
+    // this routine is in flight would fight its own focuser moves.
+    // startLoop() deliberately does NOT do this - manually nudging the
+    // focuser while a loop runs is the whole point of that mode.
+    disableFocusControls();
     if (!isServerConnected()) connectIndi();
     connectDevice(getString("devices", "camera"));
     connectDevice(getString("devices", "focuser"));
@@ -423,6 +434,16 @@ void Focus::onLoopFrameMeasured(double quality)
     _loopIndex++;
     getEltInt("values", "focpos")->setValue(_loopIndex, false);
     getEltFloat("values", "loopHFRavg")->setValue(quality, true);
+    // Each loop frame is its own single exposure - no "Average over"
+    // concept here, unlike the autofocus sweep's own per-position
+    // averaging (SMCompute()'s own comment) - so this frame's real
+    // intra-image star HFR deviation is a correctly-scoped error bar for
+    // it (0 in sharpness mode, which has no per-star statistic at all).
+    // Previously hardcoded to 0 here, which left every row showing
+    // whatever a previous autofocus run (or earlier loop session) last
+    // left on the element instead - same stale-error-bar symptom.
+    bool const sharp = getBool("parameters", "usesharpness");
+    getEltFloat("values", "imgHFRdev")->setValue(sharp ? 0 : _solver.HFRavgDev * getSampling(), false);
     getStore()["values"]->push();
 
     OST::ImgData dta = getEltImg("image", "image")->value();
@@ -629,6 +650,20 @@ void Focus::SMCompute()
         _bestpos = _startpos + _iteration * _steps;
     }
 
+    // Real inter-exposure standard deviation across this position's own
+    // "Average over" sub-exposures (_loopSamples, filled by
+    // SMComputeLoopFrame()) - population stddev (divide by N, not N-1),
+    // which stays well-defined (0) even at N=1.
+    double loopDev = 0;
+    if (!_loopSamples.empty())
+    {
+        double var = 0;
+        for (double v : _loopSamples) var += (v - _loopHFRavg) * (v - _loopHFRavg);
+        var /= _loopSamples.size();
+        loopDev = std::sqrt(var);
+    }
+    getEltFloat("values", "imgHFRdev")->setValue(loopDev, false);
+
     getEltFloat("values", "loopHFRavg")->setValue(_loopHFRavg, false);
     getEltInt("values", "bestpos")->setValue(_bestpos, false);
     getEltFloat("values", "bestposfit")->setValue(_bestposfit, false);
@@ -803,6 +838,7 @@ void Focus::SMComputeResult()
     getProperty("parms")->enable();
     getProperty("devices")->enable();
     getProperty("parameters")->enable();
+    enableFocusControls();
 
     // Tilt heatmap image
     if (mZoning >= 2)
@@ -1140,6 +1176,7 @@ void Focus::SMInitLoopFrame()
     //sendMessage("SMInitLoopFrame");
     _loopIteration = 0;
     _loopHFRavg = 99;
+    _loopSamples.clear();
     _zoneloopHFRavg.clear();
     _zoneLoopIteration.clear();
     for (int i = 0; i < mZoning * mZoning; i++)
@@ -1179,9 +1216,14 @@ void Focus::SMComputeLoopFrame()
             }
         }
     }
+    // One sample per sub-exposure at this focuser position - SMCompute()
+    // turns these into a real inter-exposure standard deviation once all
+    // of them are in, instead of this function's own imgHFRdev write
+    // (removed) just reflecting the last sub-exposure's own intra-image
+    // star HFR deviation.
+    _loopSamples.push_back(sharp ? _sharpnessQuality : _solver.HFRavg * ech);
     getEltFloat("values", "loopHFRavg")->setValue(_loopHFRavg, true);
     getEltFloat("values", "imgHFR")->setValue(sharp ? _sharpnessQuality : _solver.HFRavg, false);
-    getEltFloat("values", "imgHFRdev")->setValue(sharp ? 0 : _solver.HFRavgDev * ech, true);
 
     //qDebug() << "Loop    " << _loopIteration << "/" << _loopIterations << " = " <<  _solver.HFRavg;
 

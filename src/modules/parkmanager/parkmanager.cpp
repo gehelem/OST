@@ -60,6 +60,7 @@ Parkmanager::Parkmanager(QString name, QString label, QString profile, QVariantM
 
     giveMeADevice("dome", "Dome", INDI::BaseDevice::DOME_INTERFACE);
     giveMeADevice("mount", "Mount", INDI::BaseDevice::TELESCOPE_INTERFACE);
+    giveMeMountControls();
     giveMeADevice("weather", "Weather", INDI::BaseDevice::WEATHER_INTERFACE);
 
     // Was unconditional here, ignoring "startup" entirely - now decided by
@@ -463,24 +464,21 @@ void Parkmanager::refreshDriversData(void)
     }
     else
     {
-        INDI::PropertyNumber pn = getDevice(getString("devices",
-                                            "mount").toStdString().c_str()).getProperty("EQUATORIAL_EOD_COORD", INDI_NUMBER);
-        auto *raW = pn.isValid() ? pn.findWidgetByName("RA") : nullptr;
-        auto *decW = pn.isValid() ? pn.findWidgetByName("DEC") : nullptr;
-        if (raW && decW)
-        {
-            getEltFloat("mountstate", "RA")->setValue(raW->value, false);
-            getEltFloat("mountstate", "DEC")->setValue(decW->value, true);
-        }
-        else logWarning("Mount device configured but EQUATORIAL_EOD_COORD not available yet, skipping");
-
-        INDI::PropertySwitch ps = getDevice(getString("devices",
-                                            "mount").toStdString().c_str()).getProperty("TELESCOPE_TRACK_STATE", INDI_SWITCH);
-        auto *trackW = ps.isValid() ? ps.findWidgetByName("TRACK_ON") : nullptr;
-        if (trackW) getEltBool("mountstate", "tracking")->setValue(trackW->s, false);
-        else logWarning("Mount device configured but TELESCOPE_TRACK_STATE not available yet, skipping");
-
-        ps = getDevice(getString("devices", "mount").toStdString().c_str()).getProperty("TELESCOPE_PARK", INDI_SWITCH);
+        // RA/DEC and tracking used to be mirrored here too (from
+        // EQUATORIAL_EOD_COORD/TELESCOPE_TRACK_STATE) - removed as
+        // redundant, neither was ever read back from "mountstate"
+        // anywhere in this file, just duplicate display state. RA/DEC is
+        // now covered by giveMeMountControls()'s own generic mirror
+        // (issue #284); tracking by the same mechanism, added
+        // specifically for this (MOUNT_CONTROL_PROPERTIES, indimodule.cpp).
+        // "parked"/"home" below stay exactly as they were - the open/close
+        // state machine reads them directly (WaitingUnpark/WaitingHome/
+        // WaitingPark above), and "home" in particular isn't a plain
+        // mirror at all (latched on TELESCOPE_HOME reaching IPS_OK, reset
+        // at the start of GoingHome) - this module's own park/home
+        // mechanics are a separate, larger rework, not touched here.
+        INDI::PropertySwitch ps = getDevice(getString("devices", "mount").toStdString().c_str()).getProperty("TELESCOPE_PARK",
+                                  INDI_SWITCH);
         auto *mountParkW = ps.isValid() ? ps.findWidgetByName("PARK") : nullptr;
         if (mountParkW) getEltBool("mountstate", "parked")->setValue(mountParkW->s, false);
         else logWarning("Mount device configured but TELESCOPE_PARK not available yet, skipping");

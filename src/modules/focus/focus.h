@@ -95,6 +95,14 @@ class MODULE_INIT Focus : public IndiModule
         int    _loopIteration;
         QList<int> _zoneLoopIteration;
         double _loopHFRavg;
+        // Per-sub-exposure HFR values at the current focuser position (one
+        // entry per SMComputeLoopFrame() call, cleared by SMInitLoopFrame())
+        // - _loopHFRavg above is their running mean; this is what lets
+        // SMCompute() turn that into a real inter-exposure standard
+        // deviation for "values.imgHFRdev" instead of reusing the last
+        // sub-exposure's own intra-image star HFR deviation (a different,
+        // smaller-scope statistic that doesn't describe the same average).
+        std::vector<double> _loopSamples;
         int mZoning = 2;
         QList<double> _zoneloopHFRavg;
 

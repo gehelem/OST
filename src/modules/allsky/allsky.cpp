@@ -105,31 +105,40 @@ void Allsky::onExternalEvent(OST::ExtEvent event)
 {
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "actions")
     {
+        // onExternalEventBase already applied the incoming SV value - read
+        // it before the forced setElt(..,true,..) below overwrites it to
+        // true unconditionally, which used to make every branch run
+        // regardless of whether this click actually turned the button on
+        // (a toggle-off click, same key, false, re-ran the action too).
+        if (!getBool(event.prpkey, event.eltkey)) return;
         getProperty(event.prpkey)->setElt(event.eltkey, true, true);
         if (event.eltkey == "pause")
         {
-            if (getBool(event.prpkey, event.eltkey)) enableParms(false);
+            enableParms(false);
             getProperty("actions")->setState(OST::Busy, true);
             setStateEvent(OST::Busy, "paused", "pause", "allsky capture paused");
             //startTimelapseBatch();
         }
         if (event.eltkey == "loop")
         {
-            if (getBool(event.prpkey, event.eltkey)) enableParms(false);
+            enableParms(false);
             getProperty("actions")->setState(OST::Busy, true);
             setStateEvent(OST::Busy, "looping", "loop", "allsky capture loop started");
             //startLoop();
         }
         if (event.eltkey == "abort")
         {
-            if (getBool(event.prpkey, event.eltkey)) enableParms(true);
+            enableParms(true);
             getProperty("actions")->setState(OST::Ok, true);
             setStateEvent(OST::Ok, "idle", "abort", "allsky capture aborted");
             stopLoop();
         }
     }
 
-    if (event.ev == OST::ExtEvType::SV && event.prpkey == "gps" && event.eltkey == "add")
+    // Same class of bug as the "actions" block above - a toggle-off click
+    // (same key, false) must not re-add the location.
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "gps" && event.eltkey == "add"
+            && getBool(event.prpkey, event.eltkey))
     {
         addGPSLocalization();
     }
