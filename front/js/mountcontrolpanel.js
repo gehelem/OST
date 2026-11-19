@@ -6,20 +6,18 @@
 // property (navigator.js's own mount-position marker, parkmanager.js's
 // own tracking panel).
 //
-// Two sections (Gilles, 2026-11-19): a basic one, always visible - N/S/E/W
-// in a compass cross (TELESCOPE_MOTION_NS/WE combined into one widget,
-// custom-laid-out since the generic renderer has no notion of "two
-// properties, one cross"), Abort Motion in the cross's own center (Gilles,
-// 2026-11-19: the decorative icon that sat there "ne sert à rien"),
-// Park/UnPark, and Track (its own plain-text "Tracking" label to the left
-// of On/Off - framed:false elsewhere in this file drops the property's own
-// label entirely, fine for a self-explanatory button row like Park/UnPark,
-// not for a bare On/Off) - and an "Advanced" one, collapsed by default:
-// Slew Rate (framed:true - same "needs its own label" reasoning as
-// Tracking, but above rather than beside, so just the normal framed
-// header instead of a custom row), Eq. Coordinates, Pier Side. Home
-// (Find/Set/Go) is deliberately left out - Gilles, 2026-11-19: "masque
-// find/set/go".
+// Two sections: a basic one, always visible - N/S/E/W in a compass cross
+// (TELESCOPE_MOTION_NS/WE combined into one widget, custom-laid-out since
+// the generic renderer has no notion of "two properties, one cross"),
+// Abort Motion in the cross's own center, Park/UnPark, and Track (its own
+// plain-text "Tracking" label to the left of On/Off - framed:false
+// elsewhere in this file drops the property's own label entirely, fine
+// for a self-explanatory button row like Park/UnPark, not for a bare
+// On/Off) - and an "Advanced" one, collapsed by default: Slew Rate
+// (framed:true - same "needs its own label" reasoning as Tracking, but
+// above rather than beside, so just the normal framed header instead of a
+// custom row), Eq. Coordinates, Pier Side. Home (Find/Set/Go) isn't shown
+// at all.
 //
 // Not wired into any module's own template yet except navigator.js -
 // reusable (buildMountControlsPanel(client, moduleName)) for parkmanager.js
@@ -31,10 +29,9 @@ import { t } from "./i18n.js";
 
 // Order matches a natural reading of a mount's own status: direction/park/
 // track first (what you'd act on), the rest (Slew Rate, Eq. Coordinates)
-// in Advanced - Eq. Coordinates briefly moved up into this section, moved
-// back down (Gilles, 2026-11-19: too much shown by default). Pier Side is
-// in Advanced too, but as its own one-line readout (buildPierSideRow())
-// instead of the generic two-row true/false list.
+// in Advanced, kept out of the basic section to avoid showing too much by
+// default. Pier Side is in Advanced too, but as its own one-line readout
+// (buildPierSideRow()) instead of the generic two-row true/false list.
 const BASIC_PROPS = ["TELESCOPE_PARK"];
 // "TELESCOPE_HOME" (Find/Set/Go) deliberately omitted - see this file's
 // own header comment. "TELESCOPE_PIER_SIDE" isn't in this list either -
@@ -101,13 +98,13 @@ function buildNsewCross(client, moduleName, mountDevice) {
   return wrap;
 }
 
-// One line, the currently-true side only (Gilles, 2026-11-19: "n'affiche
-// que la valeur true") - the generic renderer would list both PIER_WEST/
-// PIER_EAST as their own true/false row, correct but noisy for a value
-// that's always exactly one or the other (IP_RO, ISR_ATMOST1 - the driver
-// itself guarantees that, not re-checked here). Labelled with this file's
-// own i18n strings rather than the live element's own INDI label text,
-// which is never localized (always the driver's own English).
+// One line, the currently-true side only - the generic renderer would
+// list both PIER_WEST/PIER_EAST as their own true/false row, correct but
+// noisy for a value that's always exactly one or the other (IP_RO,
+// ISR_ATMOST1 - the driver itself guarantees that, not re-checked here).
+// Labelled with this file's own i18n strings rather than the live
+// element's own INDI label text, which is never localized (always the
+// driver's own English).
 function buildPierSideRow(client, moduleName, mountDevice) {
   const valueSpan = el("span", { text: "—" });
   const row = el("div", { class: "mount-controls-track" }, [

@@ -1333,8 +1333,7 @@ export function mount(client, moduleName) {
     // navigator.cpp's own "mountposition" mirror of EQUATORIAL_EOD_COORD,
     // and the panel that showed it here, were removed as redundant with
     // the Mount Controls panel just added above (its own Advanced section
-    // shows the same giveMeMountControls() mirror of EQUATORIAL_EOD_COORD -
-    // Gilles, 2026-11-19: "ancien panneau mount... redondant").
+    // shows the same giveMeMountControls() mirror of EQUATORIAL_EOD_COORD).
 
     // No "Other" catch-all any more (Gilles, 2026-10-03: "enleve le
     // 'other' et la fenetre", same request already applied to guider.js -
