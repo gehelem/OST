@@ -196,6 +196,39 @@ function renderLastLogLine(client, moduleName) {
 
 // ---- element value formatting / editing --------------------------------
 
+// INDI's own sexagesimal number format - "%<width>.<f>m" (confirmed in
+// libindi's indicom.c numberFormat()/fs_sexa(): e.g. mount RA/DEC's own
+// "%010.6m", carried straight through by createMountControlProperties()'s
+// own setFormat() call, indimodule.cpp). `f` picks the precision, not a
+// count of decimal places like OST's own ".9999" mask below: 9/8 = whole
+// degrees:minutes:seconds with 2/1 decimal digits on the seconds, 6 =
+// whole seconds, 5 = tenths of a minute (no seconds), anything else =
+// bare degrees:minutes.
+const SEXA_FORMAT_RE = /^%\d+\.(\d+)m$/;
+function formatSexagesimal(value, f) {
+  const fracbase = { 9: 360000, 8: 36000, 6: 3600, 5: 600 }[f] || 60;
+  const neg = value < 0;
+  // Matches fs_sexa()'s own rounding (`(unsigned long)(a * fracbase + 0.5)`)
+  // exactly, rather than scaling a float minute/second split (which can
+  // round a value like 59.9999 seconds down to 59 instead of carrying it).
+  const n = Math.round(Math.abs(value) * fracbase);
+  const d = Math.floor(n / fracbase);
+  const frac = n % fracbase;
+  const sign = neg ? "-" : "";
+  const mm = Math.floor(frac / (fracbase / 60));
+  switch (fracbase) {
+    case 60: return `${sign}${d}:${String(mm).padStart(2, "0")}`;
+    case 600: return `${sign}${d}:${String(Math.floor(frac / 10)).padStart(2, "0")}.${frac % 10}`;
+    default: {
+      const ss = frac % (fracbase / 60);
+      const hms = `${sign}${d}:${String(mm).padStart(2, "0")}:`;
+      if (fracbase === 3600) return hms + String(ss).padStart(2, "0");
+      if (fracbase === 36000) return hms + String(Math.floor(ss / 10)).padStart(2, "0") + "." + (ss % 10);
+      return hms + String(Math.floor(ss / 100)).padStart(2, "0") + "." + String(ss % 100).padStart(2, "0");
+    }
+  }
+}
+
 // `format` is the element's own display mask ("99.99", ".9999", ...) - a
 // count of "9"s after the "." gives the number of decimals to round to.
 // Only int/float use it; every other type ignores it.
@@ -208,6 +241,8 @@ function formatScalar(type, value, format) {
     case "bool": return value ? "true" : "false";
     case "int":
     case "float": {
+      const sexa = typeof format === "string" && SEXA_FORMAT_RE.exec(format.trim());
+      if (sexa) return formatSexagesimal(Number(value), parseInt(sexa[1], 10));
       if (typeof format === "string" && format.includes(".")) {
         const decimals = format.split(".")[1].length;
         return Number(value).toFixed(decimals);
