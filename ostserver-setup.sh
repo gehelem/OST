@@ -948,9 +948,15 @@ install_indi_drivers()
             # here. 'indi-*' (quoted so dnf expands it, not the shell)
             # installs every driver package in the repo rather than a
             # hardcoded list that would go stale as new ones are added.
+            # --skip-broken: confirmed live that at least one of those
+            # packages (indi-avalonud) has an unresolvable dependency
+            # (libzmq, no provider in Fedora 44's own repos) - without
+            # it, that one broken package blocks every other driver in
+            # the repo from installing at all. Same "bleeding, variable
+            # quality" tradeoff as the repo choice itself above.
             echo "$(t enabling_copr repo="xsnrg/indi-3rdparty-bleeding")"
             sudo dnf copr enable -y xsnrg/indi-3rdparty-bleeding
-            sudo dnf install -y 'indi-*'
+            sudo dnf install -y --skip-broken 'indi-*'
             ;;
     esac
 }
