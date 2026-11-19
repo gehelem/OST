@@ -2538,6 +2538,17 @@ void IndiModule::createFocusControlProperties(INDI::Property property, const QSt
             v->setValue(n[i].getValue(), false);
             v->setStep(n[i].step, false);
             v->setFormat(n[i].format, false);
+            // Editable inline (issue #284) - just this one: typing a
+            // value in ABS_FOCUS_POSITION commands an absolute move
+            // directly, same as the switches above already do via their
+            // own custom widgets. REL_FOCUS_POSITION stays directedit:
+            // false - the frontend's own step control keeps its step
+            // size in a plain local field instead (unsuited to editing
+            // through this property directly: any edit here would
+            // immediately move the focuser, not just change a number to
+            // use on the next +/- click).
+            if (name == "ABS_FOCUS_POSITION")
+                v->setDirectEdit(true);
             p->addElt(v);
         }
     }
