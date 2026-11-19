@@ -1844,10 +1844,21 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
             // Clear rather than leave the previous call's results in
             // place - a stars.size()-based guard in a starsFound()
             // handler must see an empty frame, not stale data from
-            // whatever frame last succeeded.
+            // whatever frame last succeeded. Covers the zone arrays too
+            // (HFRZones back to its no-zone default) - a handler that
+            // only checked stars.size() used to still redraw the last
+            // successful call's deformation map over a failed frame.
             _solver.stars.clear();
             _solver.HFRavg = 0;
             _solver.HFRavgDev = 0;
+            _solver.HFRZones = 1;
+            _solver.HFRavgZone.clear();
+            _solver.HFRavgDevZone.clear();
+            _solver.thetaAvgZone.clear();
+            _solver.thetaDevAvgZone.clear();
+            _solver.aAxeAvgZone.clear();
+            _solver.bAxeAvgZone.clear();
+            _solver.eAxeAvgZone.clear();
             logDebug("solver request failed: %1", {resp["error"].toString()});
         }
         // starsFound() is always emitted, same contract as before - a

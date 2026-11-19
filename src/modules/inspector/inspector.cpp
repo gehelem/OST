@@ -492,6 +492,12 @@ void Inspector::OnNewImage()
 
     if (doInspect)
     {
+        // Blank before starting rather than after a bad outcome: a failed
+        // or star-less run must not leave the previous frame's maps on
+        // screen looking like a result for this one.
+        blankImage("hfr");
+        blankImage("shape");
+        blankImage("corners");
         // Asynchronous: StellarSolver emits successSEP -> OnSucessSEP(), which
         // publishes the maps and then continues the loop / ends the single shot.
         runInspection();
