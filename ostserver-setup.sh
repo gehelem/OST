@@ -77,8 +77,8 @@ export OST_INSTALL_USER="$(id -un)"
 # ---------------------------------------------------------------------
 # User-facing strings - EN authored here, FR/DE/ES/IT added as further
 # [xx]=... entries in each block below (not separate files, see t()
-# above). Covers every whiptail dialog and every progress/status line -
-# not code comments, which stay English-only project-wide.
+# above). Covers every prompt and every progress/status line - not code
+# comments, which stay English-only project-wide.
 # ---------------------------------------------------------------------
 declare -A MSG_unsupported_os=(
     [en]="This installer only supports Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) and Arch (amd64)."
@@ -423,6 +423,13 @@ declare -A MSG_update_found=(
     [es]="Se encontró una instalación de ostserver existente:\n\nOrigen: {source} ({channel})\nPaquete: {package}\nComponentes: {components}\n\nActualizando ahora."
     [it]="Trovata un'installazione di ostserver esistente:\n\nOrigine: {source} ({channel})\nPacchetto: {package}\nComponenti: {components}\n\nAggiornamento in corso."
 )
+declare -A MSG_install_summary_prompt=(
+    [en]="Ready to install:\n\nSource: {source} ({channel})\nPackage: {package}\nComponents: {components}\n\nThis starts the real, long, unattended part - nothing has been installed yet."
+    [fr]="Prêt à installer :\n\nSource : {source} ({channel})\nPaquet : {package}\nComposants : {components}\n\nCeci démarre la partie réelle, longue et non interactive - rien n'a encore été installé."
+    [de]="Bereit zur Installation:\n\nQuelle: {source} ({channel})\nPaket: {package}\nKomponenten: {components}\n\nJetzt beginnt der eigentliche, lange, unbeaufsichtigte Teil - es wurde noch nichts installiert."
+    [es]="Listo para instalar:\n\nOrigen: {source} ({channel})\nPaquete: {package}\nComponentes: {components}\n\nEsto da comienzo a la parte real, larga y desatendida - todavía no se ha instalado nada."
+    [it]="Pronto per l'installazione:\n\nOrigine: {source} ({channel})\nPacchetto: {package}\nComponenti: {components}\n\nQuesto avvia la parte vera, lunga e non presidiata - non è stato ancora installato nulla."
+)
 declare -A MSG_add_more_indexes_question=(
     [en]="Add more astrometry.net indexes?"
     [fr]="Ajouter d'autres index astrometry.net ?"
@@ -450,6 +457,11 @@ declare -A MSG_cancelled_label=(
 # "ask this, get that" instead of repeating the 3>&1 1>&2 2>&3 dance
 # everywhere. All of them exit the script if the user cancels/escapes
 # (Cancel during setup has no sane partial state to fall back to).
+# Briefly replaced with plain read-based prompts over a suspected
+# whiptail terminal-corruption bug - traced down instead to a genuine
+# set -e bug of our own (choose_profile()'s own fix has the story) that
+# had nothing to do with whiptail, so back to this, the nicer UX of the
+# two for someone's first contact with a Linux command line.
 # ---------------------------------------------------------------------
 wt_msg() { whiptail --title "ostserver setup" --msgbox "$1" 20 78; }
 
@@ -727,17 +739,41 @@ choose_profile()
     case "${profile}" in
         complete)
             PACKAGE="ostserver-complete"
-            COMPONENTS="indi-drivers astrometry documentation"
-            [ "${OS_ID}" != "ubuntu" ] && COMPONENTS="${COMPONENTS} gsc"
+            # indi-drivers left out of "complete" on Arch on purpose -
+            # unlike Ubuntu/Fedora's prebuilt packages, it means
+            # compiling a long list of AUR packages from source
+            # (confirmed live: a lot slower, and several real packaging
+            # gaps hit along the way). Still available through "custom"
+            # below for whoever actually wants it.
+            if [ "${OS_ID}" = "arch" ]; then
+                COMPONENTS="astrometry documentation"
+            else
+                COMPONENTS="indi-drivers astrometry documentation"
+            fi
+            # if/then, not a bare "cond && action" - this is the last
+            # statement of this branch, and set -e (on for the whole
+            # script) treats a function's own last-executed command's
+            # exit status as that function's own, propagating up to
+            # whatever bare-called it in turn. On Ubuntu specifically
+            # (the condition is always false there), the old "cond &&
+            # action" form silently killed the entire script right
+            # here, straight through choose_profile()'s own caller -
+            # confirmed live, misread at first as a whiptail bug before
+            # tracing it down to this.
+            if [ "${OS_ID}" != "ubuntu" ]; then
+                COMPONENTS="${COMPONENTS} gsc"
+            fi
             ;;
         minimal)
             PACKAGE="ostserver"
             COMPONENTS=""
             ;;
         custom)
+            local indi_drivers_default="ON"
+            [ "${OS_ID}" = "arch" ] && indi_drivers_default="OFF"
             local items=(
                 webui    "$(t comp_webui_desc)" ON
-                indi-drivers "$(t comp_indidrivers_desc)" ON
+                indi-drivers "$(t comp_indidrivers_desc)" "${indi_drivers_default}"
                 astrometry   "$(t comp_astrometry_desc)" ON
                 documentation "$(t comp_documentation_desc)" ON
             )
@@ -809,6 +845,14 @@ install_package_file()
 # ---------------------------------------------------------------------
 install_prereqs()
 {
+    # start_sudo_keepalive() belongs right here, not any earlier in
+    # main() - nothing before this point (detecting the OS, the up-
+    # front questions in do_fresh_install()/do_update()) ever runs long
+    # enough to need it. Only what follows (apt/dnf/pacman, AUR builds,
+    # astrometry downloads) does.
+    start_sudo_keepalive
+    trap stop_sudo_keepalive EXIT
+
     case "${OS_ID}" in
         ubuntu)
             sudo apt-get update -qq
@@ -1043,6 +1087,13 @@ choose_narrowfield_indexes()
         "4200" " 2'-2.8'   ~13.2 GB (48 files)" OFF \
         3>&1 1>&2 2>&3) || choices=""
 
+    # Early return, not a bare "cond && action" at the end of the
+    # function - an empty ${choices} (the common case - nothing
+    # preselected here) is not an error, but letting it be the last,
+    # failing half of a "cond && action" statement would still make
+    # set -e treat this whole function as having failed, straight
+    # through to this function's own caller (confirmed live, same
+    # class of bug fixed in choose_profile()).
     [ -z "${choices}" ] && { SELECTED_INDEXES=(); return; }
     eval "SELECTED_INDEXES=(${choices})"
 }
@@ -1207,6 +1258,12 @@ do_fresh_install()
     choose_profile
     has_component "astrometry" && choose_narrowfield_indexes
 
+    # Plain msgbox on purpose, not another menu - a single <Ok>, no
+    # list to navigate first, so none of the up-front menus/checklists'
+    # own navigation quirks can apply here. Last chance to back out
+    # (Ctrl-C) before any real, long, unattended work starts below.
+    wt_msg "$(t install_summary_prompt source="${SOURCE}" channel="${CHANNEL}" package="${PACKAGE}" components="${COMPONENTS:-none}")"
+
     install_prereqs
 
     if [ "${SOURCE}" = "gitlab" ]; then
@@ -1289,9 +1346,6 @@ main()
     check_supported_matrix
     ensure_whiptail
     ensure_curl
-
-    start_sudo_keepalive
-    trap stop_sudo_keepalive EXIT
 
     if [ -f "${STATE_FILE}" ]; then
         do_update
