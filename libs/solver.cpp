@@ -140,6 +140,12 @@ void Solver::ssFinished()
 }
 void Solver::ssReadySEP()
 {
+    disconnect(&stellarSolver, &StellarSolver::ready, this, &Solver::ssReadySEP);
+    if (stellarSolver.failed())
+    {
+        emit failSEP();
+        return;
+    }
 
     //sendMessage( "SSolver ready SEP";
     stars = stellarSolver.getStarList();
@@ -194,7 +200,6 @@ void Solver::ssReadySEP()
         thetaDevAvgZone[i] = sqrt(thetaDevAvgZone[i]);
     }
     //sendMessage( "SSolver Ready : HFRavg = " + QString::number(HFRavg));
-    disconnect(&stellarSolver, &StellarSolver::ready, this, &Solver::ssReadySEP);
     emit successSEP();
     return;
 }

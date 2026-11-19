@@ -1848,6 +1848,7 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
             _solver.stars.clear();
             _solver.HFRavg = 0;
             _solver.HFRavgDev = 0;
+            logDebug("solver request failed: %1", {resp["error"].toString()});
         }
         // starsFound() is always emitted, same contract as before - a
         // lower-level failure (image load, timeout, crash) still looks
