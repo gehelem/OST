@@ -437,6 +437,16 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         void createFocusControlProperties(INDI::Property property, const QString &name);
         bool isCameraControlProperty(INDI::Property property, QString &matchedName);
         void createCameraControlProperties(INDI::Property property, const QString &name);
+        // Picking a different "devices"."camera" while already connected
+        // never disconnects/reconnects INDI (unlike an "equipments" profile
+        // switch, which does and so gets a fresh newProperty() for
+        // everything for free) - the previous camera's own mirrored
+        // properties would otherwise linger forever, and the new one's
+        // would never appear until something unrelated causes libindi to
+        // redefine them. Tracked here since onExternalEventBase() already
+        // applies the incoming value before onExternalEventIndi() runs, so
+        // the datastore itself no longer has the old one by then.
+        QString mLastCameraDevice;
 
         // serveractions.conserv/disconserv only ever mean "is the server
         // actually connected right now" - set from this single place so

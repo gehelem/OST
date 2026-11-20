@@ -467,6 +467,35 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
             connectIndi();
         }
 
+        // Switching "devices"."camera" directly (not through "equipments"
+        // above, which disconnects/reconnects INDI and gets a fresh
+        // newProperty() sweep for free) - reset this module's own mirror
+        // of the previous camera's controls and reload it for the new one,
+        // which may already be connected and so never fires newProperty()
+        // again for properties it already defined.
+        if (mWantCameraControls && event.prpkey == "devices" && event.eltkey == "camera")
+        {
+            QString newCamera = eltval["value"].toString();
+            if (newCamera != mLastCameraDevice)
+            {
+                if (!mLastCameraDevice.isEmpty())
+                {
+                    for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+                        deleteOstProperty(mLastCameraDevice + name);
+                }
+                INDI::BaseDevice dp = getDevice(newCamera.toStdString().c_str());
+                if (dp.isValid())
+                {
+                    for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+                    {
+                        INDI::Property p = dp.getProperty(name.toStdString().c_str());
+                        if (p.isValid())
+                            createCameraControlProperties(p, name);
+                    }
+                }
+                mLastCameraDevice = newCamera;
+            }
+        }
 
         if (event.prpkey == "devicesactions")
         {
