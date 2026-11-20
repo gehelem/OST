@@ -328,6 +328,9 @@ const STRINGS = {
   "focuscontrols.title": { en: "Focuser controls", fr: "Contrôles focuser", de: "Fokussteuerung", it: "Controlli focheggiatore", es: "Controles de enfocador" },
   "focuscontrols.advanced": { en: "Advanced", fr: "Avancé", de: "Erweitert", it: "Avanzate", es: "Avanzado" },
 
+  // ---- cameracontrolpanel.js --------------------------------------------------
+  "cameracontrols.title": { en: "Camera controls", fr: "Contrôles caméra", de: "Kamerasteuerung", it: "Controlli camera", es: "Controles de cámara" },
+
   // ---- templates/focus.js --------------------------------------------------
   "focus.focusCurve": { en: "Focus curve", fr: "Courbe de mise au point", de: "Fokuskurve", it: "Curva di messa a fuoco", es: "Curva de enfoque" },
   "focus.tilt": { en: "Tilt", fr: "Tilt", de: "Tilt", it: "Tilt", es: "Tilt" },

@@ -34,6 +34,7 @@
 import { buildScaffoldTemplate } from "./scaffold.js";
 import { buildImageGridPanel } from "../imagelayer.js";
 import { buildFocusControlsPanel } from "../focuscontrolpanel.js";
+import { buildCameraControlsPanel } from "../cameracontrolpanel.js";
 import { el } from "../dom.js";
 
 // Exported too — reused as-is (same 4 properties) by views.js's Home
@@ -119,6 +120,15 @@ export const mount = buildScaffoldTemplate(
       icon: "straighten", iconOnly: true, collapsed: true,
       customProps: ["devices"],
       custom: (client, moduleName) => buildFocusControlsPanel(client, moduleName),
+    },
+    // Camera controls (issue #291 follow-up) - reusable panel body
+    // (cameracontrolpanel.js), built on giveMeCameraControls()'s own
+    // generic mirror, same spirit as focuscontrols just above.
+    {
+      id: "cameracontrols", title: "cameracontrols.title", x: 1180, y: 580, w: 260,
+      icon: "camera", iconOnly: true, collapsed: true,
+      customProps: ["devices"],
+      custom: (client, moduleName) => buildCameraControlsPanel(client, moduleName),
     },
   ],
   { x: 1380, y: 92, w: 260 },
