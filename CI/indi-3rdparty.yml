@@ -20,7 +20,7 @@ build-job-indi-3rdparty:
   artifacts:
     paths:
       - "indi-3rdparty-custom_*_x86_64.rpm"
-    expire_in: 4 week
+    expire_in: 7 days
   allow_failure: true
   rules:
     - when: manual
