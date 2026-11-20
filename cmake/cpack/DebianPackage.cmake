@@ -100,8 +100,14 @@ install(
 # ---------------------------------------------------------------------------
 set(CPACK_GENERATOR "DEB")
 
-# Strip debug symbols from installed binaries (equivalent to dh_strip)
-set(CPACK_STRIP_FILES TRUE)
+# Strip debug symbols from installed binaries (equivalent to dh_strip).
+# Overridable from the command line (-DCPACK_STRIP_FILES=FALSE) - CI-build.sh
+# does this when OST_KEEP_DEBUG_SYMBOLS is set, for a one-off diagnostic
+# build - a plain set() below would otherwise always win over a cache value
+# passed on the command line.
+if(NOT DEFINED CPACK_STRIP_FILES)
+    set(CPACK_STRIP_FILES TRUE)
+endif()
 
 # Component-based packaging: one .deb per component
 set(CPACK_DEB_COMPONENT_INSTALL ON)
