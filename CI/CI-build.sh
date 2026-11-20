@@ -17,9 +17,14 @@ fi
 
 mkdir -p build media
 cd build
+
+# Temporary (issue #291): RelWithDebInfo + unstripped packages, so a crash
+# on a deployed box leaves a symbolized coredump. Revert to Release +
+# stripped once that investigation is done.
 cmake .. \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX=/usr
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCPACK_STRIP_FILES=FALSE
 make -j$(nproc)
 cpack -G DEB
 cd ..
