@@ -43,7 +43,7 @@ build-job-android:
       # pipeline, and GitLab only warns (doesn't fail the job) on an
       # artifacts path with no match, but a glob avoids that warning too.
       - "ostcore_*.apk"
-    expire_in: 4 week
+    expire_in: 7 days
   allow_failure: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH'
