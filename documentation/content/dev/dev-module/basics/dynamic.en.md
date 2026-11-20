@@ -45,7 +45,7 @@ void HelloDyn::onExternalEvent(OST::ExtEvent event)
 {
     if (event.ev != OST::ExtEvType::SV || event.prpkey != "actions") return;
 
-    if (event.eltkey == "create")
+    if (event.eltkey == "create" && getBool(event.prpkey, event.eltkey))
     {
         if (!getStore().contains("hello"))
         {
@@ -61,19 +61,19 @@ void HelloDyn::onExternalEvent(OST::ExtEvent event)
 }
 ```
 
-Each branch resets its own button to `false` once the action has been handled — an action button is a one-shot trigger, not a persistent toggle.
+Each branch resets its own button to `false` once the action has been handled — an action button is a one-shot trigger, not a persistent toggle. But a key match on `event.eltkey` alone never tells you *why* the element is now `true`: it could be this click, or it could be the module's own later code setting that same element back to `true` for an unrelated reason (reusing it as an ongoing-status indicator, for example). `setValue()`'s own return value doesn't help either — for a plain bool it only reflects min/max validity, which is always satisfied, so it is `true` whether the click set the element to `true` or back to `false`. The `getBool(event.prpkey, event.eltkey)` check above is what actually distinguishes a fresh press from a toggle-off click or a stale echo — always pair the key match with it before running the action, not just when something has visibly gone wrong.
 
 ## Adding or removing an element from an existing property
 
 ```cpp
-if (event.eltkey == "addfield")
+if (event.eltkey == "addfield" && getBool(event.prpkey, event.eltkey))
 {
     OST::ElementString *field = new OST::ElementString(key, label, "", "");
     field->setValue(value);
     getProperty("hello")->addElt(field);
 }
 
-if (event.eltkey == "removefield")
+if (event.eltkey == "removefield" && getBool(event.prpkey, event.eltkey))
 {
     getProperty("hello")->deleteElt(key);
 }
