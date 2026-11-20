@@ -18,21 +18,13 @@ fi
 mkdir -p build media
 cd build
 
-# OST_KEEP_DEBUG_SYMBOLS=1 switches to a diagnostic build (RelWithDebInfo,
-# unstripped packages) for tracking down a crash that needs a symbolized
-# backtrace (e.g. coredumpctl on a deployed box) - unset/0 keeps the normal
-# stripped Release build.
-BUILD_TYPE=Release
-STRIP_FILES=TRUE
-if [ "${OST_KEEP_DEBUG_SYMBOLS:-0}" = "1" ]; then
-    BUILD_TYPE=RelWithDebInfo
-    STRIP_FILES=FALSE
-fi
-
+# Temporary (issue #291): RelWithDebInfo + unstripped packages, so a crash
+# on a deployed box leaves a symbolized coredump. Revert to Release +
+# stripped once that investigation is done.
 cmake .. \
-    -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DCMAKE_INSTALL_PREFIX=/usr \
-    -DCPACK_STRIP_FILES="${STRIP_FILES}"
+    -DCPACK_STRIP_FILES=FALSE
 make -j$(nproc)
 cpack -G DEB
 cd ..

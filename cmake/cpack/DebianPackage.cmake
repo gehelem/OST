@@ -101,10 +101,9 @@ install(
 set(CPACK_GENERATOR "DEB")
 
 # Strip debug symbols from installed binaries (equivalent to dh_strip).
-# Overridable from the command line (-DCPACK_STRIP_FILES=FALSE) - CI-build.sh
-# does this when OST_KEEP_DEBUG_SYMBOLS is set, for a one-off diagnostic
-# build - a plain set() below would otherwise always win over a cache value
-# passed on the command line.
+# Overridable from the command line (-DCPACK_STRIP_FILES=FALSE), currently
+# done unconditionally by CI-build.sh (issue #291) - a plain set() below
+# would otherwise always win over a cache value passed on the command line.
 if(NOT DEFINED CPACK_STRIP_FILES)
     set(CPACK_STRIP_FILES TRUE)
 endif()
