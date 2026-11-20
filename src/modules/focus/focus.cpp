@@ -313,7 +313,22 @@ void Focus::startCoarse()
         double p = 0;
         if (!getModNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", p))
         {
-            pMachine->submitEvent("abort");
+            // Issue #288 - this return used to leave parms/devices/
+            // parameters/focus-controls disabled forever (disabled near
+            // the top of this function, re-enabled only by SMFocusDone()/
+            // the abortfocus handler, neither of which runs from here) and
+            // "autofocus" stuck at true, blocking any further attempt
+            // (onExternalEvent()'s own false->true guard). submitEvent("abort")
+            // was dropped too - pMachine at this point is still whatever
+            // the previous run left behind (or the constructor's, on the
+            // very first run), never started, so the event just sat in its
+            // queue unprocessed.
+            getEltBool("actions", "autofocus")->setValue(false, true);
+            getProperty("parms")->enable();
+            getProperty("devices")->enable();
+            getProperty("parameters")->enable();
+            enableFocusControls();
+            setStateEvent(OST::Error, "error", "nofocuserpos", "unable to read focuser position");
             return;
         }
         _startpos = p -  _steps * _iterations / 2;
