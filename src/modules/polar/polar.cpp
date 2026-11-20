@@ -839,7 +839,8 @@ void Polar::SMFindStars()
         req.searchRaDeg = mountJ2000.rightascension * 360.0 / 24.0;
         req.searchDecDeg = mountJ2000.declination;
 
-        SSolver::Parameters params = StellarSolver::getBuiltInProfiles()[0];
+        int profile = qBound(0, getInt("parameters", "sepprofile"), 7);
+        SSolver::Parameters params = StellarSolver::getBuiltInProfiles()[profile];
         double fovWidthDeg = _ccdX * _ccdSampling / 3600.0;  // actual horizontal FOV, not diagonal
         params.minwidth = 0.5 * fovWidthDeg;
         params.maxwidth = 1.1 * fovWidthDeg;

@@ -114,6 +114,37 @@
             }
         }
     },
+    "parameters": {
+        "level1": "Parameters",
+        "level2": "",
+        "permission": 2,
+        "hasprofile": true,
+        "order": "Parameters100",
+        "label": "Solver parameters",
+        "e": {
+            "sepprofile": {
+                "order": "80",
+                "autoupdate": true,
+                "directedit": true,
+                "type": "int",
+                "label": "Star extraction profile",
+                "value": 6,
+                "format": "9",
+                "min": 0,
+                "max": 7,
+                "listOfValues": [
+                    [0, "1-Default"],
+                    [1, "2-SingleThreadSolving"],
+                    [2, "3-LargeScaleSolving"],
+                    [3, "4-SmallScaleSolving"],
+                    [4, "5-AllStars"],
+                    [5, "6-SmallSizedStars"],
+                    [6, "7-MidSizedStars"],
+                    [7, "8-BigSizedStars"]
+                ]
+            }
+        }
+    },
     "states": {
         "level1": "Control",
         "level2": "",
