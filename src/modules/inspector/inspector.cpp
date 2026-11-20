@@ -523,7 +523,13 @@ void Inspector::runInspection(void)
     // own asynchronous extraction settles.
     findStars([this]()
     {
-        return StellarSolver::getBuiltInProfiles()[0];
+        // "1-Default" has no minarea/initialKeep cap, so a nebula-heavy
+        // frame's background texture can extract tens of thousands of
+        // spurious sources and blow the findstars timeout computing
+        // HFR/ellipse for each one - "sepprofile" lets this be picked
+        // per setup instead of hardcoding one profile for every image.
+        int profile = qBound(0, getInt("parameters", "sepprofile"), 7);
+        return StellarSolver::getBuiltInProfiles()[profile];
     }, qBound(1, getInt("parameters", "zoning"), 64));
 }
 
