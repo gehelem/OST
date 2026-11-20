@@ -13,11 +13,10 @@
 // plain-text "Tracking" label to the left of On/Off - framed:false
 // elsewhere in this file drops the property's own label entirely, fine
 // for a self-explanatory button row like Park/UnPark, not for a bare
-// On/Off) - and an "Advanced" one, collapsed by default: Slew Rate
-// (framed:true - same "needs its own label" reasoning as Tracking, but
-// above rather than beside, so just the normal framed header instead of a
-// custom row), Eq. Coordinates, Pier Side. Home (Find/Set/Go) isn't shown
-// at all.
+// On/Off) - and an "Advanced" one, collapsed by default: Slew Rate and
+// Home (both framed:true - same "needs its own label" reasoning as
+// Tracking, but above rather than beside, so just the normal framed
+// header instead of a custom row), Eq. Coordinates, Pier Side.
 //
 // Not wired into any module's own template yet except navigator.js -
 // reusable (buildMountControlsPanel(client, moduleName)) for parkmanager.js
@@ -33,14 +32,16 @@ import { t } from "./i18n.js";
 // default. Pier Side is in Advanced too, but as its own one-line readout
 // (buildPierSideRow()) instead of the generic two-row true/false list.
 const BASIC_PROPS = ["TELESCOPE_PARK"];
-// "TELESCOPE_HOME" (Find/Set/Go) deliberately omitted - see this file's
-// own header comment. "TELESCOPE_PIER_SIDE" isn't in this list either -
-// buildPierSideRow() renders it directly instead of the generic loop.
-// "EQUATORIAL_EOD_COORD" IS generic here - its own RA/DEC elements carry
-// INDI's own sexagesimal format string ("%010.6m"), which render.js's own
-// formatScalar() now renders correctly (own comment there) - no bespoke
-// widget needed for this one.
-const ADVANCED_PROPS = ["TELESCOPE_SLEW_RATE", "EQUATORIAL_EOD_COORD"];
+// "TELESCOPE_PIER_SIDE" isn't in this list - buildPierSideRow() renders
+// it directly instead of the generic loop. "EQUATORIAL_EOD_COORD" IS
+// generic here - its own RA/DEC elements carry INDI's own sexagesimal
+// format string ("%010.6m"), which render.js's own formatScalar() now
+// renders correctly (own comment there) - no bespoke widget needed for
+// this one. "TELESCOPE_HOME" is a switch (Find/Set/Go, ISR_ATMOST1) -
+// the generic renderer's own button-group handling covers it, same as
+// Park/UnPark, only the elements present depend on what the connected
+// mount's driver actually supports (CanHomeFind()/Set()/Go()).
+const ADVANCED_PROPS = ["TELESCOPE_SLEW_RATE", "TELESCOPE_HOME", "EQUATORIAL_EOD_COORD"];
 
 const DIRS = {
   N: { elt: "MOTION_NORTH", sibling: "MOTION_SOUTH", prop: "TELESCOPE_MOTION_NS", cls: "n" },
@@ -159,12 +160,13 @@ export function buildMountControlsPanel(client, moduleName) {
 
     const advanced = el("details", { class: "prop-group" }, [el("summary", { text: t("mountcontrols.advanced") })]);
     for (const name of ADVANCED_PROPS) {
-      // Slew Rate needs its own label (a bare button row otherwise says
-      // nothing about what it's a row OF) - framed:true (render.js's own
-      // default) shows the property's real label as a header. Eq.
-      // Coordinates already has a clear per-element label of its own
-      // (RA/DEC, not a button row), so framed:false stays fine there.
-      const framed = name === "TELESCOPE_SLEW_RATE";
+      // Slew Rate and Home both need their own label (a bare button row
+      // otherwise says nothing about what it's a row OF) - framed:true
+      // (render.js's own default) shows the property's real label as a
+      // header. Eq. Coordinates already has a clear per-element label of
+      // its own (RA/DEC, not a button row), so framed:false stays fine
+      // there.
+      const framed = name === "TELESCOPE_SLEW_RATE" || name === "TELESCOPE_HOME";
       advanced.appendChild(track(renderProperty(client, moduleName, mountDevice + name, { framed })));
     }
     advanced.appendChild(track(buildPierSideRow(client, moduleName, mountDevice)));

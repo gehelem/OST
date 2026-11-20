@@ -89,6 +89,27 @@
                     [64,"64x64"]
                 ]
 
+            },
+            "sepprofile": {
+                "order":"80",
+                "autoupdate":true,
+                "directedit":true,
+                "type":"int",
+                "label": "Star extraction profile",
+                "value":6,
+                "format": "9",
+                "min":0,
+                "max":7,
+                "listOfValues":[
+                    [0,"1-Default"],
+                    [1,"2-SingleThreadSolving"],
+                    [2,"3-LargeScaleSolving"],
+                    [3,"4-SmallScaleSolving"],
+                    [4,"5-AllStars"],
+                    [5,"6-SmallSizedStars"],
+                    [6,"7-MidSizedStars"],
+                    [7,"8-BigSizedStars"]
+                ]
             }
 
         }

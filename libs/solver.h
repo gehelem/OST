@@ -44,6 +44,7 @@ class Solver : public QObject
         void ssFinished();
     signals:
         void successSEP(void);
+        void failSEP(void);
         void successSolve(void);
         void failSolve(void);
         void solverLog(QString &text);

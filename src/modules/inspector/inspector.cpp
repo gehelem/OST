@@ -305,13 +305,22 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
 
     if (event.ev == OST::ExtEvType::J2 && event.prpkey == "fileselect" && event.eltkey == "name")
     {
-        getProperty("actions")->setState(OST::Ok, true);
-        logDebug(" file = %1", {getString("fileselect", "name")});
-        loadImageFromFits(getString("fileselect", "name"), [this]()
+        QString path = getString("fileselect", "name");
+        logDebug(" file = %1", {path});
+        bool ok = loadImageFromFits(path, [this]()
         {
             mState = "single";
         });
-        emit newImage();
+        if (ok)
+        {
+            getProperty("actions")->setState(OST::Ok, true);
+            emit newImage();
+        }
+        else
+        {
+            getProperty("actions")->setState(OST::Error, true);
+            logDebug(" failed to load %1", {path});
+        }
     }
 }
 
@@ -483,6 +492,12 @@ void Inspector::OnNewImage()
 
     if (doInspect)
     {
+        // Blank before starting rather than after a bad outcome: a failed
+        // or star-less run must not leave the previous frame's maps on
+        // screen looking like a result for this one.
+        blankImage("hfr");
+        blankImage("shape");
+        blankImage("corners");
         // Asynchronous: StellarSolver emits successSEP -> OnSucessSEP(), which
         // publishes the maps and then continues the loop / ends the single shot.
         runInspection();
@@ -508,7 +523,13 @@ void Inspector::runInspection(void)
     // own asynchronous extraction settles.
     findStars([this]()
     {
-        return StellarSolver::getBuiltInProfiles()[0];
+        // "1-Default" has no minarea/initialKeep cap, so a nebula-heavy
+        // frame's background texture can extract tens of thousands of
+        // spurious sources and blow the findstars timeout computing
+        // HFR/ellipse for each one - "sepprofile" lets this be picked
+        // per setup instead of hardcoding one profile for every image.
+        int profile = qBound(0, getInt("parameters", "sepprofile"), 7);
+        return StellarSolver::getBuiltInProfiles()[profile];
     }, qBound(1, getInt("parameters", "zoning"), 64));
 }
 

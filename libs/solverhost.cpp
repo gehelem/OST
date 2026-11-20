@@ -51,6 +51,18 @@ static void configureLogging(Solver &solver)
     solver.stellarSolver.setSSLogLevel(LOG_NORMAL);
     solver.stellarSolver.setProperty("LogToFile", true);
     solver.stellarSolver.setProperty("LogFileName", gLogFile);
+    // LogToFile/LogFileName above only feed astrometry.net's own C-level
+    // logger, used while actually solving - StellarSolver's own extractor
+    // diagnostics (star counts, filtering, background stats) only ever
+    // reach us as the logOutput/solverLog Qt signal, with nothing writing
+    // it to a file. A findstars-only job (no solve) never touched the
+    // former path at all, so it never got a log file either.
+    QObject::connect(&solver, &Solver::solverLog, &solver, [](QString &text)
+    {
+        QFile f(gLogFile);
+        if (f.open(QIODevice::Append | QIODevice::Text))
+            QTextStream(&f) << text << "\n";
+    });
 }
 
 static bool loadImageBuffer(const QString &path, qint64 expectedSize, QByteArray &out)
@@ -81,8 +93,9 @@ static QJsonObject runFindStars(const QJsonObject &req)
     solver.ResetSolver(stats, reinterpret_cast<uint8_t *>(buf.data()), zones);
 
     QEventLoop loop;
-    bool ok = false;
+    bool ok = false, failed = false;
     QObject::connect(&solver, &Solver::successSEP, &loop, [&]() { ok = true; loop.quit(); });
+    QObject::connect(&solver, &Solver::failSEP, &loop, [&]() { failed = true; loop.quit(); });
     QTimer::singleShot(SolverHostProtocol::kFindStarsTimeoutMs, &loop, &QEventLoop::quit); // safety net
 
     SSolver::Parameters params = req.contains("params")
@@ -92,10 +105,10 @@ static QJsonObject runFindStars(const QJsonObject &req)
     loop.exec();
 
     QJsonObject resp;
-    if (!ok)
+    if (!ok || failed)
     {
         resp["ok"] = false;
-        resp["error"] = "findstars timed out";
+        resp["error"] = failed ? "findstars failed" : "findstars timed out";
         return resp;
     }
     resp["ok"] = true;
