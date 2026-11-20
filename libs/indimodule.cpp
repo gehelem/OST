@@ -40,6 +40,23 @@ static const QStringList FOCUSER_CONTROL_PROPERTIES =
     "FOCUS_ABORT_MOTION", "FOCUS_REVERSE_MOTION", "FOCUS_BACKLASH_TOGGLE", "FOCUS_BACKLASH_STEPS",
     "FOCUS_SPEED", "FOCUS_TIMER"
 };
+// CCD_TEMPERATURE/CCD_TEMPERATURE_RAMP/CCD_BINNING/CCD_ABORT_EXPOSURE/
+// CCD_FRAME/CCD_FRAME_RESET are all defined by indibase itself (indiccd.h/
+// indiccdchip.h), identical on every CCD driver. CCD_CONTROLS (+ its
+// CCD_CONTROLS_MODE auto-switch companion) is where ZWO/PlayerOne/SVBony
+// bundle every vendor-specific gain/offset/noise-reduction knob their SDK
+// exposes (confirmed in indi-3rdparty's asi_base.cpp/playerone_base.cpp/
+// svbony_base.cpp) - mirrored whole rather than enumerated, exactly like
+// TELESCOPE_HOME's own variable Find/Set/Go element set, so whatever that
+// connected camera's own driver happens to define just shows up. QHY
+// exposes most of the same ground as its own separate standalone
+// properties (CCD_GAIN, CCD_OFFSET, CCD_AMP_GLOW, READ_MODE, ...) instead -
+// not covered here yet.
+static const QStringList CAMERA_CONTROL_PROPERTIES =
+{
+    "CCD_TEMPERATURE", "CCD_TEMPERATURE_RAMP", "CCD_BINNING", "CCD_ABORT_EXPOSURE",
+    "CCD_FRAME", "CCD_FRAME_RESET", "CCD_CONTROLS", "CCD_CONTROLS_MODE"
+};
 
 IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
     : Basemodule(name, label, profile, availableModuleLibs)
@@ -256,6 +273,76 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
                 return true;
             }
             logError("%1 - Unable to find %2/%3 property. Aborting.", {QString("onExternalEventIndi"), focuser, matchedName});
+            return true;
+        }
+    }
+
+    // giveMeCameraControls() - same principle as the mount/focuser blocks
+    // above, on the "camera" device (see CAMERA_CONTROL_PROPERTIES' own
+    // comment for why both switch and number properties are mirrored).
+    if (mWantCameraControls && (event.ev == OST::ExtEvType::SV || event.ev == OST::ExtEvType::SA))
+    {
+        QString camera = getString("devices", "camera");
+        QString matchedName;
+        for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+        {
+            if (event.prpkey == camera + name)
+            {
+                matchedName = name;
+                break;
+            }
+        }
+        if (!matchedName.isEmpty())
+        {
+            INDI::BaseDevice dp = getDevice(camera.toStdString().c_str());
+            if (!dp.isValid())
+            {
+                logError("%1 - Unable to find %2 device. Aborting.", {QString("onExternalEventIndi"), camera});
+                return true;
+            }
+            INDI::PropertySwitch sw = dp.getSwitch(matchedName.toStdString().c_str());
+            if (sw.isValid())
+            {
+                if (event.ev == OST::ExtEvType::SV)
+                {
+                    for (std::size_t i = 0; i < sw.size(); i++)
+                        if (strcmp(sw[i].getName(), event.eltkey.toStdString().c_str()) == 0)
+                            sw[i].setState(e.begin().value().toBool() ? ISS_ON : ISS_OFF);
+                }
+                else // SA
+                {
+                    for (std::size_t i = 0; i < sw.size(); i++)
+                    {
+                        QString eltName = QString::fromLocal8Bit(sw[i].getName());
+                        if (!e.contains(eltName)) continue;
+                        sw[i].setState(e.value(eltName).toBool() ? ISS_ON : ISS_OFF);
+                    }
+                }
+                sendNewSwitch(sw);
+                return true;
+            }
+            INDI::PropertyNumber np = dp.getNumber(matchedName.toStdString().c_str());
+            if (np.isValid())
+            {
+                if (event.ev == OST::ExtEvType::SV)
+                {
+                    for (std::size_t i = 0; i < np.size(); i++)
+                        if (strcmp(np[i].getName(), event.eltkey.toStdString().c_str()) == 0)
+                            np[i].setValue(e.begin().value().toDouble());
+                }
+                else // SA
+                {
+                    for (std::size_t i = 0; i < np.size(); i++)
+                    {
+                        QString eltName = QString::fromLocal8Bit(np[i].getName());
+                        if (!e.contains(eltName)) continue;
+                        np[i].setValue(e.value(eltName).toDouble());
+                    }
+                }
+                sendNewNumber(np);
+                return true;
+            }
+            logError("%1 - Unable to find %2/%3 property. Aborting.", {QString("onExternalEventIndi"), camera, matchedName});
             return true;
         }
     }
@@ -503,6 +590,8 @@ void IndiModule::newProperty(INDI::Property pProperty)
         createMountControlProperties(pProperty, matchedName);
     if (isFocusControlProperty(pProperty, matchedName))
         createFocusControlProperties(pProperty, matchedName);
+    if (isCameraControlProperty(pProperty, matchedName))
+        createCameraControlProperties(pProperty, matchedName);
 
     onNewProperty(pProperty);
 }
@@ -569,6 +658,26 @@ void IndiModule::updateProperty (INDI::Property property)
         }
     }
 
+    QString cameraMatchedName;
+    if (isCameraControlProperty(property, cameraMatchedName))
+    {
+        QString devpro = QString(property.getDeviceName()) + cameraMatchedName;
+        OST::PropertyMulti* p = getStore().value(devpro);
+        if (p)
+        {
+            QVariantMap values;
+            INDI::PropertySwitch s = property;
+            INDI::PropertyNumber n = property;
+            if (s.isValid())
+                for (unsigned int i = 0; i < s.count(); i++) values[s[i].getName()] = (s[i].s == ISS_ON);
+            else if (n.isValid())
+                for (unsigned int i = 0; i < n.count(); i++) values[n[i].getName()] = n[i].getValue();
+            if (!values.isEmpty()) p->setAll(values);
+            OST::State newState = OST::IntToState(property.getState());
+            if (p->state() != newState) p->setState(newState, true);
+        }
+    }
+
     // Issue #276 - generic exposure progress + capture timeout watchdog,
     // only while requestCapture() has one actually outstanding.
     if (mIsImager && mCaptureTimeoutTimer->isActive()
@@ -615,6 +724,8 @@ void IndiModule::removeProperty(INDI::Property property)
     if (isMountControlProperty(property, matchedName))
         deleteOstProperty(QString(property.getDeviceName()) + matchedName);
     if (isFocusControlProperty(property, matchedName))
+        deleteOstProperty(QString(property.getDeviceName()) + matchedName);
+    if (isCameraControlProperty(property, matchedName))
         deleteOstProperty(QString(property.getDeviceName()) + matchedName);
     onRemoveProperty(property);
 }
@@ -2474,6 +2585,15 @@ void IndiModule::giveMeAFocuser()
     giveMeADevice("focuser", "Focuser", INDI::BaseDevice::FOCUSER_INTERFACE);
 }
 
+// Unlike giveMeAFocuser(), does NOT call giveMeADevice("camera", ...)
+// itself - every caller already does, under its own label (own comment,
+// indimodule.h), so "devices"."camera" is already defined by the time
+// isCameraControlProperty() below reads it.
+void IndiModule::giveMeCameraControls()
+{
+    mWantCameraControls = true;
+}
+
 // Mount and focuser controls are deliberately NOT a single generic
 // "device control" mechanism sharing one matcher/one builder - that
 // shared version computed its own mount/focuser distinction by comparing
@@ -2501,6 +2621,16 @@ bool IndiModule::isFocusControlProperty(INDI::Property property, QString &matche
     if (QString(property.getDeviceName()) != getString("devices", "focuser")) return false;
     QString name = property.getName();
     if (!FOCUSER_CONTROL_PROPERTIES.contains(name)) return false;
+    matchedName = name;
+    return true;
+}
+
+bool IndiModule::isCameraControlProperty(INDI::Property property, QString &matchedName)
+{
+    if (!mWantCameraControls) return false;
+    if (QString(property.getDeviceName()) != getString("devices", "camera")) return false;
+    QString name = property.getName();
+    if (!CAMERA_CONTROL_PROPERTIES.contains(name)) return false;
     matchedName = name;
     return true;
 }
@@ -2655,6 +2785,76 @@ void IndiModule::enableFocusControls()
     for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
     {
         QString devpro = focuser + name;
+        if (getStore().contains(devpro)) getProperty(devpro)->enable();
+    }
+}
+
+// Builds the OST mirror of one camera-control INDI property (switch or
+// number - see CAMERA_CONTROL_PROPERTIES' own comment) exactly as
+// createFocusControlProperties() does. See createMountControlProperties()'s
+// own comment for why this is a separate function rather than one shared
+// with mount/focuser.
+void IndiModule::createCameraControlProperties(INDI::Property property, const QString &name)
+{
+    QString dev = property.getDeviceName();
+    QString devpro = dev + name;
+    if (getStore().contains(devpro)) return;
+
+    OST::PropertyMulti* p = new OST::PropertyMulti(devpro, property.getLabel(),
+            OST::IntToPermission(property.getPermission()),
+            "cameracontrol", "Camera controls", "0", false, false);
+    p->setFreeValue(dev);
+    p->setState(OST::IntToState(property.getState()), false);
+
+    INDI::PropertySwitch s = property;
+    INDI::PropertyNumber n = property;
+    if (s.isValid())
+    {
+        for (unsigned int i = 0; i < s.count(); i++)
+        {
+            OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
+            v->setValue(s[i].s == ISS_ON, false);
+            p->addElt(v);
+        }
+        p->setRule(OST::IntToRule(s.getRule()));
+    }
+    else if (n.isValid())
+    {
+        for (unsigned int i = 0; i < n.count(); i++)
+        {
+            OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
+            v->setValue(n[i].getValue(), false);
+            v->setStep(n[i].step, false);
+            v->setFormat(n[i].format, false);
+            p->addElt(v);
+        }
+    }
+    else
+    {
+        logWarning("%1 - %2/%3 is neither a switch nor a number property, ignoring", {QString("giveMeCameraControls"), dev, name});
+        delete p;
+        return;
+    }
+    createProperty(p);
+}
+
+void IndiModule::disableCameraControls()
+{
+    if (!mWantCameraControls) return;
+    QString camera = getString("devices", "camera");
+    for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+    {
+        QString devpro = camera + name;
+        if (getStore().contains(devpro)) getProperty(devpro)->disable();
+    }
+}
+void IndiModule::enableCameraControls()
+{
+    if (!mWantCameraControls) return;
+    QString camera = getString("devices", "camera");
+    for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+    {
+        QString devpro = camera + name;
         if (getStore().contains(devpro)) getProperty(devpro)->enable();
     }
 }

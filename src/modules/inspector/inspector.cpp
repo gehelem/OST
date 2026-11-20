@@ -66,6 +66,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     setMetadata("template", "inspector");
 
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
+    giveMeCameraControls();
     giveMeAFocuser();
 
     giveMeAnActions();
