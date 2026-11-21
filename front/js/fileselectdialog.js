@@ -41,6 +41,25 @@ function saveSize(w, h) {
   try { localStorage.setItem(SIZE_KEY, JSON.stringify({ w, h })); } catch (e) { /* ignore */ }
 }
 
+// `folders` (controller.en.md#fichiers) is a flat list of every webroot
+// sub-path, not a tree - each is split into its own chain of path segments
+// here, deduping shared prefixes along the way (two folders under the same
+// parent both walk through, and reuse, that parent's own node).
+function buildFolderTree(folders) {
+  const root = { name: "", path: "", children: new Map() };
+  for (const folder of folders) {
+    if (!folder) continue;
+    let node = root;
+    let acc = "";
+    for (const part of folder.split("/").filter(Boolean)) {
+      acc += "/" + part;
+      if (!node.children.has(acc)) node.children.set(acc, { name: part, path: acc, children: new Map() });
+      node = node.children.get(acc);
+    }
+  }
+  return root;
+}
+
 export function openFileSelectDialog(client, moduleName, title) {
   const overlay = el("div", { class: "dialog-overlay" });
   const closeBtn = el("button", { class: "btn-icon", title: t("common.close"), onclick: () => close() }, [icon("close")]);
@@ -49,16 +68,52 @@ export function openFileSelectDialog(client, moduleName, title) {
   const filesCol = el("div", { class: "file-export-files" });
   const browser = el("div", { class: "file-export-browser" }, [foldersCol, filesCol]);
 
+  // Local-only UI state (which rows are expanded, which folder's own
+  // button is highlighted) - not the authoritative selection, which stays
+  // the server-wide `selectedfolder` this dialog never reads back (same
+  // reasoning as fileexport.js's own header comment); just a display aid
+  // for whoever is driving THIS dialog. Root starts expanded so the
+  // top-level folders are visible without an extra click.
+  const expanded = new Set([""]);
+  let activePath = "";
+
+  function toggleExpand(path) {
+    if (expanded.has(path)) expanded.delete(path); else expanded.add(path);
+    renderFolders(client.get(filesTopic));
+  }
+
+  function selectFolderPath(path) {
+    activePath = path;
+    client.selectFolder(path);
+  }
+
+  function renderTreeRow(node, depth, container) {
+    const hasChildren = node.children.size > 0;
+    const row = el("div", { class: "file-tree-row" });
+    row.style.paddingLeft = (depth * 16) + "px";
+    const toggle = hasChildren
+      ? el("button", { class: "file-tree-toggle", type: "button" }, [icon(expanded.has(node.path) ? "expand_more" : "chevron_right", { small: true })])
+      : el("span", { class: "file-tree-toggle-spacer" });
+    if (hasChildren) toggle.addEventListener("click", (ev) => { ev.stopPropagation(); toggleExpand(node.path); });
+    const label = el("button", {
+      class: "btn-link file-tree-label" + (node.path === activePath ? " active" : ""), type: "button",
+    }, [icon("folder", { small: true }), node.path === "" ? t("fileexport.root") : node.name]);
+    label.addEventListener("click", () => selectFolderPath(node.path));
+    row.append(toggle, label);
+    container.appendChild(row);
+    if (hasChildren && expanded.has(node.path)) {
+      for (const child of [...node.children.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+        renderTreeRow(child, depth + 1, container);
+      }
+    }
+  }
+
   function renderFolders(files) {
     foldersCol.innerHTML = "";
     foldersCol.appendChild(el("div", { class: "muted small", text: t("fileexport.foldersHeading") }));
-    for (const folder of [...files.folders].sort()) {
-      const label = el("button", { class: "btn-link", type: "button" }, [
-        icon("folder", { small: true }), folder === "" ? t("fileexport.root") : folder,
-      ]);
-      label.addEventListener("click", () => client.selectFolder(folder));
-      foldersCol.appendChild(el("div", { class: "file-export-row" }, [label]));
-    }
+    const tree = el("div", { class: "file-tree" });
+    renderTreeRow(buildFolderTree(files.folders), 0, tree);
+    foldersCol.appendChild(tree);
   }
 
   function renderFiles(files) {
