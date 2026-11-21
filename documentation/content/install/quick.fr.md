@@ -1,8 +1,15 @@
 ---
 title: Installation rapide (Ubuntu Resolute)
-weight: 5
+weight: 90
 description: "La façon la plus rapide de faire fonctionner OST : une machine Ubuntu 26.04 vierge, un script"
 ---
+
+{{% notice style="warning" title="Obsolète" %}}
+Cette page décrit `install-latest-complete.sh`, remplacé par un
+script unique couvrant tous les systèmes supportés. Voir
+[Installation par script]({{% relref "script.fr.md" %}}) à la place —
+conservée uniquement pour les favoris/liens existants.
+{{% /notice %}}
 
 {{% notice style="tip" title="Idéal pour les débutants" %}}
 Vous n'avez jamais utilisé de ligne de commande Linux ? Cette page est

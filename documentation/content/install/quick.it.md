@@ -1,8 +1,15 @@
 ---
 title: Installazione rapida (Ubuntu Resolute)
-weight: 5
+weight: 90
 description: "Il modo più rapido per avviare OST: una macchina Ubuntu 26.04 pulita, uno script"
 ---
+
+{{% notice style="warning" title="Obsoleto" %}}
+Questa pagina descrive `install-latest-complete.sh`, sostituito da un
+unico script che copre tutti i sistemi supportati. Vedere
+[Installazione tramite script]({{% relref "script.it.md" %}}) invece
+- mantenuta solo per segnalibri/link esistenti.
+{{% /notice %}}
 
 {{% notice style="tip" title="Ideale per i principianti" %}}
 Non hai mai usato una riga di comando Linux? Questa pagina è per te.

@@ -13,9 +13,19 @@ case "$1" in
         USER_HOME=$(getent passwd "${INSTALL_USER}" | cut -d: -f6)
         OST_DIR="${USER_HOME}/.ost"
 
-        # Patch the service file with the actual user and working directory
-        sed -i "s/^User=.*/User=${INSTALL_USER}/" /usr/lib/systemd/system/ostserver.service
-        sed -i "s|^WorkingDirectory=.*|WorkingDirectory=${OST_DIR}|" /usr/lib/systemd/system/ostserver.service
+        # The real user/working directory go in a drop-in, not a sed
+        # patch of the shipped unit file itself: that file is not a
+        # dpkg conffile, so it is reinstalled verbatim on every upgrade
+        # regardless - a direct edit to it (ours or an admin's) would
+        # only survive until the next upgrade either way. This drop-in
+        # lives under /etc/systemd/system/, which dpkg never touches,
+        # so it is regenerated here every time but never silently lost.
+        mkdir -p /etc/systemd/system/ostserver.service.d
+        cat > /etc/systemd/system/ostserver.service.d/local.conf << EOF
+[Service]
+User=${INSTALL_USER}
+WorkingDirectory=${OST_DIR}
+EOF
 
         # Create working directory and set ownership
         mkdir -p "${OST_DIR}"

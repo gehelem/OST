@@ -1,5 +1,10 @@
 #!/bin/bash
 #
+# DEPRECATED - replaced by ostserver-setup.sh (interactive, covers
+# Ubuntu/Fedora/Arch and updates in one script). Kept only so an
+# existing bookmark/curl command does not 404; do not link to this one
+# from new docs.
+#
 # Downloads and installs the latest "ostserver-complete" package
 # (issue #229): backend + web UI + nginx, ready to use after this
 # single script. Everything resolves from the standard distro

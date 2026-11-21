@@ -1,3 +1,17 @@
+# Installed to /usr/lib/systemd/system/ostserver.service - not a
+# package conffile on any packaging backend (Debian, RPM, Arch alike),
+# so it is reinstalled verbatim (this exact content) on every upgrade,
+# silently discarding any direct edit made to it. User= and
+# WorkingDirectory= below are placeholders - every packaging backend's
+# post-install script applies the real, machine-specific values through
+# a generated drop-in instead, which lives under /etc/systemd/system/
+# and therefore survives upgrades untouched.
+#
+# To customize anything here (Restart=, extra Environment=, resource
+# limits, ...), use `systemctl edit ostserver.service` rather than
+# editing this file - it creates its own override under
+# /etc/systemd/system/ostserver.service.d/, which this package never
+# touches and dpkg never overwrites.
 [Unit]
 Description=OST — Observatoire Sans Tête
 After=network.target

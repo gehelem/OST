@@ -1,8 +1,15 @@
 ---
 title: Instalación desde el PPA de Ubuntu (Launchpad)
-weight: 20
+weight: 94
 description: "Procedimiento completo en Ubuntu 26.04 LTS usando el repositorio PPA oficial"
 ---
+
+{{% notice style="warning" title="Obsoleto" %}}
+Esta página está desactualizada (referencias a Ubuntu 22.04, faltan
+correcciones de empaquetado recientes). Vea
+[Instalación manual]({{% relref "manual.es.md" %}}) para el
+procedimiento actual y correcto.
+{{% /notice %}}
 
 Requisitos previos: Ubuntu Server 26.04 (Resolute) limpio, acceso sudo, conexión a Internet.
 

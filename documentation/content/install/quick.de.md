@@ -1,8 +1,15 @@
 ---
 title: Schnellinstallation (Ubuntu Resolute)
-weight: 5
+weight: 90
 description: "Der schnellste Weg, OST zum Laufen zu bringen: eine frische Ubuntu-26.04-Maschine, ein Skript"
 ---
+
+{{% notice style="warning" title="Veraltet" %}}
+Diese Seite beschreibt `install-latest-complete.sh`, ersetzt durch
+ein einziges Skript, das jedes unterstützte System abdeckt. Siehe
+stattdessen [Installation per Skript]({{% relref "script.de.md" %}})
+- nur für bestehende Lesezeichen/Links erhalten.
+{{% /notice %}}
 
 {{% notice style="tip" title="Am besten für Einsteiger" %}}
 Noch nie eine Linux-Kommandozeile benutzt? Diese Seite ist genau richtig
