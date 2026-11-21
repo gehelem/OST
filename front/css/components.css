@@ -546,6 +546,10 @@ input[type="range"]::-moz-range-thumb {
 .credits-list li { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); }
 .credits-list li:last-child { border-bottom: none; }
 
+/* File select dialog (js/fileselectdialog.js) - same two-column browser as
+   the file export panel below, just wide enough for it in a modal. */
+.dialog.file-select-dialog { width: 480px; }
+
 /* File export panel (js/fileexport.js, controller.en.md#file-export),
    embedded as a GlobalDatastore settings section (see gds-* rules
    further down) - two scrollable columns (folder tree / selected

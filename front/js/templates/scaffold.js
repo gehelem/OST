@@ -77,6 +77,17 @@ import { t } from "../i18n.js";
  * spec surface just one or two fields of a bigger property instead of
  * all of it (e.g. inspector.js's own "parms.exposure").
  *
+ * `onClick: (client, moduleName, title) => void`, if given, replaces the
+ * panel entirely: `spec.id` must still be a real property (gates
+ * visibility the same way as the panel case), but nothing is built for
+ * it beyond a plain quicknav button (views.js's own onClick entry, see
+ * its doc comment) that fires this callback instead of toggling a panel
+ * - for an action with no window of its own, e.g. inspector.js's own
+ * file-select dialog button. `title` is the same resolved string the
+ * button itself uses (`spec.title`, translated, or the property's own
+ * label), handed back so the callback doesn't have to re-resolve it.
+ *
+
 
  * `imagePos`: optional `{x,y,w}` override for where the image/image-stats
  * panels default to (they'd otherwise land wherever a panelSpec also put
@@ -157,6 +168,15 @@ export function buildScaffoldTemplate(panelSpecs, imagePos, opts) {
         for (const extra of spec.extra || []) known.add(extra);
         for (const p of spec.customProps || []) known.add(p);
         if (spec.foldIntoActions) continue;
+        if (spec.onClick) {
+          if (!has(spec.id)) continue;
+          const title = (spec.title && t(spec.title)) || mod.properties[spec.id].label || spec.id;
+          quickNavEntries.push({
+            id: spec.id, label: title, icon: spec.icon, iconOnly: spec.iconOnly,
+            onClick: () => spec.onClick(client, moduleName, title),
+          });
+          continue;
+        }
         const exists = spec.custom ? (spec.customProps || []).some(has) : has(spec.id);
         if (!exists) continue;
         // spec.title, when a template gives one (e.g. focus.js's "Focus
