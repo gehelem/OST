@@ -1,4 +1,5 @@
 #include "inspector.h"
+#include <QFileInfo>
 #include <QPainter>
 #include <imagequality.h>
 #include <opencv2/opencv.hpp>
@@ -306,9 +307,18 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
 
     if (event.ev == OST::ExtEvType::J2 && event.prpkey == "fileselect" && event.eltkey == "name")
     {
-        QString path = getString("fileselect", "name");
-        logDebug(" file = %1", {path});
-        bool ok = loadImageFromFits(path, [this]()
+        // "name" only ever carries the webroot-relative part (same convention
+        // as the "files" list, see controller.en.md#fichiers) - the physical
+        // path is rebuilt here, canonicalized and checked back against the
+        // webroot so a stray "../" in a manually-typed value can't escape it.
+        QString relPath = getString("fileselect", "name");
+        QString fullPath = getWebroot() + (relPath.startsWith("/") ? relPath : "/" + relPath);
+        QString canonicalWebroot = QFileInfo(getWebroot()).canonicalFilePath();
+        QString canonicalRequested = QFileInfo(fullPath).canonicalFilePath();
+        bool withinWebroot = !canonicalRequested.isEmpty()
+                              && (canonicalRequested == canonicalWebroot || canonicalRequested.startsWith(canonicalWebroot + "/"));
+        logDebug(" file = %1", {fullPath});
+        bool ok = withinWebroot && loadImageFromFits(canonicalRequested, [this]()
         {
             mState = "single";
         });
@@ -320,7 +330,7 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
         else
         {
             getProperty("actions")->setState(OST::Error, true);
-            logDebug(" failed to load %1", {path});
+            logDebug(" failed to load %1", {fullPath});
         }
     }
 }
