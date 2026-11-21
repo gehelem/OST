@@ -546,6 +546,34 @@ input[type="range"]::-moz-range-thumb {
 .credits-list li { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); }
 .credits-list li:last-child { border-bottom: none; }
 
+/* File select dialog (js/fileselectdialog.js) - same two-column browser as
+   the file export panel below, sized bigger by default (a folder tree
+   wants more room than a confirm dialog) and user-resizable (native CSS
+   resize - no custom drag handle like the floating panels have). The
+   column flex layout lets the folder/file lists grow with the dialog
+   instead of staying capped at the file-export panel's own fixed
+   max-height. */
+.dialog.file-select-dialog {
+  width: 640px; height: 520px; min-width: 420px; min-height: 320px;
+  resize: both; overflow: auto;
+  display: flex; flex-direction: column;
+}
+.file-select-dialog .file-export-browser { flex: 1 1 auto; min-height: 0; }
+.file-select-dialog .file-export-folders, .file-select-dialog .file-export-files { height: 100%; max-height: none; }
+
+/* Folder tree (filetree.js's buildFolderTree(), shared by fileexport.js's
+   and fileselectdialog.js's own row renderers) - a flat list of rows,
+   indentation done with inline padding-left rather than nested <ul>.
+   fileexport.js's own rows add a selection checkbox between the toggle and
+   the label; fileselectdialog.js's don't. The spacer keeps a leaf folder's
+   label aligned under an expandable sibling's, same width as the toggle
+   button it stands in for. */
+.file-tree-row { display: flex; align-items: center; gap: 4px; padding: 1px 0; }
+.file-tree-toggle, .file-tree-toggle-spacer { width: 18px; height: 18px; flex: 0 0 18px; }
+.file-tree-toggle { display: flex; align-items: center; justify-content: center; padding: 0; border: none; background: none; cursor: pointer; color: var(--text-muted); }
+.file-tree-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-tree-label.active { color: var(--accent); font-weight: 600; }
+
 /* File export panel (js/fileexport.js, controller.en.md#file-export),
    embedded as a GlobalDatastore settings section (see gds-* rules
    further down) - two scrollable columns (folder tree / selected

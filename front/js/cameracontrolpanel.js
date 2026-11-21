@@ -1,0 +1,75 @@
+// cameracontrolpanel.js — reusable "camera controls" panel body, built on
+// top of giveMeCameraControls()'s own generic mirror (CAMERA_CONTROL_
+// PROPERTIES, indimodule.cpp) the same way mountcontrolpanel.js/
+// focuscontrolpanel.js are built on their own mirrors. Every property it
+// shows is keyed <camera device name><INDI property name>.
+//
+// No basic/advanced split (unlike those two) - CAMERA_CONTROL_PROPERTIES
+// is a flat list and every one of them is already specific enough
+// (Temperature, Binning, Frame...) that splitting it wouldn't clarify
+// anything yet. CCD_CONTROLS/CCD_CONTROLS_MODE are the one entry whose
+// actual elements vary per camera brand (gain/offset/noise-reduction
+// knobs bundled by ZWO/PlayerOne/SVBony, see indimodule.cpp's own
+// comment) - rendered exactly like every other property here, generically,
+// whatever that connected camera's own driver happens to define.
+//
+// Reusable (buildCameraControlsPanel(client, moduleName)) - wired into
+// inspector.js first (Gilles, 2026-11-20: "on va jouer avec celui là").
+
+import { el } from "./dom.js";
+import { renderProperty } from "./render.js";
+import { t } from "./i18n.js";
+
+// CCD_ABORT_EXPOSURE/CCD_FRAME_RESET are bare, self-explanatory single
+// buttons (their own element label is "Abort"/"Reset") - same reasoning as
+// focuscontrolpanel.js's own FOCUS_ABORT_MOTION, no header needed. The
+// rest need their property's own label as a header to make sense of what
+// they're a control row OF.
+const CAMERA_PROPS = [
+  { name: "CCD_TEMPERATURE", framed: true },
+  { name: "CCD_TEMPERATURE_RAMP", framed: true },
+  { name: "CCD_BINNING", framed: true },
+  { name: "CCD_ABORT_EXPOSURE", framed: false },
+  { name: "CCD_FRAME", framed: true },
+  { name: "CCD_FRAME_RESET", framed: false },
+  { name: "CCD_CONTROLS", framed: true },
+  { name: "CCD_CONTROLS_MODE", framed: true },
+];
+
+// Rebuilds the whole body whenever the configured camera device changes -
+// same reasoning as mountcontrolpanel.js's own buildMountControlsPanel().
+export function buildCameraControlsPanel(client, moduleName) {
+  const wrap = el("div", { class: "camera-controls-panel" });
+  let innerDispose = null;
+  let currentCameraDevice = undefined; // unset, not null - a real first build always runs once
+
+  function buildInner(cameraDevice) {
+    if (cameraDevice === currentCameraDevice) return; // "devices" re-emits on any of its elements changing, not just camera
+    currentCameraDevice = cameraDevice;
+    if (innerDispose) { innerDispose(); innerDispose = null; }
+    wrap.innerHTML = "";
+    if (!cameraDevice) {
+      wrap.appendChild(el("div", { class: "muted small", text: t("common.notAvailable") }));
+      return;
+    }
+
+    const disposers = [];
+    function track(node) { if (node && node._dispose) disposers.push(node._dispose); return node; }
+
+    for (const { name, framed } of CAMERA_PROPS) {
+      wrap.appendChild(track(renderProperty(client, moduleName, cameraDevice + name, { framed })));
+    }
+
+    innerDispose = () => { while (disposers.length) disposers.pop()(); };
+  }
+
+  const unsubDevices = client.subscribe(client.topics.property(moduleName, "devices"), (prop) => {
+    buildInner(prop && prop.elements.camera && prop.elements.camera.value);
+  });
+
+  wrap._dispose = () => {
+    unsubDevices();
+    if (innerDispose) innerDispose();
+  };
+  return wrap;
+}

@@ -17,10 +17,11 @@
 // that got this exact request (focus/guider/sequencer: "supprime le
 // bouton 'image' et la fenetre associee", the background + Stats panel
 // already cover the same figures). otherPanel:false means every other
-// property this module has (fileselect/states/correction/screws/stars,
-// all hasprofile:false - no Parameters-modal fallback either) is no
-// longer reachable from this screen at all - a deliberate consequence of
-// "garde uniquement", not an oversight.
+// property this module has (states/correction/screws/stars, all
+// hasprofile:false - no Parameters-modal fallback either) is no longer
+// reachable from this screen at all - a deliberate consequence of "garde
+// uniquement", not an oversight. "fileselect" is the sole exception,
+// given its own dedicated dialog button below.
 //
 // hfr/shape/collim/corners used to each get their own small panel (4
 // extra floating windows, each barely big enough to read the map inside)
@@ -34,6 +35,8 @@
 import { buildScaffoldTemplate } from "./scaffold.js";
 import { buildImageGridPanel } from "../imagelayer.js";
 import { buildFocusControlsPanel } from "../focuscontrolpanel.js";
+import { buildCameraControlsPanel } from "../cameracontrolpanel.js";
+import { openFileSelectDialog } from "../fileselectdialog.js";
 import { el } from "../dom.js";
 
 // Exported too — reused as-is (same 4 properties) by views.js's Home
@@ -119,6 +122,26 @@ export const mount = buildScaffoldTemplate(
       icon: "straighten", iconOnly: true, collapsed: true,
       customProps: ["devices"],
       custom: (client, moduleName) => buildFocusControlsPanel(client, moduleName),
+    },
+    // Camera controls (issue #291 follow-up) - reusable panel body
+    // (cameracontrolpanel.js), built on giveMeCameraControls()'s own
+    // generic mirror, same spirit as focuscontrols just above.
+    {
+      id: "cameracontrols", title: "cameracontrols.title", x: 1180, y: 580, w: 260,
+      icon: "camera", iconOnly: true, collapsed: true,
+      customProps: ["devices"],
+      custom: (client, moduleName) => buildCameraControlsPanel(client, moduleName),
+    },
+    // "Select a file to reload" (fileselect property, inspector.cpp's J2
+    // handler) was otherwise only reachable through the generic default
+    // template, and even there just a bare text field to type a path into
+    // (Gilles: "peu intuitive sur le template par défaut ... et inexistante
+    // sur le template inspector") - a plain action button opening the
+    // webroot browser dialog instead, no panel of its own (scaffold.js's
+    // own onClick spec).
+    {
+      id: "fileselect", icon: "folder_open", iconOnly: true,
+      onClick: (client, moduleName, title) => openFileSelectDialog(client, moduleName, title),
     },
   ],
   { x: 1380, y: 92, w: 260 },

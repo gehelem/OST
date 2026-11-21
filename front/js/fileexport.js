@@ -7,10 +7,15 @@
 // to this panel or to one client), so this just renders whatever the
 // datastore currently holds; the caller's own `scope` covers its
 // subscriptions, same as every other GlobalDatastore section.
+//
+// Folders render as an expand/collapse tree (filetree.js's
+// buildFolderTree(), shared with fileselectdialog.js), a selection
+// checkbox on each row alongside the usual navigate-into-it button.
 
 import { el, icon } from "./dom.js";
 import { t } from "./i18n.js";
 import { mediaUrl as buildMediaUrl } from "../core/index.js";
+import { buildFolderTree } from "./filetree.js";
 
 export function buildFileExportPanel(client, scope) {
   const root = el("div", { class: "file-export-panel" });
@@ -31,19 +36,50 @@ export function buildFileExportPanel(client, scope) {
   // doesn't have to go fetch it itself.
   let selection = [];
 
+  // Tree UI state (which rows are expanded, which folder is the one
+  // currently browsed) - purely local display aids, same reasoning as
+  // fileselectdialog.js's own (see its header comment): the selection
+  // checkbox below is the real, server-held state this panel is about,
+  // these two are not. Root starts expanded so top-level folders show
+  // without an extra click.
+  const expanded = new Set([""]);
+  let activePath = "";
+
+  function toggleExpand(path) {
+    if (expanded.has(path)) expanded.delete(path); else expanded.add(path);
+    renderFolders(client.get(filesTopic));
+  }
+
+  function renderFolderRow(node, depth, container) {
+    const hasChildren = node.children.size > 0;
+    const row = el("div", { class: "file-tree-row" });
+    row.style.paddingLeft = (depth * 16) + "px";
+    const toggle = hasChildren
+      ? el("button", { class: "file-tree-toggle", type: "button" }, [icon(expanded.has(node.path) ? "expand_more" : "chevron_right", { small: true })])
+      : el("span", { class: "file-tree-toggle-spacer" });
+    if (hasChildren) toggle.addEventListener("click", (ev) => { ev.stopPropagation(); toggleExpand(node.path); });
+    const cb = el("input", { type: "checkbox" });
+    cb.checked = selection.includes(node.path);
+    cb.addEventListener("change", () => client.toggleSelectedItem(node.path, cb.checked));
+    const label = el("button", {
+      class: "btn-link file-tree-label" + (node.path === activePath ? " active" : ""), type: "button",
+    }, [icon("folder", { small: true }), node.path === "" ? t("fileexport.root") : node.name]);
+    label.addEventListener("click", () => { activePath = node.path; client.selectFolder(node.path); });
+    row.append(toggle, cb, label);
+    container.appendChild(row);
+    if (hasChildren && expanded.has(node.path)) {
+      for (const child of [...node.children.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+        renderFolderRow(child, depth + 1, container);
+      }
+    }
+  }
+
   function renderFolders(files) {
     foldersCol.innerHTML = "";
     foldersCol.appendChild(el("div", { class: "muted small", text: t("fileexport.foldersHeading") }));
-    for (const folder of [...files.folders].sort()) {
-      const row = el("div", { class: "file-export-row" });
-      const cb = el("input", { type: "checkbox" });
-      cb.checked = selection.includes(folder);
-      cb.addEventListener("change", () => client.toggleSelectedItem(folder, cb.checked));
-      const label = el("button", { class: "btn-link", type: "button" }, folder === "" ? t("fileexport.root") : folder);
-      label.addEventListener("click", () => client.selectFolder(folder));
-      row.append(cb, label);
-      foldersCol.appendChild(row);
-    }
+    const tree = el("div", { class: "file-tree" });
+    renderFolderRow(buildFolderTree(files.folders), 0, tree);
+    foldersCol.appendChild(tree);
   }
 
   function renderFiles(files) {

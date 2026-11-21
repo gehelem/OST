@@ -26,7 +26,8 @@ HelloIndiActions::HelloIndiActions(...)
 ```cpp
 void HelloIndiActions::onExternalEvent(OST::ExtEvent event)
 {
-    if (event.ev != OST::ExtEvType::SV || event.prpkey != "actions" || event.eltkey != "saveconfig") return;
+    if (event.ev != OST::ExtEvType::SV || event.prpkey != "actions" || event.eltkey != "saveconfig"
+            || !getBool(event.prpkey, event.eltkey)) return;
 
     sendModNewSwitch(getString("devices", "device"), "CONFIG_PROCESS", "CONFIG_SAVE", ISS_ON);
     getEltBool("actions", "saveconfig")->setValue(false, true);
@@ -34,6 +35,10 @@ void HelloIndiActions::onExternalEvent(OST::ExtEvent event)
 ```
 
 `CONFIG_PROCESS`/`CONFIG_SAVE` is a standard INDI switch, present on every driver (save the current configuration) — which makes this example testable against any connected device, without depending on a feature specific to one particular simulator.
+
+{{% notice style="warning" title="A key match alone is not enough" %}}
+`event.eltkey != "saveconfig"` only tells you the click was *about* this element — not that it was a fresh press turning it on. `setValue()`'s own return value doesn't help either: for a plain bool it only reflects min/max validity, always satisfied, so it stays `true` whether the element is being set to `true` or back to `false`. The `getBool(event.prpkey, event.eltkey)` check above reads the value this click actually set, which is what tells a genuine press apart from a toggle-off click or the element being touched again later for an unrelated reason. Always pair a key match with it before running the action.
+{{% /notice %}}
 
 {{% notice style="warning" title="sendModNewSwitch/Number/String are tricky — not always the right tool" %}}
 These helpers only write **one** element at a time: they fetch the property as currently known on the client side, change the value of the targeted element, then send back the whole vector — the other elements go out with their **last known value**, not necessarily 0, not necessarily what the driver expects.

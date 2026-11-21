@@ -1,4 +1,5 @@
 #include "inspector.h"
+#include <QFileInfo>
 #include <QPainter>
 #include <imagequality.h>
 #include <opencv2/opencv.hpp>
@@ -66,6 +67,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     setMetadata("template", "inspector");
 
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
+    giveMeCameraControls();
     giveMeAFocuser();
 
     giveMeAnActions();
@@ -191,6 +193,29 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     msr->setSlider(OST::SliderAndValue, false);
     getProperty("parms")->addElt(msr);
 
+    // HFR map corner diagram: 4-point (rectangle) layout matches a
+    // 4-screw collimation scheme, 3-point (triangle) matches the more
+    // common 3-screw one at 120 degrees apart.
+    auto *layout = new OST::ElementInt("hfrlayout", "HFR corner diagram layout", "62", "");
+    layout->lovAdd(0, "Rectangle (4 points)");
+    layout->lovAdd(1, "Triangle (3 points)");
+    layout->setLovConstrained(true);
+    layout->setValue(0, false);
+    layout->setAutoUpdate(true);
+    layout->setDirectEdit(true);
+    getProperty("parms")->addElt(layout);
+
+    // Triangle orientation, degrees. Capped to 0-120 rather than 0-360:
+    // the diagram has 3-fold symmetry, so anything beyond 120 degrees
+    // just repeats an orientation already reachable within that range.
+    auto *triAngle = new OST::ElementFloat("triangleangle", "Triangle orientation (deg)", "64", "");
+    triAngle->setAutoUpdate(true);
+    triAngle->setDirectEdit(true);
+    triAngle->setMinMax(0, 120, false);
+    triAngle->setValue(0);
+    triAngle->setSlider(OST::SliderAndValue, false);
+    getProperty("parms")->addElt(triAngle);
+
     getEltLight("states", "idle")->setValue(OST::Ok, true);
     getEltLight("focushome", "defined")->setValue(OST::Idle, true);
 
@@ -305,9 +330,18 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
 
     if (event.ev == OST::ExtEvType::J2 && event.prpkey == "fileselect" && event.eltkey == "name")
     {
-        QString path = getString("fileselect", "name");
-        logDebug(" file = %1", {path});
-        bool ok = loadImageFromFits(path, [this]()
+        // "name" only ever carries the webroot-relative part (same convention
+        // as the "files" list, see controller.en.md#fichiers) - the physical
+        // path is rebuilt here, canonicalized and checked back against the
+        // webroot so a stray "../" in a manually-typed value can't escape it.
+        QString relPath = getString("fileselect", "name");
+        QString fullPath = getWebroot() + (relPath.startsWith("/") ? relPath : "/" + relPath);
+        QString canonicalWebroot = QFileInfo(getWebroot()).canonicalFilePath();
+        QString canonicalRequested = QFileInfo(fullPath).canonicalFilePath();
+        bool withinWebroot = !canonicalRequested.isEmpty()
+                              && (canonicalRequested == canonicalWebroot || canonicalRequested.startsWith(canonicalWebroot + "/"));
+        logDebug(" file = %1", {fullPath});
+        bool ok = withinWebroot && loadImageFromFits(canonicalRequested, [this]()
         {
             mState = "single";
         });
@@ -319,7 +353,7 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
         else
         {
             getProperty("actions")->setState(OST::Error, true);
-            logDebug(" failed to load %1", {path});
+            logDebug(" failed to load %1", {fullPath});
         }
     }
 }
@@ -719,60 +753,104 @@ void Inspector::OnSucessSEP()
 
 
 
-    /* HFR rectangle*/
+    /* HFR corner diagram - rectangle (4-point) or triangle (3-point, see
+       "hfrlayout"/"triangleangle" in "parms") */
     QPainter p;
     p.begin(&imHFR);
-    p.setPen(QPen(Qt::red));
-    int upperLeftI = 0;
-    int lowerLeftI = 0;
-    int upperRightI = 0;
-    int lowerRightI = 0;
-    upperLeftHFR = 0;
-    lowerLeftHFR = 0;
-    upperRightHFR = 0;
-    lowerRightHFR = 0;
-    for( FITSImage::Star s : _solver.stars )
-    {
-        if ( (s.x < (im.width() / 2)) && (s.y < (im.height() / 2) ))
-        {
-            upperLeftHFR = ( upperLeftI * upperLeftHFR + s.HFR * ech) / (upperLeftI + 1);
-            upperLeftI++;
-        }
-        if ( (s.x > (im.width() / 2)) && (s.y < (im.height() / 2) ))
-        {
-            upperRightHFR = (upperRightI * upperRightHFR + s.HFR * ech ) / (upperRightI + 1);
-            upperRightI++;
-        }
-        if ( (s.x < (im.width() / 2)) && (s.y > (im.height() / 2) ))
-        {
-            lowerLeftHFR = (lowerLeftI * lowerLeftHFR + s.HFR * ech) / (lowerLeftI + 1);
-            lowerLeftI++;
-        }
-        if ( (s.x > (im.width() / 2)) && (s.y > (im.height() / 2) ))
-        {
-            lowerRightHFR = (lowerRightI * lowerRightHFR + s.HFR * ech) / (lowerRightI + 1);
-            lowerRightI++;
-        }
-    };
-
     p.setPen(QPen(Qt::white));
-    int mul = 200;
-    QVector<QPointF> hexPoints;
-    hexPoints << QPointF(1 * im.width() / 4 - mul * (upperLeftHFR - _solver.HFRavg * ech),
-                         1 * im.height() / 4 - mul * (upperLeftHFR - _solver.HFRavg * ech));
-    hexPoints << QPointF(3 * im.width() / 4 + mul * (upperRightHFR - _solver.HFRavg * ech),
-                         1 * im.height() / 4 - mul * (upperRightHFR - _solver.HFRavg * ech));
-    hexPoints << QPointF(3 * im.width() / 4 - mul * (lowerRightHFR - _solver.HFRavg * ech),
-                         3 * im.height() / 4 + mul * (lowerRightHFR - _solver.HFRavg * ech));
-    hexPoints << QPointF(1 * im.width() / 4 + mul * (lowerLeftHFR - _solver.HFRavg * ech),
-                         3 * im.height() / 4 + mul * (lowerLeftHFR - _solver.HFRavg * ech));
-    p.drawPolygon(hexPoints);
     p.setFont(QFont("Courrier", im.width() / 50, QFont::Normal));
-    p.drawText(  QRect(0, 0, im.width(), im.height()), Qt::AlignCenter, QString::number(_solver.HFRavg * ech, 'f', 3) + "''");
-    p.drawText(1 * im.width() / 4, 1 * im.height() / 4, QString::number(upperLeftHFR, 'f', 3) + "''");
-    p.drawText(3 * im.width() / 4, 1 * im.height() / 4, QString::number(upperRightHFR, 'f', 3) + "''");
-    p.drawText(1 * im.width() / 4, 3 * im.height() / 4, QString::number(lowerLeftHFR, 'f', 3) + "''");
-    p.drawText(3 * im.width() / 4, 3 * im.height() / 4, QString::number(lowerRightHFR, 'f', 3) + "''");
+    int mul = 200;
+
+    if (getInt("parms", "hfrlayout") == 1)
+    {
+        // Triangle: each star is bucketed by its angle from the frame
+        // center into one of 3 sectors 120 degrees apart, the first one
+        // centered on "triangleangle" - same running-average-per-bucket
+        // approach as the rectangle's 4 quadrants below, just with 3
+        // angular buckets instead of 4 positional ones.
+        double cx = im.width() / 2.0;
+        double cy = im.height() / 2.0;
+        double orientation = getFloat("parms", "triangleangle");
+        double sectorHFR[3] = {0, 0, 0};
+        int sectorCount[3] = {0, 0, 0};
+        for (FITSImage::Star s : _solver.stars)
+        {
+            double angle = std::atan2(s.y - cy, s.x - cx) * 180.0 / 3.14159;
+            // Shifted so the bucket boundaries fall at orientation+60,
+            // +180, +300 - i.e. each bucket is centered on its own
+            // orientation+120*k rather than starting there.
+            double shifted = fmod(angle - orientation + 60 + 720, 360);
+            int sector = static_cast<int>(shifted / 120);
+            sectorHFR[sector] = (sectorCount[sector] * sectorHFR[sector] + s.HFR * ech) / (sectorCount[sector] + 1);
+            sectorCount[sector]++;
+        }
+
+        double radius = im.height() / 3.0;
+        QVector<QPointF> triPoints;
+        QVector<QPointF> textPos;
+        for (int k = 0; k < 3; k++)
+        {
+            double a = (orientation + 120 * k) * 3.14159 / 180.0;
+            double r = radius + mul * (sectorHFR[k] - _solver.HFRavg * ech);
+            triPoints << QPointF(cx + r * cos(a), cy + r * sin(a));
+            textPos << QPointF(cx + radius * cos(a), cy + radius * sin(a));
+        }
+        p.drawPolygon(triPoints);
+        p.drawText(QRect(0, 0, im.width(), im.height()), Qt::AlignCenter, QString::number(_solver.HFRavg * ech, 'f',
+                   3) + "''");
+        for (int k = 0; k < 3; k++)
+            p.drawText(textPos[k], QString::number(sectorHFR[k], 'f', 3) + "''");
+    }
+    else
+    {
+        int upperLeftI = 0;
+        int lowerLeftI = 0;
+        int upperRightI = 0;
+        int lowerRightI = 0;
+        upperLeftHFR = 0;
+        lowerLeftHFR = 0;
+        upperRightHFR = 0;
+        lowerRightHFR = 0;
+        for( FITSImage::Star s : _solver.stars )
+        {
+            if ( (s.x < (im.width() / 2)) && (s.y < (im.height() / 2) ))
+            {
+                upperLeftHFR = ( upperLeftI * upperLeftHFR + s.HFR * ech) / (upperLeftI + 1);
+                upperLeftI++;
+            }
+            if ( (s.x > (im.width() / 2)) && (s.y < (im.height() / 2) ))
+            {
+                upperRightHFR = (upperRightI * upperRightHFR + s.HFR * ech ) / (upperRightI + 1);
+                upperRightI++;
+            }
+            if ( (s.x < (im.width() / 2)) && (s.y > (im.height() / 2) ))
+            {
+                lowerLeftHFR = (lowerLeftI * lowerLeftHFR + s.HFR * ech) / (lowerLeftI + 1);
+                lowerLeftI++;
+            }
+            if ( (s.x > (im.width() / 2)) && (s.y > (im.height() / 2) ))
+            {
+                lowerRightHFR = (lowerRightI * lowerRightHFR + s.HFR * ech) / (lowerRightI + 1);
+                lowerRightI++;
+            }
+        };
+
+        QVector<QPointF> hexPoints;
+        hexPoints << QPointF(1 * im.width() / 4 - mul * (upperLeftHFR - _solver.HFRavg * ech),
+                             1 * im.height() / 4 - mul * (upperLeftHFR - _solver.HFRavg * ech));
+        hexPoints << QPointF(3 * im.width() / 4 + mul * (upperRightHFR - _solver.HFRavg * ech),
+                             1 * im.height() / 4 - mul * (upperRightHFR - _solver.HFRavg * ech));
+        hexPoints << QPointF(3 * im.width() / 4 - mul * (lowerRightHFR - _solver.HFRavg * ech),
+                             3 * im.height() / 4 + mul * (lowerRightHFR - _solver.HFRavg * ech));
+        hexPoints << QPointF(1 * im.width() / 4 + mul * (lowerLeftHFR - _solver.HFRavg * ech),
+                             3 * im.height() / 4 + mul * (lowerLeftHFR - _solver.HFRavg * ech));
+        p.drawPolygon(hexPoints);
+        p.drawText(  QRect(0, 0, im.width(), im.height()), Qt::AlignCenter, QString::number(_solver.HFRavg * ech, 'f', 3) + "''");
+        p.drawText(1 * im.width() / 4, 1 * im.height() / 4, QString::number(upperLeftHFR, 'f', 3) + "''");
+        p.drawText(3 * im.width() / 4, 1 * im.height() / 4, QString::number(upperRightHFR, 'f', 3) + "''");
+        p.drawText(1 * im.width() / 4, 3 * im.height() / 4, QString::number(lowerLeftHFR, 'f', 3) + "''");
+        p.drawText(3 * im.width() / 4, 3 * im.height() / 4, QString::number(lowerRightHFR, 'f', 3) + "''");
+    }
 
     p.end();
 

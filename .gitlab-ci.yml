@@ -78,7 +78,7 @@ build-job-2204:
       - "ostserver_*_2204_amd64.deb"
       - "ostserver-dev_*_2204_amd64.deb"
       - "ostserver-complete_*_2204_amd64.deb"
-    expire_in: 4 week
+    expire_in: 7 days
   allow_failure: true
   rules:
     - when: never
@@ -100,7 +100,7 @@ build-job-2404:
       - "ostserver_*_2404_amd64.deb"
       - "ostserver-dev_*_2404_amd64.deb"
       - "ostserver-complete_*_2404_amd64.deb"
-    expire_in: 4 week
+    expire_in: 7 days
   allow_failure: true
   <<: *build-rules-mr-or-tag
 
@@ -121,7 +121,7 @@ build-job-2604:
       - "ostserver_*_2604_amd64.deb"
       - "ostserver-dev_*_2604_amd64.deb"
       - "ostserver-complete_*_2604_amd64.deb"
-    expire_in: 4 week
+    expire_in: 7 days
   <<: *build-rules
 
 # SUSPENDED 2026-09-17 (Gilles): see build-job-2204 above.
@@ -138,7 +138,7 @@ test-job-2204:
     paths:
       - server.log
       - ws.log
-    expire_in: 4 week
+    expire_in: 7 days
   allow_failure: true
   rules:
     - when: never
@@ -156,7 +156,7 @@ test-job-2404:
     paths:
       - server.log
       - ws.log
-    expire_in: 4 week
+    expire_in: 7 days
   allow_failure: true
   <<: *test-rules-mr-or-tag
 
@@ -173,7 +173,7 @@ test-job-2604:
     paths:
       - server.log
       - ws.log
-    expire_in: 4 week
+    expire_in: 7 days
   <<: *test-rules
 
 release-job-tag:

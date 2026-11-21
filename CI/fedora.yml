@@ -36,7 +36,7 @@ build-job-fedora:
       - "ostserver_*_fc_x86_64.rpm"
       - "ostserver-devel_*_fc_x86_64.rpm"
       - "ostserver-complete_*_fc_x86_64.rpm"
-    expire_in: 4 week
+    expire_in: 7 days
   allow_failure: true
   # YAML anchors don't carry across `include:`d files (same reason
   # CI/arch.yml inlines these same conditions instead of reusing
@@ -66,7 +66,7 @@ test-job-fedora:
     paths:
       - server.log
       - ws.log
-    expire_in: 4 week
+    expire_in: 7 days
   allow_failure: true
   rules:
     - when: never

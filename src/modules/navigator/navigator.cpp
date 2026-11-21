@@ -330,7 +330,8 @@ void Navigator::OnNewImage()
             req.usePosition = true;
             req.searchRaDeg = wra;
             req.searchDecDeg = wde;
-            req.params = StellarSolver::getBuiltInProfiles()[SSolver::Parameters::DEFAULT];
+            int profile = qBound(0, getInt("centeringparams", "sepprofile"), 7);
+            req.params = StellarSolver::getBuiltInProfiles()[profile];
             return req;
         });
     }
@@ -486,15 +487,35 @@ bool Navigator::switchFilterIfNeeded()
 }
 void Navigator::doCapture()
 {
+    // Issue #287 - `emit abort()` here resolved to the global C abort()
+    // (<cstdlib>, not a Qt signal - neither Navigator nor IndiModule
+    // declares one), killing the whole ostserver process on a plain
+    // capture failure. Replaced with the same error-state + gototarget/
+    // abortnavigator reset pattern every other failure path in this file
+    // uses (OnFailSolve()'s own comment).
     if (!setFocalLengthAndDiameter())
     {
-        emit abort();
+        logError("Invalid optic focal length/diameter - capture aborted");
+        getProperty("actions")->setState(OST::Error, true);
+        setStateEvent(OST::Error, "error", "badopticparams", "Invalid optic parameters");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
+        mState = "idle";
+        mCurrentIteration = 0;
         return;
     }
     if (!requestCapture(getString("devices", "camera"), getFloat("parms", "exposure"), getInt("parms", "gain"), getInt("parms",
                         "offset")))
     {
-        emit abort();
+        logError("Capture request failed - centering aborted");
+        getProperty("actions")->setState(OST::Error, true);
+        setStateEvent(OST::Error, "error", "capturefailed", "Capture request failed");
+        getEltBool("actions", "gototarget")->setValue(false, false);
+        enableMountControls();
+        getEltBool("actions", "abortnavigator")->setValue(false, true);
+        mState = "idle";
+        mCurrentIteration = 0;
         return;
     }
     getProperty("actions")->setState(OST::Busy, true);
