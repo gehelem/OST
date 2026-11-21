@@ -547,8 +547,19 @@ input[type="range"]::-moz-range-thumb {
 .credits-list li:last-child { border-bottom: none; }
 
 /* File select dialog (js/fileselectdialog.js) - same two-column browser as
-   the file export panel below, just wide enough for it in a modal. */
-.dialog.file-select-dialog { width: 480px; }
+   the file export panel below, sized bigger by default (a folder tree
+   wants more room than a confirm dialog) and user-resizable (native CSS
+   resize - no custom drag handle like the floating panels have). The
+   column flex layout lets the folder/file lists grow with the dialog
+   instead of staying capped at the file-export panel's own fixed
+   max-height. */
+.dialog.file-select-dialog {
+  width: 640px; height: 520px; min-width: 420px; min-height: 320px;
+  resize: both; overflow: auto;
+  display: flex; flex-direction: column;
+}
+.file-select-dialog .file-export-browser { flex: 1 1 auto; min-height: 0; }
+.file-select-dialog .file-export-folders, .file-select-dialog .file-export-files { height: 100%; max-height: none; }
 
 /* File export panel (js/fileexport.js, controller.en.md#file-export),
    embedded as a GlobalDatastore settings section (see gds-* rules
