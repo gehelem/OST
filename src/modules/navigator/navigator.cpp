@@ -330,7 +330,8 @@ void Navigator::OnNewImage()
             req.usePosition = true;
             req.searchRaDeg = wra;
             req.searchDecDeg = wde;
-            req.params = StellarSolver::getBuiltInProfiles()[SSolver::Parameters::DEFAULT];
+            int profile = qBound(0, getInt("centeringparams", "sepprofile"), 7);
+            req.params = StellarSolver::getBuiltInProfiles()[profile];
             return req;
         });
     }
