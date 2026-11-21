@@ -362,6 +362,7 @@ add_library(ostindimodule SHARED
 set(INDI_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverhostprotocol.h
 )
 set_target_properties(ostindimodule PROPERTIES PUBLIC_HEADER "${INDI_PUBLIC_HEADERS}")
 
