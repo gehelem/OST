@@ -18,6 +18,7 @@
 
 import { el, icon } from "./dom.js";
 import { t } from "./i18n.js";
+import { buildFolderTree } from "./filetree.js";
 
 // Only what Inspector::loadImageFromFits() can actually open (libs/fileio.cpp
 // loadFits() - plain cfitsio, no other-format fallback for this call path) -
@@ -39,25 +40,6 @@ function loadSize() {
 }
 function saveSize(w, h) {
   try { localStorage.setItem(SIZE_KEY, JSON.stringify({ w, h })); } catch (e) { /* ignore */ }
-}
-
-// `folders` (controller.en.md#fichiers) is a flat list of every webroot
-// sub-path, not a tree - each is split into its own chain of path segments
-// here, deduping shared prefixes along the way (two folders under the same
-// parent both walk through, and reuse, that parent's own node).
-function buildFolderTree(folders) {
-  const root = { name: "", path: "", children: new Map() };
-  for (const folder of folders) {
-    if (!folder) continue;
-    let node = root;
-    let acc = "";
-    for (const part of folder.split("/").filter(Boolean)) {
-      acc += "/" + part;
-      if (!node.children.has(acc)) node.children.set(acc, { name: part, path: acc, children: new Map() });
-      node = node.children.get(acc);
-    }
-  }
-  return root;
 }
 
 export function openFileSelectDialog(client, moduleName, title) {
