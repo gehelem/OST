@@ -455,6 +455,22 @@ target_link_libraries(ostsequencer PRIVATE
 )
 target_compile_definitions(ostsequencer PRIVATE SEQUENCER_MODULE)
 
+# Dark/offset/flat calibration assistant module
+add_library(ostdofassistant SHARED
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/dofassistant/dofassistant.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/dofassistant/dofassistant.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/dofassistant/dofassistant.qrc
+)
+target_link_libraries(ostdofassistant PRIVATE
+    ostindimodule
+    Qt${QT_VERSION_MAJOR}::Core
+    Qt${QT_VERSION_MAJOR}::Concurrent
+    Qt${QT_VERSION_MAJOR}::Widgets
+    Threads::Threads
+    z
+)
+target_compile_definitions(ostdofassistant PRIVATE DOFASSISTANT_MODULE)
+
 # Guider module
 add_library(ostguider SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/guider/guider.h
