@@ -22,13 +22,16 @@
 //    offset frames, one line per temperature/exposure/gain/offset/count
 //    combination, built in bulk by the temperatures/gains/offsets/exposures
 //    generator (reusing the deprecated darkassist's matrix-generation idea).
-//  - "flatsequence"/"liveflatsequence" (startflats/abortflats): flat frames.
-//    Exposure is not a user input here - each line is auto-calibrated at run
-//    time (see flatCalibrationShoot()) to land the frame's mean ADU inside a
-//    target band of the sensor's max ADU, then shot "count" times at the
-//    exposure that converged (recorded on the live grid only). Each line may
-//    also select a filter (optional "filter" device, FILTER_SLOT) - darks/
-//    offsets never need one.
+//  - "liveflatsequence" (startflats/abortflats): flat frames. There is no
+//    profile-saved grid here - "flatfilters" (one dynamic on/off switch per
+//    filter wheel slot, rebuilt from FILTER_NAME, "flat" device optional) and
+//    "flatparams" (temperature/gain/offset/count/startexposure, asked once)
+//    are combined at run start into one live line per switched-on filter
+//    (or a single unfiltered line if no filter wheel is assigned). Exposure
+//    is not a user input - each line is auto-calibrated at run time (see
+//    flatCalibrationShoot()) to land the frame's mean ADU inside a target
+//    band of the sensor's max ADU, then shot "count" times at the exposure
+//    that converged (recorded on the live grid only).
 //
 // Both grids share the same camera device and the same underlying capture/
 // save plumbing (requestCapture()/loadImageFromBlob()/saveAsFITSSimple()),
@@ -107,6 +110,7 @@ class MODULE_INIT Dofassistant : public IndiModule
         void requestCooling(double target, std::function<void()> onReady);
         void requestFilter(int slot, std::function<void()> onReady);
         void refreshFilterLov();
+        void refreshFlatFilterSwitches();
 
         void buildLiveSequence();
         void buildLiveFlatSequence();

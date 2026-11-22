@@ -340,55 +340,50 @@
             }
         }
     },
-    "flatsequence": {
-        "hasGrid": true,
-        "showGrid": true,
-        "showElts": false,
+    "flatparams": {
         "level1": "Flats",
         "level2": "",
         "permission": 2,
-        "order": "21",
+        "order": "19",
         "hasprofile": true,
-        "label": "Sequence",
-        "hint": "Exposure is not set here - it is auto-calibrated at run time for each line, see Flat calibration above. Add rows with the grid's own + button.",
+        "label": "Flat parameters",
+        "hint": "Shot once for every filter switched on in Filters above (or once, unfiltered, if no filter wheel is assigned) - exposure is not set here, it is auto-calibrated at run time, see Flat calibration below",
         "e": {
-            "filter": {
-                "type": "int",
-                "label": "Filter",
-                "order": "0",
-                "gridvalues": [],
-                "listOfValues": []
-            },
             "temperature": {
                 "type": "float",
-                "order": "1",
-                "label": "Temperature (°C)"
+                "order": "0",
+                "label": "Temperature (°C)",
+                "directedit": true
             },
             "gain": {
                 "type": "int",
-                "order": "2",
+                "order": "1",
                 "label": "Gain",
-                "value": 0
+                "value": 0,
+                "directedit": true
             },
             "offset": {
                 "type": "int",
-                "order": "3",
+                "order": "2",
                 "label": "Offset",
-                "value": 0
+                "value": 0,
+                "directedit": true
             },
             "count": {
                 "type": "int",
-                "order": "4",
+                "order": "3",
                 "min": 1,
                 "label": "Count",
-                "value": 10
+                "value": 10,
+                "directedit": true
             },
             "startexposure": {
                 "type": "float",
-                "order": "5",
+                "order": "4",
                 "min": 0.00001,
                 "label": "Starting exposure (s)",
                 "value": 1,
+                "directedit": true,
                 "hint": "First test shot's exposure - the calibration loop scales it toward the target ADU band from there"
             }
         }
@@ -403,7 +398,7 @@
         "order": "25",
         "hasprofile": false,
         "label": "Live sequence",
-        "hint": "Snapshot of the flat sequence grid taken when a run starts - not saved to the profile, just reflects progress while running",
+        "hint": "Built from Filters/Flat parameters when a run starts, one line per selected filter - not saved to the profile, just reflects progress while running",
         "e": {
             "filter": {
                 "type": "int",

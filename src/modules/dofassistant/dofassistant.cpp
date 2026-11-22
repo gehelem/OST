@@ -39,11 +39,9 @@ Dofassistant::Dofassistant(QString name, QString label, QString profile, QVarian
     // FILTER_SLOT is numeric - "filter" is declared "int" in
     // dofassistant.json, its LOV key is the real slot number. Flats only:
     // a dark/offset is taken with the camera shuttered/disconnected from
-    // light, the filter in the path makes no difference. Both the
-    // profile-saved grid and its live run-time snapshot carry the column,
-    // same reasoning as sequencer's "sequence"/"livesequence".
-    getEltInt("flatsequence", "filter")->setLovConstrained(true);
-    getEltInt("flatsequence", "filter")->setNullable(true);
+    // light, the filter in the path makes no difference. Just for display
+    // on the read-only "liveflatsequence" grid - the user-facing selection
+    // is "flatfilters" below, not this LOV.
     getEltInt("liveflatsequence", "filter")->setLovConstrained(true);
     getEltInt("liveflatsequence", "filter")->setNullable(true);
 
@@ -62,7 +60,15 @@ Dofassistant::Dofassistant(QString name, QString label, QString profile, QVarian
     b->setPreIcon("stop");
     pm->addElt(b);
 
+    // One on/off switch per filter wheel slot, rebuilt whenever the wheel's
+    // FILTER_NAME changes (refreshFlatFilterSwitches()) - replaces a
+    // per-filter grid row, see the class comment above.
+    OST::PropertyMulti *flatfilters = new OST::PropertyMulti("flatfilters", "Filters", OST::ReadWrite, "Flats", "",
+            "18", true, false);
+    createProperty(flatfilters);
+
     refreshFilterLov();
+    refreshFlatFilterSwitches();
 }
 
 Dofassistant::~Dofassistant() {}
@@ -198,23 +204,36 @@ void Dofassistant::buildLiveSequence()
     }
 }
 
-// Same as buildLiveSequence() above, for "flatsequence"/"liveflatsequence".
-// "lastexposure"/"lastmeanadu" are run results, not input - reset to 0 on
-// every new run rather than carried over from the previous one.
+// Builds "liveflatsequence" from "flatfilters" (which slots are switched on)
+// and "flatparams" (the one shared temperature/gain/offset/count/
+// startexposure) - one line per switched-on filter, or a single unfiltered
+// line (filter 0, see requestFilter()'s slot<=0 guard) if "flatfilters" has
+// no switches at all, i.e. no filter wheel is assigned. "lastexposure"/
+// "lastmeanadu" are run results, not input - always start at 0.
 void Dofassistant::buildLiveFlatSequence()
 {
     getProperty("liveflatsequence")->clearGrid();
     mTotalShotsInRun = 0;
 
-    for (int i = 0; i < getProperty("flatsequence")->getGrid().count(); i++)
+    double temperature   = getFloat("flatparams", "temperature");
+    int gain               = getInt("flatparams", "gain");
+    int offset             = getInt("flatparams", "offset");
+    int count               = getInt("flatparams", "count");
+    double startexposure   = getFloat("flatparams", "startexposure");
+
+    // "slots" is a Qt macro (signals/slots), picking that name here would
+    // silently swallow the declaration - selectedSlots instead.
+    OST::PropertyMulti *ff = getProperty("flatfilters");
+    QList<int> selectedSlots;
+    for (const QString &key : ff->getElts()->keys())
+        if (getBool("flatfilters", key))
+            selectedSlots << key.mid(4).toInt();
+    std::sort(selectedSlots.begin(), selectedSlots.end());
+    if (ff->getElts()->count() == 0)
+        selectedSlots << 0;
+
+    for (int filter : selectedSlots)
     {
-        getProperty("flatsequence")->fetchLine(i);
-        int filter           = getInt("flatsequence", "filter");
-        double temperature   = getFloat("flatsequence", "temperature");
-        int gain              = getInt("flatsequence", "gain");
-        int offset            = getInt("flatsequence", "offset");
-        int count              = getInt("flatsequence", "count");
-        double startexposure  = getFloat("flatsequence", "startexposure");
         mTotalShotsInRun += count;
 
         QVariantMap values;
@@ -362,9 +381,14 @@ void Dofassistant::startFlat()
         getEltBool("actions", "startflats")->setValue(false, true);
         return;
     }
-    if (getProperty("flatsequence")->getGrid().size() == 0)
+
+    // Safe to build before mRun is set - buildLiveFlatSequence() only
+    // touches "liveflatsequence". An empty result means a filter wheel is
+    // assigned but no slot is switched on in "flatfilters".
+    buildLiveFlatSequence();
+    if (getProperty("liveflatsequence")->getGrid().size() == 0)
     {
-        setStateEvent(OST::Error, "error", "emptysequence", "Flat sequence is empty");
+        setStateEvent(OST::Error, "error", "emptysequence", "No filter selected");
         getEltBool("actions", "startflats")->setValue(false, true);
         return;
     }
@@ -391,7 +415,6 @@ void Dofassistant::startFlat()
     setStateEvent(OST::Busy, "running", "startflats", "Starting flat sequence");
 
     mCompletedShotsInRun = 0;
-    buildLiveFlatSequence();
     getEltPrg("progress", "queue")->setPrgValue(0.0, false);
     getEltPrg("progress", "queue")->setDynLabel("Running", true);
 
@@ -594,10 +617,8 @@ void Dofassistant::requestFilter(int slot, std::function<void()> onReady)
 void Dofassistant::refreshFilterLov()
 {
     // Always clear first: a filter device that was unassigned or went
-    // invalid must not leave stale filter names in the LOV. Shared by
-    // "flatsequence" (per-line filter) and "liveflatsequence" (read-only
-    // run-time copy of it) - same physical filter wheel, same LOV.
-    getEltInt("flatsequence", "filter")->lovClear();
+    // invalid must not leave stale filter names in the LOV - display only,
+    // on the read-only "liveflatsequence" grid.
     getEltInt("liveflatsequence", "filter")->lovClear();
 
     INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
@@ -610,9 +631,42 @@ void Dofassistant::refreshFilterLov()
 
     // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
     for (int i = 0; i < txt.count(); i++)
-    {
-        getEltInt("flatsequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
         getEltInt("liveflatsequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+}
+
+// Rebuilds "flatfilters" (one on/off switch per filter wheel slot) from
+// FILTER_NAME. Element labels are fixed at construction (no setter), so a
+// renamed/resized wheel means deleting and recreating every switch - the
+// slot-keyed on/off state is snapshotted first and carried over, so a
+// filter that is still present at the same slot keeps its selection.
+void Dofassistant::refreshFlatFilterSwitches()
+{
+    OST::PropertyMulti *pm = getProperty("flatfilters");
+
+    QMap<int, bool> previousSelection;
+    for (const QString &key : pm->getElts()->keys())
+        previousSelection[key.mid(4).toInt()] = getBool("flatfilters", key);
+    for (const QString &key : pm->getElts()->keys())
+        pm->deleteElt(key);
+
+    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+    if (!dp.isValid())
+        return;
+
+    INDI::PropertyText txt = dp.getText("FILTER_NAME");
+    if (!txt.isValid())
+        return;
+
+    // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
+    for (int i = 0; i < txt.count(); i++)
+    {
+        int slot = i + 1;
+        QString key = "slot" + QString::number(slot);
+        OST::ElementBool *b = new OST::ElementBool(key, txt[i].getText(), QString::number(slot), "");
+        b->setAutoUpdate(true);
+        b->setDirectEdit(true);
+        b->setValue(previousSelection.value(slot, false), false);
+        pm->addElt(b);
     }
 }
 
@@ -670,6 +724,7 @@ void Dofassistant::onNewProperty(INDI::Property property)
             QString(property.getName()) == "FILTER_NAME")
     {
         refreshFilterLov();
+        refreshFlatFilterSwitches();
     }
 }
 
@@ -691,6 +746,7 @@ void Dofassistant::updateProperty(INDI::Property property)
             QString(property.getName()) == "FILTER_NAME")
     {
         refreshFilterLov();
+        refreshFlatFilterSwitches();
         return;
     }
 
