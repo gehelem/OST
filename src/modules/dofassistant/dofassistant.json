@@ -1,0 +1,465 @@
+{
+"p":{
+    "progress":{
+        "level1": "Control",
+        "level2": "",
+        "permission": 0,
+        "order": 2,
+        "label": "Progress",
+        "e": {
+            "queue": {
+                "type": "prg",
+                "prgtype": "spinner",
+                "label": "Run",
+                "dynlabel": "",
+                "value": 0,
+                "order": 0
+            },
+            "line": {
+                "type": "prg",
+                "prgtype": "spinner",
+                "label": "Current line",
+                "dynlabel": "",
+                "value": 0,
+                "order": 1
+            }
+        }
+    },
+    "generate":{
+        "level1": "Dark / offset",
+        "level2": "Generate",
+        "permission": 2,
+        "order": "50",
+        "label": "",
+        "e": {
+            "frametype": {
+                "type": "string",
+                "label": "Frame type",
+                "order": "0",
+                "value": "D",
+                "listOfValues": [
+                    ["D", "Dark"],
+                    ["O", "Offset (bias)"]
+                ],
+                "hint": "Frame type applied to every row created by Create/Append below"
+            },
+            "create": {
+                "type": "bool",
+                "order": "1",
+                "label": "Create new sequence",
+                "directedit": true
+            },
+            "append": {
+                "type": "bool",
+                "order": "2",
+                "label": "Append to sequence",
+                "directedit": true
+            },
+            "reset": {
+                "type": "bool",
+                "order": "3",
+                "label": "Clear sequence",
+                "directedit": true
+            }
+        }
+    },
+    "temperatures":{
+        "level1": "Dark / offset",
+        "level2": "Generate",
+        "hasGrid": true,
+        "showGrid": true,
+        "showElts": false,
+        "permission": 2,
+        "order": "51",
+        "label": "Temperatures (°C)",
+        "hasprofile": true,
+        "e": {
+            "values": {
+                "type": "float",
+                "label": "Temperature",
+                "order": "1",
+                "value": 0
+            }
+        }
+    },
+    "exposures":{
+        "level1": "Dark / offset",
+        "level2": "Generate",
+        "hasGrid": true,
+        "showGrid": true,
+        "showElts": false,
+        "permission": 2,
+        "order": "52",
+        "label": "Exposures (s)",
+        "hasprofile": true,
+        "e": {
+            "values": {
+                "type": "float",
+                "label": "Exposure",
+                "order": "1",
+                "value": 1
+            }
+        }
+    },
+    "gains":{
+        "level1": "Dark / offset",
+        "level2": "Generate",
+        "hasGrid": true,
+        "showGrid": true,
+        "showElts": false,
+        "permission": 2,
+        "order": "53",
+        "label": "Gains",
+        "hasprofile": true,
+        "e": {
+            "values": {
+                "type": "int",
+                "label": "Gain",
+                "order": "1",
+                "value": 0
+            }
+        }
+    },
+    "offsets":{
+        "level1": "Dark / offset",
+        "level2": "Generate",
+        "hasGrid": true,
+        "showGrid": true,
+        "showElts": false,
+        "permission": 2,
+        "order": "54",
+        "label": "Offsets",
+        "hasprofile": true,
+        "e": {
+            "values": {
+                "type": "int",
+                "label": "Offset",
+                "order": "1",
+                "value": 0
+            }
+        }
+    },
+    "generatecount":{
+        "level1": "Dark / offset",
+        "level2": "Generate",
+        "permission": 2,
+        "order": "55",
+        "label": "Count",
+        "hasprofile": true,
+        "e": {
+            "value": {
+                "type": "int",
+                "label": "Shots per row",
+                "order": "1",
+                "directedit": true,
+                "autoupdate": true,
+                "min": 1,
+                "value": 10
+            }
+        }
+    },
+    "sequence": {
+        "hasGrid": true,
+        "showGrid": true,
+        "showElts": false,
+        "level1": "Dark / offset",
+        "level2": "",
+        "permission": 2,
+        "order": "1",
+        "hasprofile": true,
+        "label": "Sequence",
+        "e": {
+            "frametype": {
+                "type": "string",
+                "order": "0",
+                "label": "Type",
+                "value": "D",
+                "listOfValues": [
+                    ["D", "Dark"],
+                    ["O", "Offset (bias)"]
+                ]
+            },
+            "temperature": {
+                "type": "float",
+                "order": "1",
+                "label": "Temperature (°C)"
+            },
+            "exposure": {
+                "type": "float",
+                "order": "2",
+                "label": "Exposure (s)",
+                "value": 10
+            },
+            "gain": {
+                "type": "int",
+                "order": "3",
+                "label": "Gain",
+                "value": 0
+            },
+            "offset": {
+                "type": "int",
+                "order": "4",
+                "label": "Offset",
+                "value": 0
+            },
+            "count": {
+                "type": "int",
+                "order": "5",
+                "min": 1,
+                "label": "Count",
+                "value": 10
+            }
+        }
+    },
+    "livesequence": {
+        "hasGrid": true,
+        "showGrid": true,
+        "showElts": false,
+        "level1": "Dark / offset",
+        "level2": "",
+        "permission": 0,
+        "order": "15",
+        "hasprofile": false,
+        "label": "Live sequence",
+        "hint": "Snapshot of the sequence grid taken when a run starts - not saved to the profile, just reflects progress while running",
+        "e": {
+            "frametype": {
+                "type": "string",
+                "order": "0",
+                "label": "Type",
+                "listOfValues": [
+                    ["D", "Dark"],
+                    ["O", "Offset (bias)"]
+                ]
+            },
+            "temperature": {
+                "type": "float",
+                "order": "1",
+                "label": "Temperature (°C)"
+            },
+            "exposure": {
+                "type": "float",
+                "order": "2",
+                "label": "Exposure (s)"
+            },
+            "gain": {
+                "type": "int",
+                "order": "3",
+                "label": "Gain"
+            },
+            "offset": {
+                "type": "int",
+                "order": "4",
+                "label": "Offset"
+            },
+            "count": {
+                "type": "int",
+                "order": "5",
+                "label": "Count"
+            },
+            "status": {
+                "type": "light",
+                "order": "6",
+                "label": "Status"
+            },
+            "shotprogress": {
+                "type": "prg",
+                "prgtype": "spinner",
+                "order": "7",
+                "label": "Progress",
+                "dynlabel": "",
+                "value": 0
+            }
+        }
+    },
+    "calibration": {
+        "level1": "Flats",
+        "level2": "",
+        "permission": 2,
+        "order": "20",
+        "hasprofile": true,
+        "label": "Flat calibration",
+        "e": {
+            "bitdepth": {
+                "type": "int",
+                "label": "Bit depth",
+                "order": "0",
+                "directedit": true,
+                "autoupdate": true,
+                "value": 16,
+                "listOfValues": [
+                    [8, "8 bits"],
+                    [16, "16 bits"]
+                ],
+                "hint": "Sensor max ADU used as 100% below (255 or 65535) - match parms.bitdepth on other imager modules if the camera is forced to a capture format"
+            },
+            "targetlow": {
+                "type": "float",
+                "label": "Target ADU, low (%)",
+                "order": "1",
+                "directedit": true,
+                "autoupdate": true,
+                "min": 1,
+                "max": 99,
+                "value": 65,
+                "format": "99",
+                "hint": "Lower bound of the accepted mean ADU band, as a percentage of the max ADU for the selected bit depth"
+            },
+            "targethigh": {
+                "type": "float",
+                "label": "Target ADU, high (%)",
+                "order": "2",
+                "directedit": true,
+                "autoupdate": true,
+                "min": 1,
+                "max": 99,
+                "value": 75,
+                "format": "99",
+                "hint": "Upper bound of the accepted mean ADU band"
+            },
+            "maxiterations": {
+                "type": "int",
+                "label": "Max calibration shots",
+                "order": "3",
+                "directedit": true,
+                "autoupdate": true,
+                "min": 1,
+                "max": 20,
+                "value": 5,
+                "format": "99",
+                "hint": "Give up and use the last tried exposure after this many test shots if the target band is never reached"
+            },
+            "enablecooling": {
+                "type": "bool",
+                "label": "Enable camera cooling",
+                "order": "4",
+                "directedit": true,
+                "autoupdate": true,
+                "value": false,
+                "hint": "Request the camera to the line's target temperature and wait for it before shooting, both grids"
+            }
+        }
+    },
+    "flatparams": {
+        "level1": "Flats",
+        "level2": "",
+        "permission": 2,
+        "order": "19",
+        "hasprofile": true,
+        "label": "Flat parameters",
+        "hint": "Shot once for every filter switched on in Filters above (or once, unfiltered, if no filter wheel is assigned) - exposure is not set here, it is auto-calibrated at run time, see Flat calibration below",
+        "e": {
+            "temperature": {
+                "type": "float",
+                "order": "0",
+                "label": "Temperature (°C)",
+                "directedit": true
+            },
+            "gain": {
+                "type": "int",
+                "order": "1",
+                "label": "Gain",
+                "value": 0,
+                "directedit": true
+            },
+            "offset": {
+                "type": "int",
+                "order": "2",
+                "label": "Offset",
+                "value": 0,
+                "directedit": true
+            },
+            "count": {
+                "type": "int",
+                "order": "3",
+                "min": 1,
+                "label": "Count",
+                "value": 10,
+                "directedit": true
+            },
+            "startexposure": {
+                "type": "float",
+                "order": "4",
+                "min": 0.00001,
+                "label": "Starting exposure (s)",
+                "value": 1,
+                "directedit": true,
+                "hint": "First test shot's exposure - the calibration loop scales it toward the target ADU band from there"
+            }
+        }
+    },
+    "liveflatsequence": {
+        "hasGrid": true,
+        "showGrid": true,
+        "showElts": false,
+        "level1": "Flats",
+        "level2": "",
+        "permission": 0,
+        "order": "25",
+        "hasprofile": false,
+        "label": "Live sequence",
+        "hint": "Built from Filters/Flat parameters when a run starts, one line per selected filter - not saved to the profile, just reflects progress while running",
+        "e": {
+            "filter": {
+                "type": "int",
+                "label": "Filter",
+                "order": "0",
+                "gridvalues": [],
+                "listOfValues": []
+            },
+            "temperature": {
+                "type": "float",
+                "order": "1",
+                "label": "Temperature (°C)"
+            },
+            "gain": {
+                "type": "int",
+                "order": "2",
+                "label": "Gain"
+            },
+            "offset": {
+                "type": "int",
+                "order": "3",
+                "label": "Offset"
+            },
+            "count": {
+                "type": "int",
+                "order": "4",
+                "label": "Count"
+            },
+            "startexposure": {
+                "type": "float",
+                "order": "5",
+                "label": "Starting exposure (s)"
+            },
+            "lastexposure": {
+                "type": "float",
+                "order": "6",
+                "label": "Calibrated exposure (s)",
+                "value": 0,
+                "hint": "Exposure the calibration loop converged on for this line - informative only"
+            },
+            "lastmeanadu": {
+                "type": "float",
+                "order": "7",
+                "label": "Last mean ADU",
+                "value": 0,
+                "hint": "Mean ADU measured on the last calibration test shot"
+            },
+            "status": {
+                "type": "light",
+                "order": "8",
+                "label": "Status"
+            },
+            "shotprogress": {
+                "type": "prg",
+                "prgtype": "spinner",
+                "order": "9",
+                "label": "Progress",
+                "dynlabel": "",
+                "value": 0
+            }
+        }
+    }
+}
+}

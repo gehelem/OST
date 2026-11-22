@@ -425,7 +425,7 @@ void Navigator::onUpdateProperty(INDI::Property property)
     if (
         (property.getDeviceName() == getString("devices", "mount"))
         &&  (property.getName()   == std::string("EQUATORIAL_EOD_COORD"))
-        &&  (property.getState() == IPS_OK)
+        &&  (property.getState() != IPS_BUSY)
         && mState == "running"
     )
     {
@@ -433,15 +433,34 @@ void Navigator::onUpdateProperty(INDI::Property property)
         if (mWaitingSlew)
         {
             mWaitingSlew = false;
-            logInfo("Slew finished");
-            // onUpdateProperty() runs on the module's own INDI client
-            // thread (see indimodule.cpp's CCD1/mCaptureTimeoutTimer
-            // comment) - Shoot() ends up starting mCaptureTimeoutTimer,
-            // which lives on the main thread, so a plain call here hits
-            // the same cross-thread violation already fixed on the
-            // stop() side (QObject::startTimer: Timers cannot be started
-            // from another thread).
-            QMetaObject::invokeMethod(this, &Navigator::Shoot, Qt::QueuedConnection);
+            // Not every driver settles a finished goto on IPS_OK - OnStep's
+            // own EqNP goes BUSY -> IDLE whenever tracking isn't resumed
+            // after the slew, never touching OK. "no longer BUSY" is the
+            // only state transition every driver agrees on; IPS_ALERT is
+            // kept separate below since it means the mount reported an
+            // actual goto failure (e.g. a limit stop), not a plain finish.
+            if (property.getState() == IPS_ALERT)
+            {
+                logError("Slew failed - mount reported an error");
+                getProperty("actions")->setState(OST::Error, true);
+                setStateEvent(OST::Error, "error", "slewfailed", "Slew failed");
+                getEltBool("actions", "gototarget")->setValue(false, false);
+                enableMountControls();
+                getEltBool("actions", "abortnavigator")->setValue(false, true);
+                mState = "idle";
+            }
+            else
+            {
+                logInfo("Slew finished");
+                // onUpdateProperty() runs on the module's own INDI client
+                // thread (see indimodule.cpp's CCD1/mCaptureTimeoutTimer
+                // comment) - Shoot() ends up starting mCaptureTimeoutTimer,
+                // which lives on the main thread, so a plain call here hits
+                // the same cross-thread violation already fixed on the
+                // stop() side (QObject::startTimer: Timers cannot be started
+                // from another thread).
+                QMetaObject::invokeMethod(this, &Navigator::Shoot, Qt::QueuedConnection);
+            }
         }
     }
 }
