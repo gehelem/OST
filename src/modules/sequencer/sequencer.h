@@ -84,6 +84,12 @@ class MODULE_INIT Sequencer: public IndiModule
         void OnSucessSEP();
         void newProperty(INDI::Property property) override;
         void updateProperty(INDI::Property property) override;
+        // Safe to call from any thread (INDI client callbacks run on their
+        // own socket thread): pMachine is only ever touched on the main
+        // thread, this defers the submit there. requiredState, when given,
+        // is the isActive() guard the caller would otherwise have had to
+        // read unsafely itself - it is re-checked here, on the main thread.
+        void postSmEvent(const QString &name, const QString &requiredState = QString());
         void newExp(INDI::PropertyNumber exp);
         void refreshFilterLov();
         void setupOutputFolder();
