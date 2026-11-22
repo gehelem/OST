@@ -849,10 +849,21 @@ void Sequencer::newBLOB(INDI::PropertyBlob pblob)
         }
     });
 
-    // newBLOB runs in the INDI thread — only do I/O here.
-    // The state machine submits ExposureDone which triggers FindingStars on the main thread.
-    if (pMachine->isRunning())
-        pMachine->submitEvent("ExposureDone");
+    // newBLOB runs in the INDI thread — only do I/O here. postSmEvent()
+    // defers the actual submit to the main thread (issue #291: calling
+    // submitEvent() directly from here raced the main thread draining the
+    // same queue, corrupting it) - that is what then triggers FindStars.
+    postSmEvent("ExposureDone", "Exposing");
+}
+
+// Safe to call from any thread - see declaration in sequencer.h.
+void Sequencer::postSmEvent(const QString &name, const QString &requiredState)
+{
+    QMetaObject::invokeMethod(this, [this, name, requiredState]()
+    {
+        if (pMachine->isRunning() && (requiredState.isEmpty() || pMachine->isActive(requiredState)))
+            pMachine->submitEvent(name);
+    }, Qt::QueuedConnection);
 }
 
 void Sequencer::SMFindStars()
@@ -953,35 +964,39 @@ void Sequencer::updateProperty(INDI::Property property)
         return;
     }
 
+    // This callback runs on the INDI client's own socket thread (issue
+    // #291) - every submit below goes through postSmEvent(), which also
+    // takes over the isActive() guards those submits used to read here
+    // directly, re-checking them safely on the main thread instead.
     if (property.getDeviceName() == getString("devices", "camera") &&
             property.getState() == IPS_ALERT)
     {
         logInfo("Camera alert — aborting sequence");
         emit cameraAlert();
-        if (pMachine->isRunning())
-            pMachine->submitEvent("CameraAlert");
+        postSmEvent("CameraAlert");
         return;
     }
 
     if (property.getDeviceName() == getString("devices", "camera") &&
             QString(property.getName()) == "CCD_TEMPERATURE" &&
-            property.getState() == IPS_OK &&
-            pMachine->isActive("WaitCooling"))
+            property.getState() == IPS_OK)
     {
         logInfo("Camera temperature reached");
-        pMachine->submitEvent("CoolingReady");
+        postSmEvent("CoolingReady", "WaitCooling");
         return;
     }
 
     if (property.getDeviceName() == getString("devices", "filter") &&
             QString(property.getName()) == "FILTER_SLOT" &&
-            property.getState() == IPS_OK &&
-            pMachine->isActive("FilterStep"))
+            property.getState() == IPS_OK)
     {
-        pMachine->submitEvent("FilterReady");
+        postSmEvent("FilterReady", "FilterStep");
         return;
     }
 
+    // Not converted to postSmEvent: this isActive() read decides whether
+    // newExp() runs at all, not just an event name to submit - same
+    // remaining race as focus.cpp's newBLOB() guard, left for a later pass.
     if (property.getDeviceName() == getString("devices", "camera") &&
             QString(property.getName()) == "CCD_EXPOSURE" &&
             pMachine->isActive("Exposing"))

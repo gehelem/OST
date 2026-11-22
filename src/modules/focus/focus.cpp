@@ -119,13 +119,17 @@ void Focus::updateProperty(INDI::Property p)
     // entirely, as this one does, otherwise silently skips that.
     IndiModule::updateProperty(p);
 
+    // This callback runs on the INDI client's own socket thread - every
+    // submit to pMachine below goes through postSmEvent() (issue #291:
+    // submitEvent() called directly from here raced the main thread
+    // draining the same queue, corrupting it).
     if (
         (QString(p.getDeviceName()) == getString("devices", "camera") )
         &&  (p.getState() == IPS_ALERT)
     )
     {
         emit cameraAlert();
-        pMachine->submitEvent("cameraAlert");
+        postSmEvent("cameraAlert");
     }
     if (
         (QString(p.getDeviceName()) == getString("devices", "focuser"))
@@ -135,13 +139,13 @@ void Focus::updateProperty(INDI::Property p)
         INDI::PropertyNumber n = p;
         getEltInt("values", "focpos")->setValue(n[0].value, true);
 
-        if (n.getState() == IPS_OK && pMachine->isRunning())
+        if (n.getState() == IPS_OK)
         {
-            pMachine->submitEvent("GotoBestDone");
-            pMachine->submitEvent("BacklashBestDone");
-            pMachine->submitEvent("BacklashDone");
-            pMachine->submitEvent("GotoNextDone");
-            pMachine->submitEvent("GotoStartDone");
+            postSmEvent("GotoBestDone");
+            postSmEvent("BacklashBestDone");
+            postSmEvent("BacklashDone");
+            postSmEvent("GotoNextDone");
+            postSmEvent("GotoStartDone");
             getEltFloat("results", "pos")->setValue(n[0].value, true);
         }
     }
@@ -153,10 +157,7 @@ void Focus::updateProperty(INDI::Property p)
     {
         INDI::PropertySwitch n = p;
         //sendMessage("FrameResetDone");
-        if (pMachine->isRunning())
-        {
-            pMachine->submitEvent("FrameResetDone");
-        }
+        postSmEvent("FrameResetDone");
     }
     if (QString(p.getName()) == "CCD1")
     {
@@ -205,6 +206,10 @@ void Focus::refreshPreview()
 
 void Focus::newBLOB(INDI::PropertyBlob b)
 {
+    // Not converted to postSmEvent: these isRunning()/_loopRunning reads
+    // decide whether loadImageFromBlob()/measureLoopFrame() run at all,
+    // not just an event name to submit - same remaining race as
+    // sequencer.cpp's newExp() guard, left for a later pass.
     if
     (
         (QString(b.getDeviceName()) == getString("devices", "camera")) && (pMachine->isRunning() || _loopRunning)
@@ -218,8 +223,8 @@ void Focus::newBLOB(INDI::PropertyBlob b)
 
         if (pMachine->isRunning())
         {
-            pMachine->submitEvent("ExposureDone");
-            pMachine->submitEvent("ExposureBestDone");
+            postSmEvent("ExposureDone");
+            postSmEvent("ExposureBestDone");
         }
         else if (_loopRunning)
         {
@@ -227,6 +232,20 @@ void Focus::newBLOB(INDI::PropertyBlob b)
         }
 
     }
+}
+
+// Safe to call from any thread - see declaration in focus.h. Queuing the
+// submit onto the main thread also closes the startCoarse() race (issue
+// #291): pMachine is re-read fresh when the lambda actually runs, by
+// which point any delete+recreate there has already completed, both
+// happening on the same (main) thread.
+void Focus::postSmEvent(const QString &name)
+{
+    QMetaObject::invokeMethod(this, [this, name]()
+    {
+        if (pMachine->isRunning())
+            pMachine->submitEvent(name);
+    }, Qt::QueuedConnection);
 }
 
 void Focus::SMAbort()

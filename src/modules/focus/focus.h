@@ -83,6 +83,10 @@ class MODULE_INIT Focus : public IndiModule
         void SMAbort();
         void setupMachineConnections();
         void startCoarse();
+        // Safe to call from any thread (INDI client callbacks run on their
+        // own socket thread): pMachine is only ever touched on the main
+        // thread, this defers the submit there.
+        void postSmEvent(const QString &name);
 
 
         bool    _newblob;
