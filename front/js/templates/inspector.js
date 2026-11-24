@@ -8,7 +8,7 @@
 // hfr/shape/collim/corners got merged into the "maps" grid below): "garde
 // uniquement les boutons et fenetres suivantes: analysis maps / actions /
 // analysis selection / et le truc specifique image de fond qu'on a mis en
-// place plus tot avec ses stats" - down to just "analysis" (hasprofile:true,
+// place plus tot avec ses stats" - down to just "analysistype" (hasprofile:true,
 // its own real server label IS "Analysis selection" - confirmed, not
 // guessed) + "maps" below, "actions" being automatic (every
 // buildScaffoldTemplate call gets one), and the shared background+Stats
@@ -42,7 +42,7 @@ import { el } from "../dom.js";
 // Exported too — reused as-is (same 4 properties) by views.js's Home
 // dashboard, Gilles, 2026-10-06: "sur inspector ajoute les 4 images de
 // controle en vignettes toutes petites".
-// `requires` ties each tile to its own "analysis" toggle (see
+// `requires` ties each tile to its own "analysistype" toggle (see
 // buildImageGridPanel's own doc comment) - collim needs "Collimator
 // analysis", the other three need "Inspector analysis" (Gilles,
 // 2026-10-24: hide maps whose underlying analysis isn't even enabled).
@@ -60,7 +60,7 @@ export const MAP_ITEMS = [
 // into the Actions panel's optional slot, right after "exposure" (Gilles,
 // 2026-10-23: moved out of the "maps" window - more practical there, next
 // to the toggle that actually controls it). Needs both "sharpness" (the
-// value) and "analysis" (the toggle) - two subscriptions kept in sync
+// value) and "analysistype" (the toggle) - two subscriptions kept in sync
 // through shared mutable state, same pattern buildImageGridPanel uses
 // per-tile just above.
 function buildSharpnessResultBox(client, moduleName) {
@@ -76,7 +76,7 @@ function buildSharpnessResultBox(client, moduleName) {
       el("div", { class: "value-box-number", text: (v.value || 0).toFixed(2) }),
     ]));
   }
-  const unsubAnalysis = client.subscribe(client.topics.property(moduleName, "analysis"), (prop) => {
+  const unsubAnalysis = client.subscribe(client.topics.property(moduleName, "analysistype"), (prop) => {
     enabled = !!(prop && prop.elements.sharpness && prop.elements.sharpness.value);
     render();
   });
@@ -94,7 +94,7 @@ export const mount = buildScaffoldTemplate(
     // standalone window (Gilles, 2026-10-22) - same move as navigator's
     // Selection/Time navigator panels and focus/guider's own Final
     // result/Session values panels.
-    { id: "analysis", foldIntoActions: true },
+    { id: "analysistype", foldIntoActions: true },
     // Just the exposure field out of "parms" (its gain/offset/bitdepth
     // siblings stay Parameters-modal-only) - a dedicated inline spot to
     // type into, requested (Gilles, 2026-10-22) right after the

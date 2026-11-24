@@ -101,7 +101,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     pm->addElt(b);
 
     // The non-exclusive "inspector" / "collimator" analysis selectors live in
-    // their own persistent "analysis" property (see inspector.json), not here.
+    // their own persistent "analysistype" property (see inspector.json), not here.
 
     // Focuser helpers -- manual defocus for the collimation workflow.
     b = new OST::ElementBool("sethome", "Set home", "65", "");
@@ -120,13 +120,30 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     b->setDirectEdit(true);
     pm->addElt(b);
 
+    // "analysis" (HFR corner diagram display, OnSucessSEP()'s SEP/star
+    // path) and "collimanalysis" (analyzeFrame()'s OpenCV donut pipeline)
+    // used to be dumped together into "parms" - split since neither has
+    // anything to do with the other's own analysis path.
+    if (!getStore().contains("analysis"))
+    {
+        OST::PropertyMulti* pmAnalysis = new OST::PropertyMulti("analysis", "Analysis display", OST::ReadWrite,
+                "Parameters", "", "", true, false);
+        createProperty(pmAnalysis);
+    }
+    if (!getStore().contains("collimanalysis"))
+    {
+        OST::PropertyMulti* pmCollim = new OST::PropertyMulti("collimanalysis", "Collimation analysis",
+                OST::ReadWrite, "Parameters", "", "", true, false);
+        createProperty(pmCollim);
+    }
+
     auto *i = new OST::ElementInt("cornersize", "Corner size (pixels)", "50", "");
     i->setAutoUpdate(true);
     i->setDirectEdit(true);
     i->setMinMax(0, 2000, false);
     i->setValue(200);
     i->setSlider(OST::SliderAndValue, false);
-    getProperty("parms")->addElt(i);
+    getProperty("analysis")->addElt(i);
 
     // Collimation-analysis safety bounds (Gilles, 2026-10-04: a flat/
     // featureless frame -- overexposed, underexposed, or just no donut in
@@ -142,7 +159,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     f->setMinMax(0, 1000, false);
     f->setValue(20);
     f->setSlider(OST::SliderAndValue, false);
-    getProperty("parms")->addElt(f);
+    getProperty("collimanalysis")->addElt(f);
 
     f = new OST::ElementFloat("maxstarsize", "Max candidate size (% of frame)", "54", "");
     f->setAutoUpdate(true);
@@ -150,7 +167,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     f->setMinMax(0.1, 50, false);
     f->setValue(5);
     f->setSlider(OST::SliderAndValue, false);
-    getProperty("parms")->addElt(f);
+    getProperty("collimanalysis")->addElt(f);
 
     // Coarse-detection sensitivity (Gilles, 2026-10-04, on a real noisy
     // frame where several real donuts weren't detected at all: "je suis un
@@ -169,7 +186,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     f->setMinMax(0, 50, false);
     f->setValue(5);
     f->setSlider(OST::SliderAndValue, false);
-    getProperty("parms")->addElt(f);
+    getProperty("collimanalysis")->addElt(f);
 
     auto *bd = new OST::ElementInt("blockdivisor", "Detection locality (frame size / N, higher = more local)", "58",
                                    "");
@@ -178,7 +195,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     bd->setMinMax(2, 64, false);
     bd->setValue(8);
     bd->setSlider(OST::SliderAndValue, false);
-    getProperty("parms")->addElt(bd);
+    getProperty("collimanalysis")->addElt(bd);
 
     // Reject point-like candidates (frame not actually defocused enough for
     // the donut method -- see analyzeFrame()'s own comment on this) below
@@ -191,7 +208,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     msr->setMinMax(0, 200, false);
     msr->setValue(5);
     msr->setSlider(OST::SliderAndValue, false);
-    getProperty("parms")->addElt(msr);
+    getProperty("collimanalysis")->addElt(msr);
 
     // HFR map corner diagram: 4-point (rectangle) layout matches a
     // 4-screw collimation scheme, 3-point (triangle) matches the more
@@ -203,7 +220,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     layout->setValue(0, false);
     layout->setAutoUpdate(true);
     layout->setDirectEdit(true);
-    getProperty("parms")->addElt(layout);
+    getProperty("analysis")->addElt(layout);
 
     // Triangle orientation, degrees. Capped to 0-120 rather than 0-360:
     // the diagram has 3-fold symmetry, so anything beyond 120 degrees
@@ -214,7 +231,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     triAngle->setMinMax(0, 120, false);
     triAngle->setValue(0);
     triAngle->setSlider(OST::SliderAndValue, false);
-    getProperty("parms")->addElt(triAngle);
+    getProperty("analysis")->addElt(triAngle);
 
     getEltLight("states", "idle")->setValue(OST::Ok, true);
     getEltLight("focushome", "defined")->setValue(OST::Idle, true);
@@ -497,9 +514,9 @@ void Inspector::blankImage(const QString &prop)
 
 void Inspector::OnNewImage()
 {
-    bool const doInspect = getBool("analysis", "inspector");
-    bool const doCollim  = getBool("analysis", "collimator");
-    bool const doSharp   = getBool("analysis", "sharpness");
+    bool const doInspect = getBool("analysistype", "inspector");
+    bool const doCollim  = getBool("analysistype", "collimator");
+    bool const doSharp   = getBool("analysistype", "sharpness");
 
     // A selection change mid-loop must not leave a stale map on screen next to
     // a fresh one built from a different source frame: as soon as an analysis
@@ -754,14 +771,14 @@ void Inspector::OnSucessSEP()
 
 
     /* HFR corner diagram - rectangle (4-point) or triangle (3-point, see
-       "hfrlayout"/"triangleangle" in "parms") */
+       "hfrlayout"/"triangleangle" in "analysis") */
     QPainter p;
     p.begin(&imHFR);
     p.setPen(QPen(Qt::white));
     p.setFont(QFont("Courrier", im.width() / 50, QFont::Normal));
     int mul = 200;
 
-    if (getInt("parms", "hfrlayout") == 1)
+    if (getInt("analysis", "hfrlayout") == 1)
     {
         // Triangle: each star is bucketed by its angle from the frame
         // center into one of 3 sectors 120 degrees apart, the first one
@@ -770,7 +787,7 @@ void Inspector::OnSucessSEP()
         // angular buckets instead of 4 positional ones.
         double cx = im.width() / 2.0;
         double cy = im.height() / 2.0;
-        double orientation = getFloat("parms", "triangleangle");
+        double orientation = getFloat("analysis", "triangleangle");
         double sectorHFR[3] = {0, 0, 0};
         int sectorCount[3] = {0, 0, 0};
         for (FITSImage::Star s : _solver.stars)
@@ -863,7 +880,7 @@ void Inspector::OnSucessSEP()
 
     int h = rawImage.height();
     int w = rawImage.width();
-    int sw = getInt("parms", "cornersize");
+    int sw = getInt("analysis", "cornersize");
     int sh = sw * h / w;
 
     //QImage corners = QImage(3 * s, 3 * s, QImage::Format_RGB32);
@@ -997,7 +1014,7 @@ void Inspector::analyzeFrame(void)
     // tres tres longue, et me dessine des contours incoherents sur toute
     // l'image". Bail out the same way the <2-donuts case below does,
     // before doing any OpenCV work at all.
-    if (stats.stddev[0] < getFloat("parms", "mindynrange"))
+    if (stats.stddev[0] < getFloat("collimanalysis", "mindynrange"))
     {
         getProperty("stars")->clearGrid();
         getProperty("stars")->emitAll();
@@ -1044,16 +1061,16 @@ void Inspector::analyzeFrame(void)
     // contour extraction.
     //
     // Both knobs below are tunable ("threshmargin"/"blockdivisor" on
-    // "parms") -- this is the step that actually decides whether a faint
+    // "collimanalysis") -- this is the step that actually decides whether a faint
     // donut gets picked up at all; anything it misses never reaches the
     // per-candidate local-refinement step further down. Gilles, 2026-10-04,
     // on a real frame where several visible donuts weren't detected: "je
     // suis un peu decu de la detection des donuts".
-    int const blockDivisor = getInt("parms", "blockdivisor");
+    int const blockDivisor = getInt("collimanalysis", "blockdivisor");
     int const blockSize = std::max(21, (std::min(stats.width, stats.height) / blockDivisor) | 1); // odd
     cv::Mat coarseBin;
     cv::adaptiveThreshold(img8, coarseBin, 255, cv::ADAPTIVE_THRESH_GAUSSIAN_C, cv::THRESH_BINARY, blockSize,
-                          -getFloat("parms", "threshmargin"));
+                          -getFloat("collimanalysis", "threshmargin"));
     cv::Mat const morphKernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(3, 3));
     cv::morphologyEx(coarseBin, coarseBin, cv::MORPH_CLOSE, morphKernel);
     cv::morphologyEx(coarseBin, coarseBin, cv::MORPH_OPEN, morphKernel);
@@ -1073,7 +1090,7 @@ void Inspector::analyzeFrame(void)
     // longue" and the crash on small configs (a correspondingly huge
     // cv::Mat::zeros allocation) -- Gilles, 2026-10-04: "limite la
     // recherche des contours sur une surface raisonnable".
-    double const maxArea = getFloat("parms", "maxstarsize") / 100.0 * stats.width * stats.height;
+    double const maxArea = getFloat("collimanalysis", "maxstarsize") / 100.0 * stats.width * stats.height;
     double const cx0 = stats.width / 2.0;
     double const cy0 = stats.height / 2.0;
 
@@ -1089,7 +1106,7 @@ void Inspector::analyzeFrame(void)
     // case). Reject anything whose equivalent radius (from its coarse
     // area) is below a tunable floor before it's even considered a
     // candidate.
-    double const minRadiusPx = getInt("parms", "minstarradius");
+    double const minRadiusPx = getInt("collimanalysis", "minstarradius");
 
     // Also bound how many candidates actually reach the expensive local-
     // refinement step below: a frame that's just noisy (not flat enough to
