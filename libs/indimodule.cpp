@@ -1602,7 +1602,7 @@ bool IndiModule::defineMeAsFocuser()
     // same way "blindpec" already is for "guiding", with no client-side
     // change needed.
     declareFamily("focus");
-    giveMeAParms();
+    giveMeAParms("exposure");
     giveMeAState();
     defineMeAsImager();
     giveMeAnActions();
@@ -1635,7 +1635,7 @@ bool IndiModule::defineMeAsGuider()
     // listOfValues "family-guiding") regardless of its actual type/class -
     // see Basemodule::declareFamily()'s doc comment.
     declareFamily("guiding");
-    giveMeAParms();
+    giveMeAParms("exposure");
     giveMeAState();
     defineMeAsImager();
     giveMeAnActions();
@@ -1678,7 +1678,7 @@ bool IndiModule::defineMeAsGuider()
 }
 bool IndiModule::defineMeAsSequencer()
 {
-    giveMeAParms();
+    giveMeAParms("exposure");
     giveMeAState();
     defineMeAsImager();
     giveMeAnActions();
@@ -2201,7 +2201,7 @@ bool IndiModule::giveMeAnImage()
     if (!getStore().contains("imgparms"))
     {
         OST::PropertyMulti* dynprop = new OST::PropertyMulti("imgparms", "Image parameters", OST::ReadWrite,
-                "Control", "", "000Control223", true, false);
+                "exposure", "", "000Control223", true, false);
         createProperty(dynprop);
     }
 
@@ -2242,7 +2242,7 @@ bool IndiModule::giveMeAnImage()
 }
 bool IndiModule::defineMeAsImager()
 {
-    giveMeAParms();
+    giveMeAParms("exposure");
     // Issue #237 - every other defineMeAsXXX() (Focuser/Guider/
     // Sequencer/Navigator) also gives its module a "signals"/state
     // property right after giveMeAParms(); this one never did, so
@@ -2315,7 +2315,7 @@ bool IndiModule::defineMeAsImager()
 }
 bool IndiModule::defineMeAsNavigator()
 {
-    giveMeAParms();
+    giveMeAParms("exposure");
     giveMeAState();
     defineMeAsImager();
     giveMeATarget();
