@@ -1,8 +1,9 @@
 // focuscontrolpanel.js — reusable "focuser controls" panel body, built on
 // top of giveMeAFocuser()'s own generic mirror (FOCUSER_CONTROL_PROPERTIES,
 // indimodule.cpp) the same way mountcontrolpanel.js is built on
-// giveMeMountControls()'s own mirror. Every property it shows is keyed
-// <focuser device name><INDI property name>.
+// giveMeMountControls()'s own mirror. Every property it shows is keyed by
+// the plain INDI property name alone (issue #292 - no device-name
+// prefix).
 //
 // INDI's own focuser model has no direct "move in this direction by this
 // much" property - FOCUS_MOTION (a direction switch, inward/outward) just
@@ -76,7 +77,7 @@ const ADVANCED_PROPS = [
 // +/- step control - FOCUS_MOTION/REL_FOCUS_POSITION are consumed
 // directly here, not listed in ADVANCED_PROPS (same reasoning as
 // mountcontrolpanel.js's cross consuming TELESCOPE_MOTION_NS/WE itself).
-function buildFocusStepControl(client, moduleName, focuserDevice) {
+function buildFocusStepControl(client, moduleName) {
   const wrap = el("div", { class: "focus-step" });
 
   const stepInput = el("input", { type: "number", class: "field-input small", value: String(loadFocusStep(client, moduleName)) });
@@ -87,11 +88,11 @@ function buildFocusStepControl(client, moduleName, focuserDevice) {
     // on the backend: arm the direction, then send the step field's own
     // current value (scaled by multiplier, for the x10 buttons) to
     // actually trigger the move.
-    client.setAll(moduleName, focuserDevice + "FOCUS_MOTION", {
+    client.setAll(moduleName, "FOCUS_MOTION", {
       FOCUS_INWARD: dir === "in",
       FOCUS_OUTWARD: dir === "out",
     });
-    client.setAll(moduleName, focuserDevice + "REL_FOCUS_POSITION", {
+    client.setAll(moduleName, "REL_FOCUS_POSITION", {
       FOCUS_RELATIVE_POSITION: (parseFloat(stepInput.value) || 0) * multiplier,
     });
   }
@@ -106,7 +107,8 @@ function buildFocusStepControl(client, moduleName, focuserDevice) {
 }
 
 // Rebuilds the whole body whenever the configured focuser device changes -
-// same reasoning as mountcontrolpanel.js's own buildMountControlsPanel().
+// needed to show/hide the "not available" placeholder (same reasoning as
+// mountcontrolpanel.js's own buildMountControlsPanel()).
 export function buildFocusControlsPanel(client, moduleName) {
   const wrap = el("div", { class: "focus-controls-panel" });
   let innerDispose = null;
@@ -125,7 +127,7 @@ export function buildFocusControlsPanel(client, moduleName) {
     const disposers = [];
     function track(node) { if (node && node._dispose) disposers.push(node._dispose); return node; }
 
-    wrap.appendChild(track(buildFocusStepControl(client, moduleName, focuserDevice)));
+    wrap.appendChild(track(buildFocusStepControl(client, moduleName)));
     // Unlike the step field above, this one IS the live INDI property,
     // directly editable (createFocusControlProperties()'s own
     // setDirectEdit(true), indimodule.cpp) - typing a value here commands
@@ -133,11 +135,11 @@ export function buildFocusControlsPanel(client, moduleName) {
     // means. framed:true - its own element label is "Steps" too (same as
     // REL_FOCUS_POSITION's); the property's own label ("Absolute
     // Position") is what tells them apart.
-    wrap.appendChild(track(renderProperty(client, moduleName, focuserDevice + "ABS_FOCUS_POSITION", { framed: true })));
+    wrap.appendChild(track(renderProperty(client, moduleName, "ABS_FOCUS_POSITION", { framed: true })));
 
     const advanced = el("details", { class: "prop-group" }, [el("summary", { text: t("focuscontrols.advanced") })]);
     for (const { name, framed } of ADVANCED_PROPS) {
-      advanced.appendChild(track(renderProperty(client, moduleName, focuserDevice + name, { framed })));
+      advanced.appendChild(track(renderProperty(client, moduleName, name, { framed })));
     }
     wrap.appendChild(advanced);
 

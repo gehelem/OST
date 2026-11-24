@@ -483,7 +483,7 @@ export function buildImageAlternatesPanel(client, moduleName, propName, elName) 
  * `items`: `[{propName, elName, label, requires}, ...]` — `label` is a
  * fallback, the server's own property label (once the dump arrives)
  * always wins. `requires`, if set, names a boolean element of this same
- * module's "analysis" property (e.g. "inspector"/"collimator") that
+ * module's "analysistype" property (e.g. "inspector"/"collimator") that
  * gates the tile - hidden whenever that toggle is off, since the image
  * underneath is stale/meaningless while its own analysis pass isn't even
  * running (Gilles, 2026-10-24: inspector's collimation map shouldn't
@@ -517,7 +517,7 @@ export function buildImageGridPanel(client, moduleName, items) {
     return entry;
   });
   const unsubAnalysis = items.some((item) => item.requires)
-    ? client.subscribe(client.topics.property(moduleName, "analysis"), (prop) => {
+    ? client.subscribe(client.topics.property(moduleName, "analysistype"), (prop) => {
         analysisEnabled.inspector = !!(prop && prop.elements.inspector && prop.elements.inspector.value);
         analysisEnabled.collimator = !!(prop && prop.elements.collimator && prop.elements.collimator.value);
         for (const entry of entries) entry.applyGate();

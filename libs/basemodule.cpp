@@ -894,11 +894,11 @@ bool Basemodule::giveMeAState()
     return true;
 }
 
-bool Basemodule::giveMeAParms()
+bool Basemodule::giveMeAParms(const QString &level1)
 {
     if (!getStore().contains("parms"))
     {
-        OST::PropertyMulti* pm = new OST::PropertyMulti("parms", "Parameters", OST::ReadWrite, "Parameters", "", "",
+        OST::PropertyMulti* pm = new OST::PropertyMulti("parms", "Parameters", OST::ReadWrite, level1, "", "",
                 true,
                 false);
         createProperty(pm);

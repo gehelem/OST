@@ -171,7 +171,7 @@ class Basemodule : public DBManager
         void otherModuleCreateLine(QString mod, QString prop, QVariantMap values);
         void otherModuleQuery(QString mod, QString queryName, QVariantMap params);
         bool giveMeAState();
-        bool giveMeAParms();
+        bool giveMeAParms(const QString &level1 = "Parameters");
 
 
     public:

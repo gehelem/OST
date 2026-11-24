@@ -129,13 +129,13 @@
 
         }
     },
-    "parameters": {
+    "focusmechanics": {
         "level1": "Focus",
         "level2": "",
         "permission": 2,
         "hasprofile":true,
         "order":"222Parms000",
-        "label": "Focus parameters",
+        "label": "Focus mechanics",
         "e": {
             "startpos": {
                 "order":"10",
@@ -192,7 +192,17 @@
                 "label": "Backlash overshoot",
                 "value":100,
                 "format": "99999"
-            },
+            }
+        }
+    },
+    "focusanalysis": {
+        "level1": "Focus",
+        "level2": "",
+        "permission": 2,
+        "hasprofile":true,
+        "order":"222Parms010",
+        "label": "Focus analysis",
+        "e": {
             "zoning": {
                 "order":"70",
                 "autoupdate":true,

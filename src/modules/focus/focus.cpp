@@ -35,11 +35,11 @@ Focus::Focus(QString name, QString label, QString profile, QVariantMap available
 
 
 
-    _startpos =          getEltInt("parameters", "startpos")->value();
-    _steps =             getEltInt("parameters", "steps")->value();
-    _iterations =        getEltInt("parameters", "iterations")->value();
-    _loopIterations =    getEltInt("parameters", "loopIterations")->value();
-    _backlash =          getEltInt("parameters", "backlash")->value();
+    _startpos =          getEltInt("focusmechanics", "startpos")->value();
+    _steps =             getEltInt("focusmechanics", "steps")->value();
+    _iterations =        getEltInt("focusmechanics", "iterations")->value();
+    _loopIterations =    getEltInt("focusmechanics", "loopIterations")->value();
+    _backlash =          getEltInt("focusmechanics", "backlash")->value();
 
     defineMeAsFocuser();
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
@@ -91,7 +91,8 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 getEltPrg("progress", "global")->setDynLabel("Aborted", true);
                 getProperty("parms")->enable();
                 getProperty("devices")->enable();
-                getProperty("parameters")->enable();
+                getProperty("focusmechanics")->enable();
+                getProperty("focusanalysis")->enable();
                 enableFocusControls();
                 _loopRunning = false;
                 pMachine->submitEvent("abort");
@@ -180,8 +181,8 @@ void Focus::refreshPreview()
     // buffer the analysis itself reads) - see imagequality.h's own doc
     // comment on laplacianVarianceSharpness() for the matching rect
     // computation used there.
-    double roiPercent = getFloat("parameters", "sharpnessroi");
-    if (getBool("parameters", "usesharpness") && roiPercent < 100.0)
+    double roiPercent = getFloat("focusanalysis", "sharpnessroi");
+    if (getBool("focusanalysis", "usesharpness") && roiPercent < 100.0)
     {
         QImage overlay = rawImage.convertToFormat(QImage::Format_RGB32);
         overlay.setColorTable(rawImage.colorTable());
@@ -283,7 +284,8 @@ void Focus::startCoarse()
     getProperty("values")->clearGrid();
     getProperty("parms")->disable();
     getProperty("devices")->disable();
-    getProperty("parameters")->disable();
+    getProperty("focusmechanics")->disable();
+    getProperty("focusanalysis")->disable();
     // Issue #284 - a manual click on the focuser controls panel while
     // this routine is in flight would fight its own focuser moves.
     // startLoop() deliberately does NOT do this - manually nudging the
@@ -316,7 +318,7 @@ void Focus::startCoarse()
     _r2 = 0;
     _zoneBestposfit.clear();
 
-    mZoning =  getInt("parameters", "zoning");
+    mZoning =  getInt("focusanalysis", "zoning");
     getProperty("zones")->clearGrid();
 
 
@@ -325,9 +327,9 @@ void Focus::startCoarse()
         _zoneBestposfit.append(0);
     }
 
-    _steps =             getEltInt("parameters", "steps")->value();
-    _iterations =        getEltInt("parameters", "iterations")->value();
-    if (getBool("parameters", "aroundinitial"))
+    _steps =             getEltInt("focusmechanics", "steps")->value();
+    _iterations =        getEltInt("focusmechanics", "iterations")->value();
+    if (getBool("focusmechanics", "aroundinitial"))
     {
         double p = 0;
         if (!getModNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", p))
@@ -345,7 +347,8 @@ void Focus::startCoarse()
             getEltBool("actions", "autofocus")->setValue(false, true);
             getProperty("parms")->enable();
             getProperty("devices")->enable();
-            getProperty("parameters")->enable();
+            getProperty("focusmechanics")->enable();
+            getProperty("focusanalysis")->enable();
             enableFocusControls();
             setStateEvent(OST::Error, "error", "nofocuserpos", "unable to read focuser position");
             return;
@@ -354,10 +357,10 @@ void Focus::startCoarse()
     }
     else
     {
-        _startpos =          getEltInt("parameters", "startpos")->value();
+        _startpos =          getEltInt("focusmechanics", "startpos")->value();
     }
-    _loopIterations =    getEltInt("parameters", "loopIterations")->value();
-    _backlash =          getEltInt("parameters", "backlash")->value();
+    _loopIterations =    getEltInt("focusmechanics", "loopIterations")->value();
+    _backlash =          getEltInt("focusmechanics", "backlash")->value();
 
 
     setStateEvent(OST::Busy, "focusing", "startfocus", "start focusing");
@@ -391,7 +394,8 @@ void Focus::startLoop()
     getEltFloat("values", "fitk2")->setValue(0, true);
     getProperty("parms")->disable();
     getProperty("devices")->disable();
-    getProperty("parameters")->disable();
+    getProperty("focusmechanics")->disable();
+    getProperty("focusanalysis")->disable();
     if (!isServerConnected()) connectIndi();
     connectDevice(getString("devices", "camera"));
     setBLOBMode(B_ALSO, getString("devices", "camera").toStdString().c_str(), nullptr);
@@ -422,11 +426,11 @@ void Focus::measureLoopFrame()
     if (!mAnalysisImage)
         return;
 
-    if (getBool("parameters", "usesharpness"))
+    if (getBool("focusanalysis", "usesharpness"))
     {
         FITSImage::Statistic s = mAnalysisImage->getStats();
         double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), s.width, s.height,
-                           s.bytesPerPixel, s.min[0], s.max[0], getFloat("parameters", "sharpnessroi"));
+                           s.bytesPerPixel, s.min[0], s.max[0], getFloat("focusanalysis", "sharpnessroi"));
         onLoopFrameMeasured((variance > 0) ? (100.0 / variance) : 99);
         return;
     }
@@ -439,7 +443,7 @@ void Focus::measureLoopFrame()
     findStars([this]()
     {
         return buildStarDetectionParameters();
-    }, getInt("parameters", "zoning"));
+    }, getInt("focusanalysis", "zoning"));
 }
 
 void Focus::OnLoopSucessSEP()
@@ -476,7 +480,7 @@ void Focus::onLoopFrameMeasured(double quality)
     // Previously hardcoded to 0 here, which left every row showing
     // whatever a previous autofocus run (or earlier loop session) last
     // left on the element instead - same stale-error-bar symptom.
-    bool const sharp = getBool("parameters", "usesharpness");
+    bool const sharp = getBool("focusanalysis", "usesharpness");
     getEltFloat("values", "imgHFRdev")->setValue(sharp ? 0 : _solver.HFRavgDev * getSampling(), false);
     getStore()["values"]->push();
 
@@ -567,7 +571,7 @@ void Focus::SMRequestExposure()
 // inspector.cpp's own minArea/minRadius bounds on its separate OpenCV
 // donut pipeline.
 //
-// All four are tunable elements on "parameters" (focus.json) rather than
+// All four are tunable elements on "focusanalysis" (focus.json) rather than
 // hardcoded, same reasoning as inspector.cpp's own new "parms" tunables:
 // the right values depend on the actual camera/gain/optics and can only
 // really be found by testing against real frames, not guessed from here.
@@ -575,10 +579,10 @@ Parameters Focus::buildStarDetectionParameters()
 {
     Parameters params = StellarSolver::getBuiltInProfiles()[0];
     params.listName = "Focus (tuned)";
-    params.threshold_bg_multiple = getFloat("parameters", "detthreshold");
-    params.minarea               = getInt("parameters", "detminarea");
-    params.deblend_contrast      = getFloat("parameters", "deblendcontrast") / 100.0;
-    params.r_min                 = getFloat("parameters", "detminradius");
+    params.threshold_bg_multiple = getFloat("focusanalysis", "detthreshold");
+    params.minarea               = getInt("focusanalysis", "detminarea");
+    params.deblend_contrast      = getFloat("focusanalysis", "deblendcontrast") / 100.0;
+    params.r_min                 = getFloat("focusanalysis", "detminradius");
     return params;
 }
 
@@ -595,11 +599,11 @@ void Focus::SMFindStars()
     // in frame): skip StellarSolver entirely, score the frame with the
     // Laplacian-variance metric instead - synchronous, so FindStarsDone can
     // be submitted right away instead of waiting on starsFound().
-    if (getBool("parameters", "usesharpness"))
+    if (getBool("focusanalysis", "usesharpness"))
     {
         FITSImage::Statistic s = mAnalysisImage->getStats();
         double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), s.width, s.height,
-                           s.bytesPerPixel, s.min[0], s.max[0], getFloat("parameters", "sharpnessroi"));
+                           s.bytesPerPixel, s.min[0], s.max[0], getFloat("focusanalysis", "sharpnessroi"));
         _sharpnessQuality = (variance > 0) ? (100.0 / variance) : 99;
         logInfo("Sharpness variance: %1 (quality score %2)", {variance, _sharpnessQuality});
         pMachine->submitEvent("FindStarsDone");
@@ -610,7 +614,7 @@ void Focus::SMFindStars()
     findStars([this]()
     {
         return buildStarDetectionParameters();
-    }, getInt("parameters", "zoning"));
+    }, getInt("focusanalysis", "zoning"));
 }
 
 void Focus::OnSucessSEP()
@@ -815,7 +819,7 @@ void Focus::SMComputeResult()
 {
     //sendMessage("SMComputeResult");
     double ech = getSampling();
-    bool const sharp = getBool("parameters", "usesharpness");
+    bool const sharp = getBool("focusanalysis", "usesharpness");
     double finalQuality = sharp ? _sharpnessQuality : (_solver.HFRavg * ech);
     double finalQualityDev = sharp ? 0 : (_solver.HFRavgDev * ech);
     int finalStars = sharp ? 0 : static_cast<int>(_solver.stars.size());
@@ -871,7 +875,8 @@ void Focus::SMComputeResult()
 
     getProperty("parms")->enable();
     getProperty("devices")->enable();
-    getProperty("parameters")->enable();
+    getProperty("focusmechanics")->enable();
+    getProperty("focusanalysis")->enable();
     enableFocusControls();
 
     // Tilt heatmap image
@@ -1230,7 +1235,7 @@ void Focus::SMComputeLoopFrame()
 {
     //sendMessage("SMComputeLoopFrame");
     double ech = getSampling();
-    bool const sharp = getBool("parameters", "usesharpness");
+    bool const sharp = getBool("focusanalysis", "usesharpness");
     _loopIteration++;
     _loopHFRavg = ((_loopIteration - 1) * _loopHFRavg + (sharp ? _sharpnessQuality : _solver.HFRavg * ech)) /
                   _loopIteration;
@@ -1282,7 +1287,7 @@ void Focus::SMAlert()
 void Focus::SMFocusDone()
 {
     double ech = getSampling();
-    bool const sharp = getBool("parameters", "usesharpness");
+    bool const sharp = getBool("focusanalysis", "usesharpness");
     double finalQuality = sharp ? _sharpnessQuality : (_solver.HFRavg * ech);
     logInfo("Focus done");
     getEltFloat("results", "hfr")->setValue(finalQuality, true);

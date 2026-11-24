@@ -27,8 +27,8 @@
 // values (V-curve data — hasGrid, graphType XY, graphParams focpos/
 // loopHFRavg, plus imgHFRdev for error bars and fitk0/fitk1/fitk2 for the
 // polynomial fit — see buildFocusCurvePanel below), results (hfr/pos
-// readout), progress (spinner) — plus parameters (hasprofile:true,
-// Parameters modal only, not a panel), actions (abortfocus/autofocus/
+// readout), progress (spinner) — plus focusmechanics/focusanalysis
+// (hasprofile:true, Parameters modal only, not a panel), actions (abortfocus/autofocus/
 // loop) and image, both generic to any IndiModule via
 // defineMeAsFocuser()/defineMeAsImager(). "zones" exists too but gets no
 // panel — see above.

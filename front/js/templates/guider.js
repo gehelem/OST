@@ -37,7 +37,7 @@
 //
 // Real property names confirmed against src/modules/guider/guider.json /
 // guider.cpp: actions, values, calibrationvalues, drift, guiding,
-// calParams, guideParams, revCorrections, disCorrections, backlash — plus
+// calParams, guidebasic/guideadvanced/guidemisc, revCorrections, disCorrections, backlash — plus
 // `image`, defined generically by IndiModule::defineMeAsImager() (see
 // libs/indimodule.cpp) for any imaging module, guider included.
 
@@ -394,8 +394,8 @@ export function buildSpectrumChartPanel(client, moduleName) {
 // et max a droite (Ouest)" for RA - DEC mirrors that (South left/North
 // right - Gilles only specified RA explicitly, "idem" for DEC; flag it
 // if that pairing turns out backwards too, same iterate-on-feedback spirit
-// as the FOV frame fix). Scaled against guideParams.pulsemax (hasprofile,
-// subscribed here JUST for that number - guideParams itself still only
+// as the FOV frame fix). Scaled against guidebasic.pulsemax (hasprofile,
+// subscribed here JUST for that number - guidebasic itself still only
 // reachable from the Parameters modal, same as any other hasprofile
 // property this template doesn't give its own panel).
 // One line per axis now (Gilles, 2026-10-03: "fais tenir les curseurs et
@@ -556,7 +556,7 @@ export function buildCompactRms(client, moduleName) {
 
 function buildValuesPanel(client, moduleName) {
   const wrap = el("div", { class: "guider-values" });
-  let pulsemax = 2000; // guideParams.json's own default, until the real dump arrives
+  let pulsemax = 2000; // guidebasic.json's own default, until the real dump arrives
   let valuesProp = null;
   let calQualEl = null;
 
@@ -591,7 +591,7 @@ function buildValuesPanel(client, moduleName) {
     }
   }
 
-  const unsubParams = client.subscribe(client.topics.property(moduleName, "guideParams"), (prop) => {
+  const unsubParams = client.subscribe(client.topics.property(moduleName, "guidebasic"), (prop) => {
     const v = prop && prop.elements.pulsemax && prop.elements.pulsemax.value;
     if (typeof v === "number" && v > 0) { pulsemax = v; render(); }
   });
@@ -690,8 +690,8 @@ export function mount(client, moduleName) {
     // not built here — it opens on demand from the gear button (app.js),
     // same as the generic renderer. Its properties (hasprofile:true, from
     // the module's own metadata) cover every one of the real guider
-    // module's remaining properties (calParams/guideParams/
-    // revCorrections/disCorrections/backlash, confirmed against
+    // module's remaining properties (calParams/guidebasic/guideadvanced/
+    // guidemisc/revCorrections/disCorrections/backlash, confirmed against
     // src/modules/guider/guider.json) — no "Other" catch-all here, unlike
     // every scaffolded template: there's nothing left to fall into one
     // (Gilles, 2026-10-03, doing some cleanup: "enleve le 'other' et la

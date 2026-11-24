@@ -1,10 +1,9 @@
 // mountcontrolpanel.js — reusable "mount controls" panel body, built on
 // top of giveMeMountControls()'s own generic mirror (issue #284) rather
 // than on a bespoke backend property: every property it shows is one of
-// MOUNT_CONTROL_PROPERTIES (indimodule.cpp), keyed <mount device
-// name><INDI property name>, same convention as every other mirrored
-// property (navigator.js's own mount-position marker, parkmanager.js's
-// own tracking panel).
+// MOUNT_CONTROL_PROPERTIES (indimodule.cpp), keyed by the plain INDI
+// property name alone (issue #292 - no device-name prefix, since a
+// module has at most one mount anyway).
 //
 // Two sections: a basic one, always visible - N/S/E/W in a compass cross
 // (TELESCOPE_MOTION_NS/WE combined into one widget, custom-laid-out since
@@ -56,7 +55,7 @@ const DIRS = {
 // private to renderPropertyBody(), and the cross's own 4-button/2-property
 // layout isn't something that function's generic bool-group rendering can
 // produce anyway (that's the whole reason this cross is hand-built).
-function buildNsewCross(client, moduleName, mountDevice) {
+function buildNsewCross(client, moduleName) {
   const wrap = el("div", { class: "mount-nsew" });
   const liveState = { MOTION_NORTH: false, MOTION_SOUTH: false, MOTION_WEST: false, MOTION_EAST: false };
   const buttons = {};
@@ -67,7 +66,7 @@ function buildNsewCross(client, moduleName, mountDevice) {
     const payload = {};
     payload[d.elt] = !wasActive;
     payload[d.sibling] = false;
-    client.setAll(moduleName, mountDevice + d.prop, payload);
+    client.setAll(moduleName, d.prop, payload);
   }
 
   for (const dir of ["N", "S", "W", "E"]) {
@@ -80,7 +79,7 @@ function buildNsewCross(client, moduleName, mountDevice) {
   // select/deselect logic as the 4 direction buttons.
   const abortBtn = el("button", {
     class: "btn btn-danger mount-nsew-center",
-    onclick: () => client.setAll(moduleName, mountDevice + "TELESCOPE_ABORT_MOTION", { ABORT: true }),
+    onclick: () => client.setAll(moduleName, "TELESCOPE_ABORT_MOTION", { ABORT: true }),
   }, [icon("stop", { small: true })]);
   wrap.append(buttons.N, buttons.W, abortBtn, buttons.E, buttons.S);
 
@@ -96,8 +95,8 @@ function buildNsewCross(client, moduleName, mountDevice) {
     buttons.W.classList.toggle("active", liveState.MOTION_WEST);
     buttons.E.classList.toggle("active", liveState.MOTION_EAST);
   }
-  const unsubNS = client.subscribe(client.topics.property(moduleName, mountDevice + "TELESCOPE_MOTION_NS"), applyNS);
-  const unsubWE = client.subscribe(client.topics.property(moduleName, mountDevice + "TELESCOPE_MOTION_WE"), applyWE);
+  const unsubNS = client.subscribe(client.topics.property(moduleName, "TELESCOPE_MOTION_NS"), applyNS);
+  const unsubWE = client.subscribe(client.topics.property(moduleName, "TELESCOPE_MOTION_WE"), applyWE);
 
   wrap._dispose = () => { unsubNS(); unsubWE(); };
   return wrap;
@@ -110,13 +109,13 @@ function buildNsewCross(client, moduleName, mountDevice) {
 // Labelled with this file's own i18n strings rather than the live
 // element's own INDI label text, which is never localized (always the
 // driver's own English).
-function buildPierSideRow(client, moduleName, mountDevice) {
+function buildPierSideRow(client, moduleName) {
   const valueSpan = el("span", { text: "—" });
   const row = el("div", { class: "mount-controls-track" }, [
     el("span", { class: "mount-controls-track-label", text: t("mountcontrols.pierSide") }),
     valueSpan,
   ]);
-  const unsub = client.subscribe(client.topics.property(moduleName, mountDevice + "TELESCOPE_PIER_SIDE"), (prop) => {
+  const unsub = client.subscribe(client.topics.property(moduleName, "TELESCOPE_PIER_SIDE"), (prop) => {
     const west = prop && prop.elements.PIER_WEST && prop.elements.PIER_WEST.value;
     const east = prop && prop.elements.PIER_EAST && prop.elements.PIER_EAST.value;
     valueSpan.textContent = west ? t("mountcontrols.pierWest") : east ? t("mountcontrols.pierEast") : "—";
@@ -126,9 +125,9 @@ function buildPierSideRow(client, moduleName, mountDevice) {
 }
 
 // Rebuilds the whole body whenever the configured mount device changes -
-// rare mid-session, but correct regardless (same reasoning as
-// navigator.js's own sky-dome marker and parkmanager.js's own tracking
-// panel, both keyed the same device-name-prefixed way).
+// rare mid-session, but still needed to show/hide the "not available"
+// placeholder when no mount is configured at all (the properties
+// themselves are keyed the same regardless of which device backs them).
 export function buildMountControlsPanel(client, moduleName) {
   const wrap = el("div", { class: "mount-controls-panel" });
   let innerDispose = null;
@@ -148,13 +147,13 @@ export function buildMountControlsPanel(client, moduleName) {
     function track(node) { if (node && node._dispose) disposers.push(node._dispose); return node; }
 
     const basic = el("div", { class: "mount-controls-basic" });
-    basic.appendChild(track(buildNsewCross(client, moduleName, mountDevice)));
+    basic.appendChild(track(buildNsewCross(client, moduleName)));
     for (const name of BASIC_PROPS) {
-      basic.appendChild(track(renderProperty(client, moduleName, mountDevice + name, { framed: false })));
+      basic.appendChild(track(renderProperty(client, moduleName, name, { framed: false })));
     }
     basic.appendChild(el("div", { class: "mount-controls-track" }, [
       el("span", { class: "mount-controls-track-label", text: t("mountcontrols.tracking") }),
-      track(renderProperty(client, moduleName, mountDevice + "TELESCOPE_TRACK_STATE", { framed: false })),
+      track(renderProperty(client, moduleName, "TELESCOPE_TRACK_STATE", { framed: false })),
     ]));
     wrap.appendChild(basic);
 
@@ -167,9 +166,9 @@ export function buildMountControlsPanel(client, moduleName) {
       // its own (RA/DEC, not a button row), so framed:false stays fine
       // there.
       const framed = name === "TELESCOPE_SLEW_RATE" || name === "TELESCOPE_HOME";
-      advanced.appendChild(track(renderProperty(client, moduleName, mountDevice + name, { framed })));
+      advanced.appendChild(track(renderProperty(client, moduleName, name, { framed })));
     }
-    advanced.appendChild(track(buildPierSideRow(client, moduleName, mountDevice)));
+    advanced.appendChild(track(buildPierSideRow(client, moduleName)));
     wrap.appendChild(advanced);
 
     innerDispose = () => { while (disposers.length) disposers.pop()(); };
