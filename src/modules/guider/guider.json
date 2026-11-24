@@ -477,14 +477,14 @@
 
         }
     },
-    "guideParams": {
+    "guidebasic": {
         "level1": "Guiding",
         "level2": "",
         "order":"Parameters200",
         "permission": 2,
         "rule":2,
         "hasprofile":true,
-        "label": "Guide parameters",
+        "label": "Basic guide parameters",
         "e": {
             "pulsemax": {
                 "type":"int",
@@ -521,7 +521,18 @@
                 "order":"04",
                 "value":0.8,
                 "format": "99"
-            },
+            }
+        }
+    },
+    "guideadvanced": {
+        "level1": "Guiding",
+        "level2": "",
+        "order":"Parameters210",
+        "permission": 2,
+        "rule":2,
+        "hasprofile":true,
+        "label": "Advanced guide parameters",
+        "e": {
             "raintgain": {
                 "type":"float",
                 "autoupdate":true,
@@ -558,32 +569,43 @@
                 "max":500,
                 "hint": "Anti-windup: the integral accumulator is clamped to this magnitude (pixels). 0 disables the clamp."
             },
+            "enablepiersidereverse": {
+                "type":"bool",
+                "autoupdate":true,
+                "label": "Enable pier side reverse",
+                "order":"05",
+                "value":false,
+                "hint": "Reverse corrections if calibration pier side differs from current pier side"
+            }
+        }
+    },
+    "guidemisc": {
+        "level1": "Guiding",
+        "level2": "",
+        "order":"Parameters220",
+        "permission": 2,
+        "rule":2,
+        "hasprofile":true,
+        "label": "Misc guide parameters",
+        "e": {
             "rmsOver": {
                 "type":"int",
                 "autoupdate":true,
                 "directedit":true,
                 "label": "RMS drift over x",
-                "order":"05",
+                "order":"01",
                 "value":10,
                 "format": "99",
                 "min":2,
                 "max":100,
                 "hint": "Number of frames to calculate RMS drift"
             },
-            "enablepiersidereverse": {
-                "type":"bool",
-                "autoupdate":true,
-                "label": "Enable pier side reverse",
-                "order":"06",
-                "value":false,
-                "hint": "Reverse corrections if calibration pier side differs from current pier side"
-            },
             "ditherpixel": {
                 "type":"int",
                 "autoupdate":true,
                 "directedit":true,
                 "label": "Dither amplitude (px)",
-                "order":"07",
+                "order":"02",
                 "value":5,
                 "format": "99",
                 "min":1,
@@ -595,7 +617,7 @@
                 "autoupdate":true,
                 "directedit":true,
                 "label": "Max consecutive lost frames",
-                "order":"08",
+                "order":"03",
                 "value":5,
                 "format": "99",
                 "min":1,
@@ -607,7 +629,7 @@
                 "autoupdate":true,
                 "directedit":true,
                 "label": "Star match gate (px)",
-                "order":"09",
+                "order":"04",
                 "value":4,
                 "format": "99",
                 "min":1,
@@ -619,7 +641,7 @@
                 "autoupdate":true,
                 "directedit":true,
                 "label": "Min matched stars",
-                "order":"10",
+                "order":"05",
                 "value":3,
                 "format": "99",
                 "min":2,
@@ -631,7 +653,7 @@
                 "autoupdate":true,
                 "directedit":true,
                 "label": "Max stars used",
-                "order":"11",
+                "order":"06",
                 "value":30,
                 "format": "999",
                 "min":5,
@@ -643,7 +665,7 @@
                 "autoupdate":true,
                 "directedit":true,
                 "label": "Hardware timeout (s)",
-                "order":"12",
+                "order":"07",
                 "value":30,
                 "format": "999",
                 "min":0,
@@ -654,7 +676,7 @@
                 "type":"bool",
                 "autoupdate":true,
                 "label": "SIM: fake meridian flip",
-                "order":"13",
+                "order":"08",
                 "value":false,
                 "hint": "Test aid only. Adds 180 deg to the calibration angle at guide start (the effect a real meridian flip has on the drift->RA/DEC mapping), so reverse-correction handling can be exercised against the CCD Simulator, which never rotates its own field. With this ON, stable guiding should require revRA AND revDE both ON. Leave OFF in real use."
             }

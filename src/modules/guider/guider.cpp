@@ -18,7 +18,7 @@
  *   - DEC compensation: RA pulses scaled by cos(mount_DEC) (critical at high latitudes!)
  *   - Pier-side: Optionally reverses RA/DEC corrections when mount flips (configurable)
  *
- * @note RMS buffers (_dRAvector, _dDEvector) are bounded by rmsOver parameter from guideParams
+ * @note RMS buffers (_dRAvector, _dDEvector) are bounded by rmsOver parameter from guidemisc
  * @todo Implement full PID controller (currently P only - good enough for most mounts)
  * @todo Add timeout/retry mechanism for INDI command failures
  */
@@ -129,7 +129,7 @@ Guider::Guider(QString name, QString label, QString profile, QVariantMap availab
 
 void Guider::armWatchdog()
 {
-    int t = getInt("guideParams", "watchdog");
+    int t = getInt("guidemisc", "watchdog");
     if (t > 0)
         _watchdog.start(t * 1000);
 }
@@ -751,7 +751,7 @@ void Guider::SMInitGuide()
     _firstGuideFrame = true;   // settle: no correction on the first frame
 
     // Set grid limits to match RMS buffer size for consistent visualization
-    int rmsOver = getInt("guideParams", "rmsOver");
+    int rmsOver = getInt("guidemisc", "rmsOver");
     getProperty("drift")->setGridLimit(rmsOver);
     getProperty("guiding")->setGridLimit(rmsOver);
     logInfo("Grid limits set to %1 frames (rmsOver parameter)", {QString::number(rmsOver)});
@@ -793,7 +793,7 @@ void Guider::SMInitGuide()
     }
 
     // Check if pier side has changed since calibration
-    bool enablePierSideReverse = getBool("guideParams", "enablepiersidereverse");
+    bool enablePierSideReverse = getBool("guideadvanced", "enablepiersidereverse");
     bool calibrationPierWest = getBool("calibrationvalues", "calPier");
 
     if (enablePierSideReverse)
@@ -853,14 +853,14 @@ void Guider::SMInitGuide()
 
     _doDither = false;
 
-    // TEST AID (guideParams/simflip): the INDI CCD Simulator doesn't rotate its
+    // TEST AID (guidemisc/simflip): the INDI CCD Simulator doesn't rotate its
     // field with TELESCOPE_PIER_SIDE, so meridian-flip handling can't be tested
     // end to end. A meridian flip's effect on the guider is that the drift ->
     // RA/DEC mapping rotates 180 deg (adding PI to the calibration angle, which
     // is exactly revRA = revDE = -1). Simulate that here: with simflip set,
     // guiding should run away UNLESS both reverse flags are on - that verifies
     // the "flip both rev bits" handling.
-    if (getBool("guideParams", "simflip"))
+    if (getBool("guidemisc", "simflip"))
     {
         _calCcdOrientation += PI;
         logWarning("SIM: calibration angle rotated 180 deg (meridian-flip test aid) - expect to need revRA+revDE");
@@ -891,7 +891,7 @@ void Guider::openGuideLog()
     const double calPulseRACompensated = (decDiv > 1e-6) ? _calPulseRA / decDiv : 0.0;
     const double xRate = (calPulseRACompensated > 1e-6) ? 1000.0 / calPulseRACompensated : 0.0;
     const double yRate = (_calPulseDEC > 1e-6) ? 1000.0 / _calPulseDEC : 0.0;
-    const int    pulsemin = getInt("guideParams", "pulsemin");
+    const int    pulsemin = getInt("guidebasic", "pulsemin");
 
     PHD2GuideLog::HeaderInfo h;
     h.equipmentProfile   = "Guider";
@@ -905,8 +905,8 @@ void Guider::openGuideLog()
     h.minMoveY            = (_calPulseDEC > 1e-6) ? pulsemin / _calPulseDEC : 0.0;
     h.xGuideAlgorithm     = "PI";
     h.yGuideAlgorithm     = getBool("decguidealgo", "hysteresis") ? "Hysteresis" : "PI";
-    h.maxRaDurationMs     = getInt("guideParams", "pulsemax");
-    h.maxDecDurationMs    = getInt("guideParams", "pulsemax");
+    h.maxRaDurationMs     = getInt("guidebasic", "pulsemax");
+    h.maxDecDurationMs    = getInt("guidebasic", "pulsemax");
     h.decGuideMode        = "On";
     h.raGuideSpeedArcsecS = xRate;
     h.mountRAHours        = _mountRA;
@@ -1157,9 +1157,9 @@ void Guider::SMRequestExposure()
 startracker::Params Guider::trackParams()
 {
     startracker::Params p;   // startracker's own defaults if a param is missing
-    if (getEltInt("guideParams", "matchmaxstars"))   p.maxStars   = getInt("guideParams", "matchmaxstars");
-    if (getEltInt("guideParams", "matchmininliers")) p.minInliers = getInt("guideParams", "matchmininliers");
-    if (getEltInt("guideParams", "matchgate"))       p.coarseGate = getInt("guideParams", "matchgate");
+    if (getEltInt("guidemisc", "matchmaxstars"))   p.maxStars   = getInt("guidemisc", "matchmaxstars");
+    if (getEltInt("guidemisc", "matchmininliers")) p.minInliers = getInt("guidemisc", "matchmininliers");
+    if (getEltInt("guidemisc", "matchgate"))       p.coarseGate = getInt("guidemisc", "matchgate");
     p.fineGate = qBound(0.4, p.coarseGate * 0.3, 2.0);
     return p;
 }
@@ -1563,7 +1563,7 @@ void Guider::SMComputeGuide()
     if (!m.ok)
     {
         _consecutiveMatchFail++;
-        int maxFail = getInt("guideParams", "maxmatchfail");
+        int maxFail = getInt("guidemisc", "maxmatchfail");
         logWarning("No star correlation with reference (%1/%2) - skipping frame [ref=%3 cur=%4 matched=%5]",
         {
             QString::number(_consecutiveMatchFail), QString::number(maxFail),
@@ -1597,7 +1597,7 @@ void Guider::SMComputeGuide()
     if (_doDither)
     {
         double decDiv = qMax(cos(_mountDEC * PI / 180.0), 0.05);
-        int ditherpixel = getInt("guideParams", "ditherpixel");
+        int ditherpixel = getInt("guidemisc", "ditherpixel");
         double randRA  = (QRandomGenerator::global()->generateDouble() * 2.0 - 1.0) * ditherpixel;
         double randDEC = (QRandomGenerator::global()->generateDouble() * 2.0 - 1.0) * ditherpixel;
 
@@ -1632,10 +1632,10 @@ void Guider::SMComputeGuide()
     // a true integrator drives the steady-state residual to zero. The
     // accumulator is clamped (anti-windup) and frozen for an axis whose pulse
     // saturated last frame; it is reset at guide start / after a dither.
-    double intMax = getFloat("guideParams", "intmax");
+    double intMax = getFloat("guideadvanced", "intmax");
     if (!_intRAsat) _intRA += _driftRA;
     if (intMax > 0) _intRA = qBound(-intMax, _intRA, intMax);
-    double kiRA = getFloat("guideParams", "raintgain");
+    double kiRA = getFloat("guideadvanced", "raintgain");
     double driftRAeff = _driftRA + kiRA * _intRA;
 
     // DEC: selectable between the same PI integral as RA, and Hysteresis - a
@@ -1663,7 +1663,7 @@ void Guider::SMComputeGuide()
         // all at once once the gears engage.
         if (!_intDEsat && !_decBacklashLearning) _intDE += _driftDE;
         if (intMax > 0) _intDE = qBound(-intMax, _intDE, intMax);
-        double kiDE = getFloat("guideParams", "deintgain");
+        double kiDE = getFloat("guideadvanced", "deintgain");
         driftDEeff = _driftDE + kiDE * _intDE;
     }
 
@@ -1691,17 +1691,17 @@ void Guider::SMComputeGuide()
 
     if (revRA * driftRAeff > 0 && !disRAO)
     {
-        _pulseE = getFloat("guideParams", "raAgr") * revRA * driftRAeff * calPulseRACompensated;
-        if (_pulseE > getInt("guideParams", "pulsemax")) _pulseE = getInt("guideParams", "pulsemax");
-        if (_pulseE < getInt("guideParams", "pulsemin")) _pulseE = 0;
+        _pulseE = getFloat("guidebasic", "raAgr") * revRA * driftRAeff * calPulseRACompensated;
+        if (_pulseE > getInt("guidebasic", "pulsemax")) _pulseE = getInt("guidebasic", "pulsemax");
+        if (_pulseE < getInt("guidebasic", "pulsemin")) _pulseE = 0;
     }
     else _pulseE = 0;
 
     if (revRA * driftRAeff < 0 && !disRAE)
     {
-        _pulseW = -getFloat("guideParams", "raAgr") * revRA * driftRAeff * calPulseRACompensated;
-        if (_pulseW > getInt("guideParams", "pulsemax")) _pulseW = getInt("guideParams", "pulsemax");
-        if (_pulseW < getInt("guideParams", "pulsemin")) _pulseW = 0;
+        _pulseW = -getFloat("guidebasic", "raAgr") * revRA * driftRAeff * calPulseRACompensated;
+        if (_pulseW > getInt("guidebasic", "pulsemax")) _pulseW = getInt("guidebasic", "pulsemax");
+        if (_pulseW < getInt("guidebasic", "pulsemin")) _pulseW = 0;
     }
     else _pulseW = 0;
 
@@ -1743,17 +1743,17 @@ void Guider::SMComputeGuide()
 
     if (decDir == -1)
     {
-        _pulseS = getFloat("guideParams", "deAgr")  * revDE * driftDEeff * _calPulseDEC;
-        if (_pulseS > getInt("guideParams", "pulsemax")) _pulseS = getInt("guideParams", "pulsemax");
-        if (_pulseS < getInt("guideParams", "pulsemin")) _pulseS = 0;
+        _pulseS = getFloat("guidebasic", "deAgr")  * revDE * driftDEeff * _calPulseDEC;
+        if (_pulseS > getInt("guidebasic", "pulsemax")) _pulseS = getInt("guidebasic", "pulsemax");
+        if (_pulseS < getInt("guidebasic", "pulsemin")) _pulseS = 0;
     }
     else _pulseS = 0;
 
     if (decDir == 1)
     {
-        _pulseN = -getFloat("guideParams", "deAgr") * revDE * driftDEeff * _calPulseDEC;
-        if (_pulseN > getInt("guideParams", "pulsemax")) _pulseN = getInt("guideParams", "pulsemax");
-        if (_pulseN < getInt("guideParams", "pulsemin")) _pulseN = 0;
+        _pulseN = -getFloat("guidebasic", "deAgr") * revDE * driftDEeff * _calPulseDEC;
+        if (_pulseN > getInt("guidebasic", "pulsemax")) _pulseN = getInt("guidebasic", "pulsemax");
+        if (_pulseN < getInt("guidebasic", "pulsemin")) _pulseN = 0;
     }
     else _pulseN = 0;
 
@@ -1777,7 +1777,7 @@ void Guider::SMComputeGuide()
     if (decDir != 0) _lastDecDir = decDir;
 
     // Anti-windup: stop integrating an axis whose correction is already maxed out.
-    int pmax = getInt("guideParams", "pulsemax");
+    int pmax = getInt("guidebasic", "pulsemax");
     _intRAsat = (_pulseE >= pmax || _pulseW >= pmax);
     _intDEsat = (_pulseN >= pmax || _pulseS >= pmax);
 
@@ -1788,7 +1788,7 @@ void Guider::SMComputeGuide()
     _dDEvector.push_back(_driftDE * getSampling());
 
     // Limit vector size to rmsOver parameter
-    int rmsOver = getInt("guideParams", "rmsOver");
+    int rmsOver = getInt("guidemisc", "rmsOver");
     while (_dRAvector.size() > (size_t)rmsOver)
     {
         _dRAvector.erase(_dRAvector.begin());
