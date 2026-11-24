@@ -146,7 +146,7 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
         QString matchedName;
         for (const QString &name : MOUNT_CONTROL_PROPERTIES)
         {
-            if (event.prpkey == mount + name)
+            if (event.prpkey == name)
             {
                 matchedName = name;
                 break;
@@ -216,7 +216,7 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
         QString matchedName;
         for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
         {
-            if (event.prpkey == focuser + name)
+            if (event.prpkey == name)
             {
                 matchedName = name;
                 break;
@@ -286,7 +286,7 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
         QString matchedName;
         for (const QString &name : CAMERA_CONTROL_PROPERTIES)
         {
-            if (event.prpkey == camera + name)
+            if (event.prpkey == name)
             {
                 matchedName = name;
                 break;
@@ -650,7 +650,7 @@ void IndiModule::updateProperty (INDI::Property property)
     QString mountMatchedName;
     if (isMountControlProperty(property, mountMatchedName))
     {
-        QString devpro = QString(property.getDeviceName()) + mountMatchedName;
+        QString devpro = mountMatchedName;
         OST::PropertyMulti* p = getStore().value(devpro);
         if (p)
         {
@@ -670,7 +670,7 @@ void IndiModule::updateProperty (INDI::Property property)
     QString focusMatchedName;
     if (isFocusControlProperty(property, focusMatchedName))
     {
-        QString devpro = QString(property.getDeviceName()) + focusMatchedName;
+        QString devpro = focusMatchedName;
         OST::PropertyMulti* p = getStore().value(devpro);
         if (p)
         {
@@ -690,7 +690,7 @@ void IndiModule::updateProperty (INDI::Property property)
     QString cameraMatchedName;
     if (isCameraControlProperty(property, cameraMatchedName))
     {
-        QString devpro = QString(property.getDeviceName()) + cameraMatchedName;
+        QString devpro = cameraMatchedName;
         OST::PropertyMulti* p = getStore().value(devpro);
         if (p)
         {
@@ -751,11 +751,11 @@ void IndiModule::removeProperty(INDI::Property property)
     //logDebug("IndiModule::removeProperty %1 %2", {property.getDeviceName(), property.getName()});
     QString matchedName;
     if (isMountControlProperty(property, matchedName))
-        deleteOstProperty(QString(property.getDeviceName()) + matchedName);
+        deleteOstProperty(matchedName);
     if (isFocusControlProperty(property, matchedName))
-        deleteOstProperty(QString(property.getDeviceName()) + matchedName);
+        deleteOstProperty(matchedName);
     if (isCameraControlProperty(property, matchedName))
-        deleteOstProperty(QString(property.getDeviceName()) + matchedName);
+        deleteOstProperty(matchedName);
     onRemoveProperty(property);
 }
 // Issue #276 - CCD1 never arrived within exposure duration + 5s margin.
@@ -2675,10 +2675,9 @@ bool IndiModule::isCameraControlProperty(INDI::Property property, QString &match
 void IndiModule::createMountControlProperties(INDI::Property property, const QString &name)
 {
     QString dev = property.getDeviceName();
-    QString devpro = dev + name;
-    if (getStore().contains(devpro)) return;
+    if (getStore().contains(name)) return;
 
-    OST::PropertyMulti* p = new OST::PropertyMulti(devpro, property.getLabel(),
+    OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
             OST::IntToPermission(property.getPermission()),
             "mountcontrol", "Mount controls", "0", false, false);
     p->setFreeValue(dev);
@@ -2719,21 +2718,17 @@ void IndiModule::createMountControlProperties(INDI::Property property, const QSt
 void IndiModule::disableMountControls()
 {
     if (!mWantMountControls) return;
-    QString mount = getString("devices", "mount");
     for (const QString &name : MOUNT_CONTROL_PROPERTIES)
     {
-        QString devpro = mount + name;
-        if (getStore().contains(devpro)) getProperty(devpro)->disable();
+        if (getStore().contains(name)) getProperty(name)->disable();
     }
 }
 void IndiModule::enableMountControls()
 {
     if (!mWantMountControls) return;
-    QString mount = getString("devices", "mount");
     for (const QString &name : MOUNT_CONTROL_PROPERTIES)
     {
-        QString devpro = mount + name;
-        if (getStore().contains(devpro)) getProperty(devpro)->enable();
+        if (getStore().contains(name)) getProperty(name)->enable();
     }
 }
 
@@ -2745,10 +2740,9 @@ void IndiModule::enableMountControls()
 void IndiModule::createFocusControlProperties(INDI::Property property, const QString &name)
 {
     QString dev = property.getDeviceName();
-    QString devpro = dev + name;
-    if (getStore().contains(devpro)) return;
+    if (getStore().contains(name)) return;
 
-    OST::PropertyMulti* p = new OST::PropertyMulti(devpro, property.getLabel(),
+    OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
             OST::IntToPermission(property.getPermission()),
             "focusercontrol", "Focuser controls", "0", false, false);
     p->setFreeValue(dev);
@@ -2800,21 +2794,17 @@ void IndiModule::createFocusControlProperties(INDI::Property property, const QSt
 void IndiModule::disableFocusControls()
 {
     if (!mWantFocuserControls) return;
-    QString focuser = getString("devices", "focuser");
     for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
     {
-        QString devpro = focuser + name;
-        if (getStore().contains(devpro)) getProperty(devpro)->disable();
+        if (getStore().contains(name)) getProperty(name)->disable();
     }
 }
 void IndiModule::enableFocusControls()
 {
     if (!mWantFocuserControls) return;
-    QString focuser = getString("devices", "focuser");
     for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
     {
-        QString devpro = focuser + name;
-        if (getStore().contains(devpro)) getProperty(devpro)->enable();
+        if (getStore().contains(name)) getProperty(name)->enable();
     }
 }
 
@@ -2826,10 +2816,9 @@ void IndiModule::enableFocusControls()
 void IndiModule::createCameraControlProperties(INDI::Property property, const QString &name)
 {
     QString dev = property.getDeviceName();
-    QString devpro = dev + name;
-    if (getStore().contains(devpro)) return;
+    if (getStore().contains(name)) return;
 
-    OST::PropertyMulti* p = new OST::PropertyMulti(devpro, property.getLabel(),
+    OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
             OST::IntToPermission(property.getPermission()),
             "cameracontrol", "Camera controls", "0", false, false);
     p->setFreeValue(dev);
@@ -2870,20 +2859,16 @@ void IndiModule::createCameraControlProperties(INDI::Property property, const QS
 void IndiModule::disableCameraControls()
 {
     if (!mWantCameraControls) return;
-    QString camera = getString("devices", "camera");
     for (const QString &name : CAMERA_CONTROL_PROPERTIES)
     {
-        QString devpro = camera + name;
-        if (getStore().contains(devpro)) getProperty(devpro)->disable();
+        if (getStore().contains(name)) getProperty(name)->disable();
     }
 }
 void IndiModule::enableCameraControls()
 {
     if (!mWantCameraControls) return;
-    QString camera = getString("devices", "camera");
     for (const QString &name : CAMERA_CONTROL_PROPERTIES)
     {
-        QString devpro = camera + name;
-        if (getStore().contains(devpro)) getProperty(devpro)->enable();
+        if (getStore().contains(name)) getProperty(name)->enable();
     }
 }

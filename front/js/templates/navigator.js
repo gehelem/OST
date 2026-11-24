@@ -1021,11 +1021,11 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
   // /15 here mirrors the *15 templates/navigator.js already does the
   // other way for target.targetra.
   //
-  // The mirrored property's own key is prefixed with whatever device is
-  // currently configured as "devices.mount" (same convention as every
-  // other giveMeMountControls()-mirrored property) - unlike the old fixed
-  // "mountposition" topic, this re-subscribes whenever that device name
-  // changes instead of assuming a stable one.
+  // The mirrored property's own key is the plain INDI property name alone
+  // (issue #292, no device-name prefix) - but it only exists once a mount
+  // device is actually configured, so this still tracks "devices.mount"
+  // (unlike the old fixed "mountposition" topic) purely to know whether
+  // to subscribe at all, not to build the key.
   let mountPosDevice = null;
   let unsubMountPos = null;
   function subscribeMountPosition(mountDevice) {
@@ -1033,7 +1033,7 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
     if (unsubMountPos) { unsubMountPos(); unsubMountPos = null; }
     mountPosDevice = mountDevice;
     if (!mountDevice) return;
-    unsubMountPos = client.subscribe(client.topics.property(moduleName, mountDevice + "EQUATORIAL_EOD_COORD"), (prop) => {
+    unsubMountPos = client.subscribe(client.topics.property(moduleName, "EQUATORIAL_EOD_COORD"), (prop) => {
       const ra = prop && prop.elements.RA && prop.elements.RA.value;
       const dec = prop && prop.elements.DEC && prop.elements.DEC.value;
       if (typeof ra === "number" && typeof dec === "number") {

@@ -2,7 +2,8 @@
 // top of giveMeCameraControls()'s own generic mirror (CAMERA_CONTROL_
 // PROPERTIES, indimodule.cpp) the same way mountcontrolpanel.js/
 // focuscontrolpanel.js are built on their own mirrors. Every property it
-// shows is keyed <camera device name><INDI property name>.
+// shows is keyed by the plain INDI property name alone (issue #292 - no
+// device-name prefix).
 //
 // No basic/advanced split (unlike those two) - CAMERA_CONTROL_PROPERTIES
 // is a flat list and every one of them is already specific enough
@@ -57,7 +58,7 @@ export function buildCameraControlsPanel(client, moduleName) {
     function track(node) { if (node && node._dispose) disposers.push(node._dispose); return node; }
 
     for (const { name, framed } of CAMERA_PROPS) {
-      wrap.appendChild(track(renderProperty(client, moduleName, cameraDevice + name, { framed })));
+      wrap.appendChild(track(renderProperty(client, moduleName, name, { framed })));
     }
 
     innerDispose = () => { while (disposers.length) disposers.pop()(); };
