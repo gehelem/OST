@@ -689,6 +689,7 @@ set(OST_RUNTIME_TARGETS
     ostmonitor
     ostmeteo
     oststacker
+    ostdofassistant
 )
 
 install(TARGETS ${OST_RUNTIME_TARGETS}
