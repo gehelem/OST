@@ -127,26 +127,38 @@ void Meteo::newProperty(INDI::Property property)
         for (unsigned int i = 0; i < n.count(); i++)
         {
             QString propname = QString(n.getDeviceName()) +  "-" + n.getName() + "-" + n[i].getName();
-            if (!mAvailableMeasures.contains(propname))
-            {
-                QString lab = QString(n.getDeviceName()) + "-" +  n.getLabel() + "-" + n[i].getLabel();
-                mAvailableMeasures[propname] = lab;
-                /*this goes too fast and kills everything - we'll se that later as we dont really need that
-                getEltString("selection", "dpv")->lovAdd(propname, lab);*/
+            QString lab = QString(n.getDeviceName()) + "-" +  n.getLabel() + "-" + n[i].getLabel();
+            double value = n[i].getValue();
 
-                //logInfo(lab);
-            }
-            QStringList propnames;
-            for (int i = 0; i < getProperty("selection")->getGrid().size(); i++)
+            // Issue #294 - mAvailableMeasures is also read/written from
+            // the main thread (updateSearchList()/addMeasure(), via
+            // onExternalEvent()), and declareNewGraph() calls `new
+            // OST::PropertyMulti`/`new OST::ElementFloat` when it needs
+            // to create a new graph - both need to happen on the main
+            // thread (see invokeOnMainThread()'s own comment in
+            // indimodule.h), not this module's own INDI client thread.
+            invokeOnMainThread([this, propname, lab, value]()
             {
-                propnames.append(getString("selection", "dpv", i));
-            }
-            if ( propnames.contains(propname))
-            {
-                declareNewGraph(propname);
-                getEltFloat(propname, "time")->setValue(QDateTime::currentDateTime().toMSecsSinceEpoch(), false);
-                getEltFloat(propname, propname)->setValue(n[i].getValue(), false);
-            }
+                if (!mAvailableMeasures.contains(propname))
+                {
+                    mAvailableMeasures[propname] = lab;
+                    /*this goes too fast and kills everything - we'll se that later as we dont really need that
+                    getEltString("selection", "dpv")->lovAdd(propname, lab);*/
+
+                    //logInfo(lab);
+                }
+                QStringList propnames;
+                for (int i = 0; i < getProperty("selection")->getGrid().size(); i++)
+                {
+                    propnames.append(getString("selection", "dpv", i));
+                }
+                if ( propnames.contains(propname))
+                {
+                    declareNewGraph(propname);
+                    getEltFloat(propname, "time")->setValue(QDateTime::currentDateTime().toMSecsSinceEpoch(), false);
+                    getEltFloat(propname, propname)->setValue(value, false);
+                }
+            });
         }
     }
 
@@ -165,18 +177,26 @@ void Meteo::updateProperty(INDI::Property property)
         for (unsigned int i = 0; i < n.count(); i++)
         {
             QString propname = QString(n.getDeviceName()) +  "-" + n.getName() + "-" + n[i].getName();
-            QStringList propnames;
-            for (int i = 0; i < getProperty("selection")->getGrid().size(); i++)
+            double value = n[i].getValue();
+
+            // Issue #294 - same reasoning as newProperty() above:
+            // declareNewGraph() can create a new OST::PropertyMulti, and
+            // the writes below must land on the same model object.
+            invokeOnMainThread([this, propname, value]()
             {
-                propnames.append(getString("selection", "dpv", i));
-            }
-            if ( propnames.contains(propname))
-            {
-                declareNewGraph(propname);
-                getProperty(propname)->setGridLimit(getInt("parms", "histo"));
-                getEltFloat(propname, "time")->setValue(QDateTime::currentDateTime().toMSecsSinceEpoch(), false);
-                getEltFloat(propname, propname)->setValue(n[i].getValue(), false);
-            }
+                QStringList propnames;
+                for (int i = 0; i < getProperty("selection")->getGrid().size(); i++)
+                {
+                    propnames.append(getString("selection", "dpv", i));
+                }
+                if ( propnames.contains(propname))
+                {
+                    declareNewGraph(propname);
+                    getProperty(propname)->setGridLimit(getInt("parms", "histo"));
+                    getEltFloat(propname, "time")->setValue(QDateTime::currentDateTime().toMSecsSinceEpoch(), false);
+                    getEltFloat(propname, propname)->setValue(value, false);
+                }
+            });
         }
     }
 
