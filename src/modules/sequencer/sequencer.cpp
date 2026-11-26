@@ -812,14 +812,25 @@ void Sequencer::refreshPreview()
 
     OST::ImgData dta  = img->ImgStats();
     dta.mUrlJpeg      = getModuleName() + ".jpeg";
-    getEltImg("image", "image")->setValue(dta, true);
+    // Issue #294 - the decode/encode/save above stays on the calling
+    // (INDI client) thread, only this last write onto the shared
+    // ElementImg is deferred to the main thread.
+    invokeOnMainThread([this, dta]() { getEltImg("image", "image")->setValue(dta, true); });
 }
 
 void Sequencer::newBLOB(INDI::PropertyBlob pblob)
 {
     if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
         return;
-    if (!pMachine->isRunning() || !pMachine->isActive("Exposing"))
+    // Issue #294 - this guard decides whether loadImageFromBlob()'s heavy
+    // decode below even starts (has to stay on this thread), so unlike
+    // updateProperty()'s own isActive() guard just below it cannot simply
+    // move inside a deferred lambda - bounced through
+    // invokeOnMainThreadBlocking() instead, same reasoning as
+    // focus.cpp's newBLOB().
+    bool active = invokeOnMainThreadBlocking<bool>(
+                      [this]() { return pMachine->isRunning() && pMachine->isActive("Exposing"); });
+    if (!active)
         return;
 
     loadImageFromBlob(pblob, 64, [this]()
@@ -994,18 +1005,23 @@ void Sequencer::updateProperty(INDI::Property property)
         return;
     }
 
-    // Not converted to postSmEvent: this isActive() read decides whether
-    // newExp() runs at all, not just an event name to submit - same
-    // remaining race as focus.cpp's newBLOB() guard, left for a later pass.
+    // Issue #294 - unlike newBLOB()'s own isRunning()/isActive() guard,
+    // nothing else on this (INDI) thread depends on this read's result -
+    // the isActive() check itself moves inside the already-deferred
+    // lambda below instead of needing its own round-trip, closing the
+    // read race #291 had left open here for free.
     if (property.getDeviceName() == getString("devices", "camera") &&
-            QString(property.getName()) == "CCD_EXPOSURE" &&
-            pMachine->isActive("Exposing"))
+            QString(property.getName()) == "CCD_EXPOSURE")
     {
         // Issue #294 - newExp() writes to shared ElementBase objects the
         // main thread may be reading at the same time to serialize the
         // store; deferred the same way as postSmEvent() (issue #291).
         INDI::PropertyNumber exp = property;
-        invokeOnMainThread([this, exp]() { newExp(exp); });
+        invokeOnMainThread([this, exp]()
+        {
+            if (pMachine->isActive("Exposing"))
+                newExp(exp);
+        });
     }
 }
 

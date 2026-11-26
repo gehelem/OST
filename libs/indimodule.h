@@ -10,6 +10,7 @@
 #include <QProcess>
 #include <QSharedPointer>
 #include <QTimer>
+#include <QThread>
 #include <functional>
 
 
@@ -247,6 +248,30 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         void invokeOnMainThread(std::function<void()> fn)
         {
             QMetaObject::invokeMethod(this, std::move(fn), Qt::QueuedConnection);
+        }
+
+        // Issue #294 - same reasoning as invokeOnMainThread() above, for
+        // the rarer case where the caller needs an answer back before it
+        // can decide what to do next (e.g. a state machine's own
+        // isRunning()/isActive(), gating whether a heavy per-frame decode
+        // even starts) rather than just handing work off. Blocks the
+        // calling thread until fn() has actually run on this object's
+        // own thread; a caller already on that thread just gets fn()
+        // called directly (Qt::BlockingQueuedConnection deadlocks
+        // otherwise). Template, so it stays header-only like
+        // invokeOnMainThread() above - not meant to replace the three
+        // existing whole-function bounces further down this file
+        // (ensureSolverProcess/findStars/solveField solve a different
+        // problem, QObject/QSocketNotifier thread affinity, and already
+        // work).
+        template <typename T>
+        T invokeOnMainThreadBlocking(std::function<T()> fn)
+        {
+            if (QThread::currentThread() == thread())
+                return fn();
+            T result{};
+            QMetaObject::invokeMethod(this, [&result, &fn]() { result = fn(); }, Qt::BlockingQueuedConnection);
+            return result;
         }
 
         /* Indi helpers */
