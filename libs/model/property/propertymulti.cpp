@@ -50,7 +50,7 @@ ElementBase* PropertyMulti::getElt(QString pElement)
         qDebug() << label() << " - getElt - element " << pElement << " does not exists.";
         return nullptr;
     }
-    return mElts[pElement];
+    return mElts.value(pElement);
 }
 
 
