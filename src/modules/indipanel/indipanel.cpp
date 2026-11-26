@@ -97,7 +97,7 @@ void IndiPanel::onNewProperty(INDI::Property pOrigProperty)
     // silently dropping every update. This runs once per property, not
     // once per frame like onUpdateProperty's BLOB decode, so moving it
     // whole (including the BLOB case's one-time decode) is cheap.
-    QMetaObject::invokeMethod(this, [this, pOrigProperty]()
+    invokeOnMainThread([this, pOrigProperty]()
     {
         INDI::Property pProperty = pOrigProperty;
         QString dev = pProperty.getDeviceName();
@@ -219,7 +219,7 @@ void IndiPanel::onNewProperty(INDI::Property pOrigProperty)
             }
         }
         createProperty(p);
-    }, Qt::QueuedConnection);
+    });
 }
 void IndiPanel::onUpdateProperty (INDI::Property property)
 {
@@ -300,7 +300,7 @@ void IndiPanel::onUpdateProperty (INDI::Property property)
     }
 
     OST::State newState = OST::IntToState(property.getState());
-    QMetaObject::invokeMethod(this, [this, devpro, values, blobs, write, newState]()
+    invokeOnMainThread([this, devpro, values, blobs, write, newState]()
     {
         OST::PropertyMulti* p = getProperty(devpro);
         if (!p) return;
@@ -315,7 +315,7 @@ void IndiPanel::onUpdateProperty (INDI::Property property)
         }
         /* update state only if needed */
         if (p->state() != newState) p->setState(newState, true);
-    }, Qt::QueuedConnection);
+    });
 }
 
 

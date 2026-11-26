@@ -232,6 +232,23 @@ class IndiModule : public Basemodule, public INDI::BaseClient
 
     protected:
 
+        // Issue #294 - every INDI client callback (newDevice/newProperty/
+        // updateProperty/removeProperty/newBLOB, in this class and every
+        // module overriding its onXxx hooks) runs on this client's own
+        // socket thread, which never runs a Qt event loop. Any model
+        // access/mutation reachable from one of those callbacks needs to
+        // run on this module's own main-thread affinity instead, where
+        // the rest of the model (and the main thread serializing it for
+        // web clients) actually lives. Safe to call from any thread -
+        // fn itself always runs on this object's own thread. Replaces
+        // four independent copies of the same QMetaObject::invokeMethod
+        // one-liner (Focus/Sequencer's own postSmEvent(), two inline
+        // lambdas in updateProperty() below).
+        void invokeOnMainThread(std::function<void()> fn)
+        {
+            QMetaObject::invokeMethod(this, std::move(fn), Qt::QueuedConnection);
+        }
+
         /* Indi helpers */
         bool disconnectIndi(void);
         bool connectAllDevices(void);

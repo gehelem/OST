@@ -242,11 +242,11 @@ void Focus::newBLOB(INDI::PropertyBlob b)
 // happening on the same (main) thread.
 void Focus::postSmEvent(const QString &name)
 {
-    QMetaObject::invokeMethod(this, [this, name]()
+    invokeOnMainThread([this, name]()
     {
         if (pMachine->isRunning())
             pMachine->submitEvent(name);
-    }, Qt::QueuedConnection);
+    });
 }
 
 void Focus::SMAbort()

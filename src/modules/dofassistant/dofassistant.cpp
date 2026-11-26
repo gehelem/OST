@@ -754,13 +754,13 @@ void Dofassistant::updateProperty(INDI::Property property)
             QString(property.getName()) == "FILTER_SLOT" && property.getState() == IPS_OK)
     {
         mWaitingFilter = false;
-        QMetaObject::invokeMethod(this, [this]()
+        invokeOnMainThread([this]()
         {
             std::function<void()> cb = mFilterReadyCallback;
             mFilterReadyCallback = nullptr;
             if (cb)
                 cb();
-        }, Qt::QueuedConnection);
+        });
         return;
     }
 
@@ -778,20 +778,20 @@ void Dofassistant::updateProperty(INDI::Property property)
     if (property.getState() == IPS_ALERT)
     {
         logWarning("dofassistant: camera reported an error, aborting", {});
-        QMetaObject::invokeMethod(this, [this]() { abortRun("Camera error", true); }, Qt::QueuedConnection);
+        invokeOnMainThread([this]() { abortRun("Camera error", true); });
         return;
     }
 
     if (mWaitingCooling && QString(property.getName()) == "CCD_TEMPERATURE" && property.getState() == IPS_OK)
     {
         mWaitingCooling = false;
-        QMetaObject::invokeMethod(this, [this]()
+        invokeOnMainThread([this]()
         {
             std::function<void()> cb = mCoolingReadyCallback;
             mCoolingReadyCallback = nullptr;
             if (cb)
                 cb();
-        }, Qt::QueuedConnection);
+        });
     }
 }
 
@@ -814,8 +814,7 @@ void Dofassistant::newBLOB(INDI::PropertyBlob pblob)
         // newBLOB runs on the INDI client thread - the next calibration
         // decision (possibly another capture request) is queued onto the
         // module's own thread, same reasoning as Navigator's onUpdateProperty.
-        QMetaObject::invokeMethod(this, [this, meanAdu]() { flatCalibrationFrameMeasured(meanAdu); },
-                                   Qt::QueuedConnection);
+        invokeOnMainThread([this, meanAdu]() { flatCalibrationFrameMeasured(meanAdu); });
         return;
     }
 
@@ -841,13 +840,13 @@ void Dofassistant::newBLOB(INDI::PropertyBlob pblob)
     });
 
     Run run = mRun;
-    QMetaObject::invokeMethod(this, [this, run]()
+    invokeOnMainThread([this, run]()
     {
         if (run == Run::DarkOffset)
             darkOffsetFrameSaved();
         else if (run == Run::Flat)
             flatFrameSaved();
-    }, Qt::QueuedConnection);
+    });
 }
 
 void Dofassistant::refreshPreview()

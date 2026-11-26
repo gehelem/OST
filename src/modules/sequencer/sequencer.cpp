@@ -859,11 +859,11 @@ void Sequencer::newBLOB(INDI::PropertyBlob pblob)
 // Safe to call from any thread - see declaration in sequencer.h.
 void Sequencer::postSmEvent(const QString &name, const QString &requiredState)
 {
-    QMetaObject::invokeMethod(this, [this, name, requiredState]()
+    invokeOnMainThread([this, name, requiredState]()
     {
         if (pMachine->isRunning() && (requiredState.isEmpty() || pMachine->isActive(requiredState)))
             pMachine->submitEvent(name);
-    }, Qt::QueuedConnection);
+    });
 }
 
 void Sequencer::SMFindStars()
@@ -1005,7 +1005,7 @@ void Sequencer::updateProperty(INDI::Property property)
         // main thread may be reading at the same time to serialize the
         // store; deferred the same way as postSmEvent() (issue #291).
         INDI::PropertyNumber exp = property;
-        QMetaObject::invokeMethod(this, [this, exp]() { newExp(exp); }, Qt::QueuedConnection);
+        invokeOnMainThread([this, exp]() { newExp(exp); });
     }
 }
 

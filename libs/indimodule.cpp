@@ -723,13 +723,12 @@ void IndiModule::updateProperty (INDI::Property property)
                 QString label = "Exposing " + formatCaptureDuration(elapsed) + " / " + formatCaptureDuration(mCaptureExposureSeconds);
                 // Issue #294 - these writes land on shared ElementBase
                 // objects the main thread may be reading at the same time
-                // to serialize the store; deferred the same way as
-                // postSmEvent() (issue #291), on the main thread only.
-                QMetaObject::invokeMethod(this, [this, pct, label]()
+                // to serialize the store; deferred via invokeOnMainThread().
+                invokeOnMainThread([this, pct, label]()
                 {
                     getEltPrg("captureprogress", "exposureprogress")->setPrgValue(pct, true);
                     getEltPrg("captureprogress", "exposureprogress")->setDynLabel(label, true);
-                }, Qt::QueuedConnection);
+                });
             }
         }
         // CCD1: the standard CCD image BLOB property - same detection
@@ -746,11 +745,11 @@ void IndiModule::updateProperty (INDI::Property property)
             // explicitly (QObject::killTimer: Timers cannot be stopped
             // from another thread).
             QMetaObject::invokeMethod(mCaptureTimeoutTimer, &QTimer::stop, Qt::QueuedConnection);
-            QMetaObject::invokeMethod(this, [this]()
+            invokeOnMainThread([this]()
             {
                 getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
                 getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Idle", true);
-            }, Qt::QueuedConnection);
+            });
         }
     }
 
