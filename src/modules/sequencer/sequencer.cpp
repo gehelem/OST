@@ -1001,7 +1001,11 @@ void Sequencer::updateProperty(INDI::Property property)
             QString(property.getName()) == "CCD_EXPOSURE" &&
             pMachine->isActive("Exposing"))
     {
-        newExp(property);
+        // Issue #294 - newExp() writes to shared ElementBase objects the
+        // main thread may be reading at the same time to serialize the
+        // store; deferred the same way as postSmEvent() (issue #291).
+        INDI::PropertyNumber exp = property;
+        QMetaObject::invokeMethod(this, [this, exp]() { newExp(exp); }, Qt::QueuedConnection);
     }
 }
 
