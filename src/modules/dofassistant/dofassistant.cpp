@@ -5,6 +5,7 @@
 #include <QStorageInfo>
 #include <QDateTime>
 #include <cstring>
+#include <utility>
 
 Dofassistant *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
@@ -769,12 +770,18 @@ void Dofassistant::updateProperty(INDI::Property property)
         return;
     }
 
-    if (mWaitingFilter && property.getDeviceName() == getString("devices", "filter") &&
+    if (property.getDeviceName() == getString("devices", "filter") &&
             QString(property.getName()) == "FILTER_SLOT" && property.getState() == IPS_OK)
     {
-        mWaitingFilter = false;
+        // Issue #294 - mWaitingFilter is also written from abortRun()
+        // (main thread); check-and-clear it and the callback it gates are
+        // moved together onto the main thread instead of touching it
+        // directly from here.
         invokeOnMainThread([this]()
         {
+            if (!mWaitingFilter)
+                return;
+            mWaitingFilter = false;
             std::function<void()> cb = mFilterReadyCallback;
             mFilterReadyCallback = nullptr;
             if (cb)
@@ -783,8 +790,6 @@ void Dofassistant::updateProperty(INDI::Property property)
         return;
     }
 
-    if (mRun == Run::None)
-        return;
     if (QString(property.getDeviceName()) != getString("devices", "camera"))
         return;
 
@@ -797,15 +802,29 @@ void Dofassistant::updateProperty(INDI::Property property)
     if (property.getState() == IPS_ALERT)
     {
         logWarning("dofassistant: camera reported an error, aborting", {});
-        invokeOnMainThread([this]() { abortRun("Camera error", true); });
+        // Issue #294 - mRun is also written from onExternalEvent()/
+        // startDarkOffset()/startFlat()/flatCalibrationFrameMeasured()
+        // (main thread); check it and react as one step there instead of
+        // reading it directly from this (INDI) thread.
+        invokeOnMainThread([this]()
+        {
+            if (mRun != Run::None)
+                abortRun("Camera error", true);
+        });
         return;
     }
 
-    if (mWaitingCooling && QString(property.getName()) == "CCD_TEMPERATURE" && property.getState() == IPS_OK)
+    if (QString(property.getName()) == "CCD_TEMPERATURE" && property.getState() == IPS_OK)
     {
-        mWaitingCooling = false;
+        // Issue #294 - mWaitingCooling/mRun are also written from the main
+        // thread; check-and-clear them and the callback they gate are
+        // moved together onto the main thread instead of touching them
+        // directly from here.
         invokeOnMainThread([this]()
         {
+            if (mRun == Run::None || !mWaitingCooling)
+                return;
+            mWaitingCooling = false;
             std::function<void()> cb = mCoolingReadyCallback;
             mCoolingReadyCallback = nullptr;
             if (cb)
@@ -816,13 +835,28 @@ void Dofassistant::updateProperty(INDI::Property property)
 
 void Dofassistant::newBLOB(INDI::PropertyBlob pblob)
 {
-    if (mRun == Run::None)
-        return;
     if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
         return;
 
+    // Issue #294 - mRun/mCalibrating are also written from the main
+    // thread (onExternalEvent()/startDarkOffset()/startFlat()/
+    // flatCalibrationFrameMeasured()/abortRun()); read them as one step
+    // there instead of touching them directly from this (INDI) thread,
+    // same reasoning as focus.cpp/sequencer.cpp/navigator.cpp/guider.cpp's
+    // own newBLOB() guards. The heavy decode below still runs on this
+    // thread.
+    std::pair<Run, bool> runState = invokeOnMainThreadBlocking<std::pair<Run, bool>>([this]()
+    {
+        return std::make_pair(mRun, mCalibrating);
+    });
+    Run run = runState.first;
+    bool calibrating = runState.second;
+
+    if (run == Run::None)
+        return;
+
     // Calibration test shots (flats only): measured, never saved/counted.
-    if (mRun == Run::Flat && mCalibrating)
+    if (run == Run::Flat && calibrating)
     {
         double meanAdu = 0.0;
         loadImageFromBlob(pblob, 64, [this, &meanAdu]()
@@ -858,7 +892,6 @@ void Dofassistant::newBLOB(INDI::PropertyBlob pblob)
         }
     });
 
-    Run run = mRun;
     invokeOnMainThread([this, run]()
     {
         if (run == Run::DarkOffset)
@@ -882,5 +915,12 @@ void Dofassistant::refreshPreview()
 
     OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
-    getEltImg("image", "image")->setValue(dta, true);
+    // Issue #294 - called from both the main thread (onStretchModeChanged())
+    // and this module's own INDI thread (newBLOB()'s loadImageFromBlob
+    // afterLoad) - only the final model write needs deferring onto the
+    // main thread, the decode/jpeg save above stays where it runs.
+    invokeOnMainThread([this, dta]()
+    {
+        getEltImg("image", "image")->setValue(dta, true);
+    });
 }
