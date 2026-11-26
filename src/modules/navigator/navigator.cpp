@@ -278,23 +278,43 @@ void Navigator::refreshPreview()
     OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
     dta.isSolved = false;
-    getEltImg("image", "image")->setValue(dta, true);
+    // Issue #294 - called from both the main thread (onStretchModeChanged())
+    // and this module's own INDI thread (newBLOB()'s loadImageFromBlob
+    // afterLoad) - only the final model write needs deferring onto the
+    // main thread, the decode/jpeg save above stays where it runs.
+    invokeOnMainThread([this, dta]()
+    {
+        getEltImg("image", "image")->setValue(dta, true);
+    });
 }
 
 void Navigator::newBLOB(INDI::PropertyBlob pblob)
 {
-    if (
-        (QString(pblob.getDeviceName()) == getString("devices", "camera")) && (mState != "idle")
-    )
-    {
-        getProperty("actions")->setState(OST::Idle, true);
-        loadImageFromBlob(pblob, 64, [this]()
-        {
-            refreshPreview();
-        });
+    if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
+        return;
 
-        emit newImage();
-    }
+    // Issue #294 - mState is also written from onExternalEvent()/
+    // OnSucessSolve()/OnFailSolve()/doCapture() (main thread); read it and
+    // flip the actions property's state as one step there instead of
+    // touching them directly from this (INDI) thread, same reasoning as
+    // focus.cpp/sequencer.cpp/guider.cpp's own newBLOB() guards. The heavy
+    // decode below still runs on this thread.
+    bool centering = invokeOnMainThreadBlocking<bool>([this]()
+    {
+        bool running = (mState != "idle");
+        if (running)
+            getProperty("actions")->setState(OST::Idle, true);
+        return running;
+    });
+    if (!centering)
+        return;
+
+    loadImageFromBlob(pblob, 64, [this]()
+    {
+        refreshPreview();
+    });
+
+    emit newImage();
 }
 void Navigator::OnNewImage()
 {
@@ -363,11 +383,20 @@ void Navigator::onUpdateProperty(INDI::Property property)
 
     if (property.getDeviceName() == getString("devices", "filter") &&
             QString(property.getName()) == "FILTER_SLOT" &&
-            property.getState() == IPS_OK &&
-            mWaitingFilter)
+            property.getState() == IPS_OK)
     {
-        mWaitingFilter = false;
-        doCapture();
+        // Issue #294 - mWaitingFilter is also written from
+        // switchFilterIfNeeded() (main thread); check-and-clear it and the
+        // doCapture() it gates (itself full of model writes) are moved
+        // together onto the main thread instead of touching it directly
+        // from here.
+        invokeOnMainThread([this]()
+        {
+            if (!mWaitingFilter)
+                return;
+            mWaitingFilter = false;
+            doCapture();
+        });
         return;
     }
 
@@ -395,9 +424,14 @@ void Navigator::onUpdateProperty(INDI::Property property)
         auto *lonW = prop.isValid() ? prop.findWidgetByName("LONG") : nullptr;
         if (altW && latW && lonW)
         {
-            getEltFloat("gpslocation", "alt")->setValue(altW->value, false);
-            getEltFloat("gpslocation", "lat")->setValue(latW->value, false);
-            getEltFloat("gpslocation", "lon")->setValue(lonW->value, true);
+            double alt = altW->value, lat = latW->value, lon = lonW->value;
+            // Issue #294 - defer the model write onto the main thread.
+            invokeOnMainThread([this, alt, lat, lon]()
+            {
+                getEltFloat("gpslocation", "alt")->setValue(alt, false);
+                getEltFloat("gpslocation", "lat")->setValue(lat, false);
+                getEltFloat("gpslocation", "lon")->setValue(lon, true);
+            });
         }
         else logWarning("GEOGRAPHIC_COORD update missing ELEV/LAT/LONG widget, skipping");
     }
@@ -416,9 +450,13 @@ void Navigator::onUpdateProperty(INDI::Property property)
             QString strdt = utcW->text;
             QString offset = offsetW->text;
             dt = dt.fromString(strdt, Qt::ISODate);
-            getEltDate("gpstime", "date")->setValue(dt.date(), false);
-            getEltTime("gpstime", "time")->setValue(dt.time(), false);
-            getEltFloat("gpstime", "offset")->setValue(offset.toFloat(), true);
+            // Issue #294 - defer the model write onto the main thread.
+            invokeOnMainThread([this, dt, offset]()
+            {
+                getEltDate("gpstime", "date")->setValue(dt.date(), false);
+                getEltTime("gpstime", "time")->setValue(dt.time(), false);
+                getEltFloat("gpstime", "offset")->setValue(offset.toFloat(), true);
+            });
         }
         else logWarning("TIME_UTC update missing UTC/OFFSET widget, skipping");
     }
@@ -426,20 +464,25 @@ void Navigator::onUpdateProperty(INDI::Property property)
         (property.getDeviceName() == getString("devices", "mount"))
         &&  (property.getName()   == std::string("EQUATORIAL_EOD_COORD"))
         &&  (property.getState() != IPS_BUSY)
-        && mState == "running"
     )
     {
-
-        if (mWaitingSlew)
+        // Issue #294 - mState/mWaitingSlew are also written from
+        // onExternalEvent()/correctOffset() (main thread); the whole
+        // check-and-react below is moved there as one step instead of
+        // reading them directly from this (INDI) thread. Not every driver
+        // settles a finished goto on IPS_OK - OnStep's own EqNP goes BUSY
+        // -> IDLE whenever tracking isn't resumed after the slew, never
+        // touching OK. "no longer BUSY" is the only state transition every
+        // driver agrees on; IPS_ALERT is kept separate below since it
+        // means the mount reported an actual goto failure (e.g. a limit
+        // stop), not a plain finish.
+        auto st = property.getState();
+        invokeOnMainThread([this, st]()
         {
+            if (mState != "running" || !mWaitingSlew)
+                return;
             mWaitingSlew = false;
-            // Not every driver settles a finished goto on IPS_OK - OnStep's
-            // own EqNP goes BUSY -> IDLE whenever tracking isn't resumed
-            // after the slew, never touching OK. "no longer BUSY" is the
-            // only state transition every driver agrees on; IPS_ALERT is
-            // kept separate below since it means the mount reported an
-            // actual goto failure (e.g. a limit stop), not a plain finish.
-            if (property.getState() == IPS_ALERT)
+            if (st == IPS_ALERT)
             {
                 logError("Slew failed - mount reported an error");
                 getProperty("actions")->setState(OST::Error, true);
@@ -452,16 +495,9 @@ void Navigator::onUpdateProperty(INDI::Property property)
             else
             {
                 logInfo("Slew finished");
-                // onUpdateProperty() runs on the module's own INDI client
-                // thread (see indimodule.cpp's CCD1/mCaptureTimeoutTimer
-                // comment) - Shoot() ends up starting mCaptureTimeoutTimer,
-                // which lives on the main thread, so a plain call here hits
-                // the same cross-thread violation already fixed on the
-                // stop() side (QObject::startTimer: Timers cannot be started
-                // from another thread).
-                QMetaObject::invokeMethod(this, &Navigator::Shoot, Qt::QueuedConnection);
+                Shoot();
             }
-        }
+        });
     }
 }
 void Navigator::Shoot()
@@ -952,23 +988,32 @@ void Navigator::addTargeToPlanner()
 
 void Navigator::refreshFilterLov()
 {
-    // Always clear first: a filter device that was unassigned or went
-    // invalid must not leave stale filter names in the LOV (same reasoning
-    // as sequencer.cpp's own refreshFilterLov()).
-    getEltInt("filter", "index")->lovClear();
-
-    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-    if (!dp.isValid())
-        return;
-
-    INDI::PropertyText txt = dp.getText("FILTER_NAME");
-    if (!txt.isValid())
-        return;
-
-    for (unsigned int i = 0; i < txt.count(); i++)
+    // Issue #294 - called from this module's own INDI thread (onNewProperty()/
+    // onUpdateProperty()) as well as the main thread (onExternalEvent()) -
+    // the whole body is deferred unconditionally, same reasoning as
+    // IndiModule::refreshDeviceslovs(). lovClear()/lovAdd() mutate the
+    // element directly, with no synchronization against the main thread's
+    // own concurrent JSON serialization of that same element.
+    invokeOnMainThread([this]()
     {
-        // INDI FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's
-        // i-th (0-based) text element.
-        getEltInt("filter", "index")->lovAdd((int)(i + 1), txt[i].getText());
-    }
+        // Always clear first: a filter device that was unassigned or went
+        // invalid must not leave stale filter names in the LOV (same reasoning
+        // as sequencer.cpp's own refreshFilterLov()).
+        getEltInt("filter", "index")->lovClear();
+
+        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+        if (!dp.isValid())
+            return;
+
+        INDI::PropertyText txt = dp.getText("FILTER_NAME");
+        if (!txt.isValid())
+            return;
+
+        for (unsigned int i = 0; i < txt.count(); i++)
+        {
+            // INDI FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's
+            // i-th (0-based) text element.
+            getEltInt("filter", "index")->lovAdd((int)(i + 1), txt[i].getText());
+        }
+    });
 }
