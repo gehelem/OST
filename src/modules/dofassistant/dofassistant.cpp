@@ -616,22 +616,31 @@ void Dofassistant::requestFilter(int slot, std::function<void()> onReady)
 
 void Dofassistant::refreshFilterLov()
 {
-    // Always clear first: a filter device that was unassigned or went
-    // invalid must not leave stale filter names in the LOV - display only,
-    // on the read-only "liveflatsequence" grid.
-    getEltInt("liveflatsequence", "filter")->lovClear();
+    // Issue #294 - called from this module's own INDI thread (onNewProperty()/
+    // updateProperty()); the whole body is deferred unconditionally, same
+    // reasoning as navigator.cpp/sequencer.cpp's own refreshFilterLov().
+    // lovClear()/lovAdd() mutate the element directly, with no
+    // synchronization against the main thread's own concurrent JSON
+    // serialization of that same element.
+    invokeOnMainThread([this]()
+    {
+        // Always clear first: a filter device that was unassigned or went
+        // invalid must not leave stale filter names in the LOV - display only,
+        // on the read-only "liveflatsequence" grid.
+        getEltInt("liveflatsequence", "filter")->lovClear();
 
-    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-    if (!dp.isValid())
-        return;
+        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+        if (!dp.isValid())
+            return;
 
-    INDI::PropertyText txt = dp.getText("FILTER_NAME");
-    if (!txt.isValid())
-        return;
+        INDI::PropertyText txt = dp.getText("FILTER_NAME");
+        if (!txt.isValid())
+            return;
 
-    // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
-    for (int i = 0; i < txt.count(); i++)
-        getEltInt("liveflatsequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+        // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
+        for (int i = 0; i < txt.count(); i++)
+            getEltInt("liveflatsequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+    });
 }
 
 // Rebuilds "flatfilters" (one on/off switch per filter wheel slot) from
@@ -641,33 +650,43 @@ void Dofassistant::refreshFilterLov()
 // filter that is still present at the same slot keeps its selection.
 void Dofassistant::refreshFlatFilterSwitches()
 {
-    OST::PropertyMulti *pm = getProperty("flatfilters");
-
-    QMap<int, bool> previousSelection;
-    for (const QString &key : pm->getElts()->keys())
-        previousSelection[key.mid(4).toInt()] = getBool("flatfilters", key);
-    for (const QString &key : pm->getElts()->keys())
-        pm->deleteElt(key);
-
-    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-    if (!dp.isValid())
-        return;
-
-    INDI::PropertyText txt = dp.getText("FILTER_NAME");
-    if (!txt.isValid())
-        return;
-
-    // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
-    for (int i = 0; i < txt.count(); i++)
+    // Issue #294 - called from this module's own INDI thread (onNewProperty()/
+    // updateProperty()); the whole body is deferred unconditionally. Beyond
+    // the plain model-write race, this one also calls `new OST::ElementBool`
+    // - PropertyMulti/ElementBase take their Qt thread affinity from
+    // whichever thread calls `new` on them, and need that to be the main
+    // thread, not this INDI client's own socket thread (no Qt event loop
+    // there - see invokeOnMainThread()'s own comment in indimodule.h).
+    invokeOnMainThread([this]()
     {
-        int slot = i + 1;
-        QString key = "slot" + QString::number(slot);
-        OST::ElementBool *b = new OST::ElementBool(key, txt[i].getText(), QString::number(slot), "");
-        b->setAutoUpdate(true);
-        b->setDirectEdit(true);
-        b->setValue(previousSelection.value(slot, false), false);
-        pm->addElt(b);
-    }
+        OST::PropertyMulti *pm = getProperty("flatfilters");
+
+        QMap<int, bool> previousSelection;
+        for (const QString &key : pm->getElts()->keys())
+            previousSelection[key.mid(4).toInt()] = getBool("flatfilters", key);
+        for (const QString &key : pm->getElts()->keys())
+            pm->deleteElt(key);
+
+        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+        if (!dp.isValid())
+            return;
+
+        INDI::PropertyText txt = dp.getText("FILTER_NAME");
+        if (!txt.isValid())
+            return;
+
+        // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
+        for (int i = 0; i < txt.count(); i++)
+        {
+            int slot = i + 1;
+            QString key = "slot" + QString::number(slot);
+            OST::ElementBool *b = new OST::ElementBool(key, txt[i].getText(), QString::number(slot), "");
+            b->setAutoUpdate(true);
+            b->setDirectEdit(true);
+            b->setValue(previousSelection.value(slot, false), false);
+            pm->addElt(b);
+        }
+    });
 }
 
 void Dofassistant::abortRun(const QString &reason, bool isError)
