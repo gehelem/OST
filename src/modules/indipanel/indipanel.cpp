@@ -78,7 +78,10 @@ void IndiPanel::onRemoveDevice(INDI::BaseDevice dp)
     {
         if (strcmp(dp.getDeviceName(), getProperty(key)->level1().toStdString().c_str()) == 0)
         {
-            deleteOstProperty(key);
+            // Issue #294 - deferred, same reasoning as IndiModule::
+            // removeProperty()'s own deleteOstProperty() calls: never run
+            // ahead of an update already posted for this same property.
+            invokeOnMainThread([this, key]() { deleteOstProperty(key); });
         }
     }
 }
@@ -327,7 +330,8 @@ void IndiPanel::onRemoveProperty(INDI::Property property)
     QString pro = property.getName();
     QString devpro = dev + pro;
     //BOOST_LOG_TRIVIAL(debug) << "indi remove property " << devpro.toStdString();
-    deleteOstProperty(devpro);
+    // Issue #294 - deferred, same reasoning as onRemoveDevice() above.
+    invokeOnMainThread([this, devpro]() { deleteOstProperty(devpro); });
 }
 
 void IndiPanel::newMessage     (INDI::BaseDevice dp, int messageID)
