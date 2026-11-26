@@ -759,7 +759,6 @@ void Inspector::OnSucessSEP()
     p2.setPen(QPen(Qt::blue, 10));
     for( FITSImage::Star s : _solver.stars )
     {
-        QPainter p2;
         int x = s.x;
         int y = s.y;
         int hfr = s.HFR;
