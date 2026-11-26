@@ -256,7 +256,15 @@ void Stacker::updateProperty(INDI::Property property)
 
 void Stacker::newBLOB(INDI::PropertyBlob pblob)
 {
-    if (!mRunning)
+    // Issue #294 - mRunning is also written from play()/pause()/stop()
+    // (main thread); read it as one step via invokeOnMainThreadBlocking
+    // instead of reading it directly from this (INDI) thread, same
+    // pattern as every other module's own newBLOB() guard.
+    bool running = invokeOnMainThreadBlocking<bool>([this]()
+    {
+        return mRunning;
+    });
+    if (!running)
     {
         return;
     }
