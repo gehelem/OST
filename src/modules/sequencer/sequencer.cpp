@@ -1405,32 +1405,41 @@ void Sequencer::setupOutputFolder()
 
 void Sequencer::refreshFilterLov()
 {
-    // Always clear first: a filter device that was unassigned or went
-    // invalid must not leave stale filter names in the LOV (mCurrentFilter
-    // must fall back to empty, not resolve to a phantom stale entry).
-    // Shared by "sequence" (per-line filter), "focusprofiles" (per-filter
-    // focus profile override) and "livesequence" (read-only run-time copy
-    // of "sequence", issue #241) — same physical filter wheel, same LOV.
-    getEltInt("sequence", "filter")->lovClear();
-    getEltInt("focusprofiles", "filter")->lovClear();
-    getEltInt("livesequence", "filter")->lovClear();
-
-    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-    if (!dp.isValid())
-        return;
-
-    INDI::PropertyText txt = dp.getText("FILTER_NAME");
-    if (!txt.isValid())
-        return;
-
-    for (unsigned int i = 0; i < txt.count(); i++)
+    // Issue #294 - called from this module's own INDI thread (newProperty()/
+    // updateProperty()) as well as the main thread (onExternalEvent()) -
+    // the whole body is deferred unconditionally, same reasoning as
+    // IndiModule::refreshDeviceslovs(). lovClear()/lovAdd() mutate the
+    // element directly, with no synchronization against the main thread's
+    // own concurrent JSON serialization of that same element.
+    invokeOnMainThread([this]()
     {
-        // INDI FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's
-        // i-th (0-based) text element.
-        getEltInt("sequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
-        getEltInt("focusprofiles", "filter")->lovAdd((int)(i + 1), txt[i].getText());
-        getEltInt("livesequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
-    }
+        // Always clear first: a filter device that was unassigned or went
+        // invalid must not leave stale filter names in the LOV (mCurrentFilter
+        // must fall back to empty, not resolve to a phantom stale entry).
+        // Shared by "sequence" (per-line filter), "focusprofiles" (per-filter
+        // focus profile override) and "livesequence" (read-only run-time copy
+        // of "sequence", issue #241) — same physical filter wheel, same LOV.
+        getEltInt("sequence", "filter")->lovClear();
+        getEltInt("focusprofiles", "filter")->lovClear();
+        getEltInt("livesequence", "filter")->lovClear();
+
+        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+        if (!dp.isValid())
+            return;
+
+        INDI::PropertyText txt = dp.getText("FILTER_NAME");
+        if (!txt.isValid())
+            return;
+
+        for (unsigned int i = 0; i < txt.count(); i++)
+        {
+            // INDI FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's
+            // i-th (0-based) text element.
+            getEltInt("sequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+            getEltInt("focusprofiles", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+            getEltInt("livesequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+        }
+    });
 }
 
 QString Sequencer::formatDuration(double seconds)
