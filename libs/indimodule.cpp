@@ -647,12 +647,18 @@ void IndiModule::updateProperty (INDI::Property property)
         refreshDeviceslovs();
     }
 
+    // Issue #294 - the actual write onto the shared PropertyMulti in each
+    // of these three blocks is deferred onto the main thread, same as
+    // createMountControlProperties() defers that property's own
+    // construction - getProperty() is re-resolved fresh once the deferred
+    // lambda actually runs rather than capturing the raw pointer, so a
+    // concurrent delete (removeProperty(), also deferred below) can never
+    // leave it dangling.
     QString mountMatchedName;
     if (isMountControlProperty(property, mountMatchedName))
     {
         QString devpro = mountMatchedName;
-        OST::PropertyMulti* p = getStore().value(devpro);
-        if (p)
+        if (getStore().contains(devpro))
         {
             QVariantMap values;
             INDI::PropertySwitch s = property;
@@ -661,9 +667,14 @@ void IndiModule::updateProperty (INDI::Property property)
                 for (unsigned int i = 0; i < s.count(); i++) values[s[i].getName()] = (s[i].s == ISS_ON);
             else if (n.isValid())
                 for (unsigned int i = 0; i < n.count(); i++) values[n[i].getName()] = n[i].getValue();
-            if (!values.isEmpty()) p->setAll(values);
             OST::State newState = OST::IntToState(property.getState());
-            if (p->state() != newState) p->setState(newState, true);
+            invokeOnMainThread([this, devpro, values, newState]()
+            {
+                OST::PropertyMulti* p = getProperty(devpro);
+                if (!p) return;
+                if (!values.isEmpty()) p->setAll(values);
+                if (p->state() != newState) p->setState(newState, true);
+            });
         }
     }
 
@@ -671,8 +682,7 @@ void IndiModule::updateProperty (INDI::Property property)
     if (isFocusControlProperty(property, focusMatchedName))
     {
         QString devpro = focusMatchedName;
-        OST::PropertyMulti* p = getStore().value(devpro);
-        if (p)
+        if (getStore().contains(devpro))
         {
             QVariantMap values;
             INDI::PropertySwitch s = property;
@@ -681,9 +691,14 @@ void IndiModule::updateProperty (INDI::Property property)
                 for (unsigned int i = 0; i < s.count(); i++) values[s[i].getName()] = (s[i].s == ISS_ON);
             else if (n.isValid())
                 for (unsigned int i = 0; i < n.count(); i++) values[n[i].getName()] = n[i].getValue();
-            if (!values.isEmpty()) p->setAll(values);
             OST::State newState = OST::IntToState(property.getState());
-            if (p->state() != newState) p->setState(newState, true);
+            invokeOnMainThread([this, devpro, values, newState]()
+            {
+                OST::PropertyMulti* p = getProperty(devpro);
+                if (!p) return;
+                if (!values.isEmpty()) p->setAll(values);
+                if (p->state() != newState) p->setState(newState, true);
+            });
         }
     }
 
@@ -691,8 +706,7 @@ void IndiModule::updateProperty (INDI::Property property)
     if (isCameraControlProperty(property, cameraMatchedName))
     {
         QString devpro = cameraMatchedName;
-        OST::PropertyMulti* p = getStore().value(devpro);
-        if (p)
+        if (getStore().contains(devpro))
         {
             QVariantMap values;
             INDI::PropertySwitch s = property;
@@ -701,9 +715,14 @@ void IndiModule::updateProperty (INDI::Property property)
                 for (unsigned int i = 0; i < s.count(); i++) values[s[i].getName()] = (s[i].s == ISS_ON);
             else if (n.isValid())
                 for (unsigned int i = 0; i < n.count(); i++) values[n[i].getName()] = n[i].getValue();
-            if (!values.isEmpty()) p->setAll(values);
             OST::State newState = OST::IntToState(property.getState());
-            if (p->state() != newState) p->setState(newState, true);
+            invokeOnMainThread([this, devpro, values, newState]()
+            {
+                OST::PropertyMulti* p = getProperty(devpro);
+                if (!p) return;
+                if (!values.isEmpty()) p->setAll(values);
+                if (p->state() != newState) p->setState(newState, true);
+            });
         }
     }
 
@@ -719,10 +738,16 @@ void IndiModule::updateProperty (INDI::Property property)
             if (expW && mCaptureExposureSeconds > 0.0)
             {
                 double elapsed = mCaptureExposureSeconds - expW->value;
-                getEltPrg("captureprogress", "exposureprogress")->setPrgValue(
-                    100.0 * elapsed / mCaptureExposureSeconds, true);
-                getEltPrg("captureprogress", "exposureprogress")->setDynLabel(
-                    "Exposing " + formatCaptureDuration(elapsed) + " / " + formatCaptureDuration(mCaptureExposureSeconds), true);
+                double pct = 100.0 * elapsed / mCaptureExposureSeconds;
+                QString label = "Exposing " + formatCaptureDuration(elapsed) + " / " + formatCaptureDuration(mCaptureExposureSeconds);
+                // Issue #294 - these writes land on shared ElementBase
+                // objects the main thread may be reading at the same time
+                // to serialize the store; deferred via invokeOnMainThread().
+                invokeOnMainThread([this, pct, label]()
+                {
+                    getEltPrg("captureprogress", "exposureprogress")->setPrgValue(pct, true);
+                    getEltPrg("captureprogress", "exposureprogress")->setDynLabel(label, true);
+                });
             }
         }
         // CCD1: the standard CCD image BLOB property - same detection
@@ -739,8 +764,11 @@ void IndiModule::updateProperty (INDI::Property property)
             // explicitly (QObject::killTimer: Timers cannot be stopped
             // from another thread).
             QMetaObject::invokeMethod(mCaptureTimeoutTimer, &QTimer::stop, Qt::QueuedConnection);
-            getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
-            getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Idle", true);
+            invokeOnMainThread([this]()
+            {
+                getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+                getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Idle", true);
+            });
         }
     }
 
@@ -749,13 +777,27 @@ void IndiModule::updateProperty (INDI::Property property)
 void IndiModule::removeProperty(INDI::Property property)
 {
     //logDebug("IndiModule::removeProperty %1 %2", {property.getDeviceName(), property.getName()});
+    // Issue #294 - deleteOstProperty() destroys the PropertyMulti (and
+    // cascades to its elements) with no protection against a queued
+    // event elsewhere still carrying that same pointer; deferred onto
+    // the main thread, same queue as the writes above, so it cannot run
+    // ahead of an update already posted for this property.
     QString matchedName;
     if (isMountControlProperty(property, matchedName))
-        deleteOstProperty(matchedName);
+    {
+        QString name = matchedName;
+        invokeOnMainThread([this, name]() { deleteOstProperty(name); });
+    }
     if (isFocusControlProperty(property, matchedName))
-        deleteOstProperty(matchedName);
+    {
+        QString name = matchedName;
+        invokeOnMainThread([this, name]() { deleteOstProperty(name); });
+    }
     if (isCameraControlProperty(property, matchedName))
-        deleteOstProperty(matchedName);
+    {
+        QString name = matchedName;
+        invokeOnMainThread([this, name]() { deleteOstProperty(name); });
+    }
     onRemoveProperty(property);
 }
 // Issue #276 - CCD1 never arrived within exposure duration + 5s margin.
@@ -1100,12 +1142,23 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     {
         mCaptureDeviceName = deviceName;
         mCaptureExposureSeconds = wexpose;
-        getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
-        getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Preparing", true);
-        // +5s: margin over the exposure itself, not a guess at transfer
-        // time on top of it - a real BLOB transfer is seconds at most
-        // even on a slow link, nowhere near worth padding further.
-        mCaptureTimeoutTimer->start(qRound((wexpose + 5.0) * 1000.0));
+        // Issue #294 - requestCapture() can itself be reached from an
+        // INDI thread (e.g. Navigator::doCapture(), called from its own
+        // onUpdateProperty()), same as the matching ->stop() call in
+        // updateProperty() already had to be marshalled for exactly this
+        // reason (QObject::killTimer/startTimer: not callable from
+        // another thread) - mCaptureTimeoutTimer->start() needs the same
+        // treatment, and the two elements below are shared model objects.
+        invokeOnMainThread([this, wexpose]()
+        {
+            getEltPrg("captureprogress", "exposureprogress")->setPrgValue(0.0, false);
+            getEltPrg("captureprogress", "exposureprogress")->setDynLabel("Preparing", true);
+            // +5s: margin over the exposure itself, not a guess at
+            // transfer time on top of it - a real BLOB transfer is
+            // seconds at most even on a slow link, nowhere near worth
+            // padding further.
+            mCaptureTimeoutTimer->start(qRound((wexpose + 5.0) * 1000.0));
+        });
     }
 
     INDI::BaseDevice dp = getDevice(deviceName.toStdString().c_str());
@@ -1527,70 +1580,83 @@ void IndiModule::OnAfterIndiConnectIndiTimer()
 }
 bool IndiModule::refreshDeviceslovs()
 {
-    getGlovString("DRIVER_INTERFACE-GENERAL_INTERFACE")->lovClear();
-    getGlovString("DRIVER_INTERFACE-CCD_INTERFACE")->lovClear();
-    getGlovString("DRIVER_INTERFACE-TELESCOPE_INTERFACE")->lovClear();
-    getGlovString("DRIVER_INTERFACE-GUIDER_INTERFACE")->lovClear();
-    getGlovString("DRIVER_INTERFACE-FOCUSER_INTERFACE")->lovClear();
-    getGlovString("DRIVER_INTERFACE-FILTER_INTERFACE")->lovClear();
-    getGlovString("DRIVER_INTERFACE-GPS_INTERFACE")->lovClear();
-    getGlovString("DRIVER_INTERFACE-WEATHER_INTERFACE")->lovClear();
-    getGlovString("DRIVER_INTERFACE-DOME_INTERFACE")->lovClear();
-    getGlovString("DRIVER_INTERFACE-AUX_INTERFACE")->lovClear();
-
-    // Not connected at all right now - nothing can be meaningfully
-    // "connected" regardless of whatever getDevices() still caches from
-    // before a server-side disconnect (issue #273, serverDisconnected()
-    // above relies on this to actually clear the slate).
-    if (!isServerConnected())
-        return true;
-
-    std::vector<INDI::BaseDevice> devs = getDevices();
-    for(std::size_t i = 0; i < devs.size(); i++)
+    // Issue #294 - called from both the INDI client thread (newDevice/
+    // removeDevice/serverDisconnected/updateProperty) and the main thread
+    // (onExternalEvent, OnAfterIndiConnectIndiTimer): the LovString
+    // objects below are created once in this module's own constructor
+    // (main-thread affinity already correct), but lovClear()/lovAdd() are
+    // plain writes with no synchronization against the main thread's own
+    // JSON serialization. Deferring unconditionally, even when already
+    // called from the main thread, keeps this one function safe from
+    // either caller without duplicating it.
+    invokeOnMainThread([this]()
     {
-        QString d = devs[i].getDeviceName();
-        if (devs[i].isConnected())
-        {
-            getGlovString("DRIVER_INTERFACE-GENERAL_INTERFACE")->lovAdd(d, d);
+        getGlovString("DRIVER_INTERFACE-GENERAL_INTERFACE")->lovClear();
+        getGlovString("DRIVER_INTERFACE-CCD_INTERFACE")->lovClear();
+        getGlovString("DRIVER_INTERFACE-TELESCOPE_INTERFACE")->lovClear();
+        getGlovString("DRIVER_INTERFACE-GUIDER_INTERFACE")->lovClear();
+        getGlovString("DRIVER_INTERFACE-FOCUSER_INTERFACE")->lovClear();
+        getGlovString("DRIVER_INTERFACE-FILTER_INTERFACE")->lovClear();
+        getGlovString("DRIVER_INTERFACE-GPS_INTERFACE")->lovClear();
+        getGlovString("DRIVER_INTERFACE-WEATHER_INTERFACE")->lovClear();
+        getGlovString("DRIVER_INTERFACE-DOME_INTERFACE")->lovClear();
+        getGlovString("DRIVER_INTERFACE-AUX_INTERFACE")->lovClear();
 
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::CCD_INTERFACE)
+        // Not connected at all right now - nothing can be meaningfully
+        // "connected" regardless of whatever getDevices() still caches
+        // from before a server-side disconnect (issue #273,
+        // serverDisconnected() above relies on this to actually clear
+        // the slate).
+        if (!isServerConnected())
+            return;
+
+        std::vector<INDI::BaseDevice> devs = getDevices();
+        for(std::size_t i = 0; i < devs.size(); i++)
+        {
+            QString d = devs[i].getDeviceName();
+            if (devs[i].isConnected())
             {
-                getGlovString("DRIVER_INTERFACE-CCD_INTERFACE")->lovAdd(d, d);
-            }
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::TELESCOPE_INTERFACE)
-            {
-                getGlovString("DRIVER_INTERFACE-TELESCOPE_INTERFACE")->lovAdd(d, d);
-            }
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::GUIDER_INTERFACE)
-            {
-                getGlovString("DRIVER_INTERFACE-GUIDER_INTERFACE")->lovAdd(d, d);
-            }
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::FOCUSER_INTERFACE)
-            {
-                getGlovString("DRIVER_INTERFACE-FOCUSER_INTERFACE")->lovAdd(d, d);
-            }
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::FILTER_INTERFACE)
-            {
-                getGlovString("DRIVER_INTERFACE-FILTER_INTERFACE")->lovAdd(d, d);
-            }
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::GPS_INTERFACE)
-            {
-                getGlovString("DRIVER_INTERFACE-GPS_INTERFACE")->lovAdd(d, d);
-            }
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::WEATHER_INTERFACE)
-            {
-                getGlovString("DRIVER_INTERFACE-WEATHER_INTERFACE")->lovAdd(d, d);
-            }
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::DOME_INTERFACE)
-            {
-                getGlovString("DRIVER_INTERFACE-DOME_INTERFACE")->lovAdd(d, d);
-            }
-            if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::AUX_INTERFACE)
-            {
-                getGlovString("DRIVER_INTERFACE-AUX_INTERFACE")->lovAdd(d, d);
+                getGlovString("DRIVER_INTERFACE-GENERAL_INTERFACE")->lovAdd(d, d);
+
+                if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::CCD_INTERFACE)
+                {
+                    getGlovString("DRIVER_INTERFACE-CCD_INTERFACE")->lovAdd(d, d);
+                }
+                if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::TELESCOPE_INTERFACE)
+                {
+                    getGlovString("DRIVER_INTERFACE-TELESCOPE_INTERFACE")->lovAdd(d, d);
+                }
+                if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::GUIDER_INTERFACE)
+                {
+                    getGlovString("DRIVER_INTERFACE-GUIDER_INTERFACE")->lovAdd(d, d);
+                }
+                if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::FOCUSER_INTERFACE)
+                {
+                    getGlovString("DRIVER_INTERFACE-FOCUSER_INTERFACE")->lovAdd(d, d);
+                }
+                if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::FILTER_INTERFACE)
+                {
+                    getGlovString("DRIVER_INTERFACE-FILTER_INTERFACE")->lovAdd(d, d);
+                }
+                if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::GPS_INTERFACE)
+                {
+                    getGlovString("DRIVER_INTERFACE-GPS_INTERFACE")->lovAdd(d, d);
+                }
+                if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::WEATHER_INTERFACE)
+                {
+                    getGlovString("DRIVER_INTERFACE-WEATHER_INTERFACE")->lovAdd(d, d);
+                }
+                if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::DOME_INTERFACE)
+                {
+                    getGlovString("DRIVER_INTERFACE-DOME_INTERFACE")->lovAdd(d, d);
+                }
+                if (devs[i].getDriverInterface() & INDI::BaseDevice::DRIVER_INTERFACE::AUX_INTERFACE)
+                {
+                    getGlovString("DRIVER_INTERFACE-AUX_INTERFACE")->lovAdd(d, d);
+                }
             }
         }
-    }
+    });
     return true;
 }
 bool IndiModule::defineMeAsFocuser()
@@ -2674,45 +2740,55 @@ bool IndiModule::isCameraControlProperty(INDI::Property property, QString &match
 // has no reason to share.
 void IndiModule::createMountControlProperties(INDI::Property property, const QString &name)
 {
-    QString dev = property.getDeviceName();
+    // Issue #294 - the whole body is deferred, same reasoning as
+    // IndiPanel::onNewProperty(): PropertyMulti/ElementBase take their Qt
+    // thread affinity from whichever thread calls `new` on them, and need
+    // that to be the main thread, not this INDI client's own socket
+    // thread (no Qt event loop there - see invokeOnMainThread()'s own
+    // comment in indimodule.h).
     if (getStore().contains(name)) return;
+    invokeOnMainThread([this, property, name]()
+    {
+        QString dev = property.getDeviceName();
+        if (getStore().contains(name)) return;
 
-    OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
-            OST::IntToPermission(property.getPermission()),
-            "mountcontrol", "Mount controls", "0", false, false);
-    p->setFreeValue(dev);
-    p->setState(OST::IntToState(property.getState()), false);
+        OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
+                OST::IntToPermission(property.getPermission()),
+                "mountcontrol", "Mount controls", "0", false, false);
+        p->setFreeValue(dev);
+        p->setState(OST::IntToState(property.getState()), false);
 
-    INDI::PropertySwitch s = property;
-    INDI::PropertyNumber n = property;
-    if (s.isValid())
-    {
-        for (unsigned int i = 0; i < s.count(); i++)
+        INDI::PropertySwitch s = property;
+        INDI::PropertyNumber n = property;
+        if (s.isValid())
         {
-            OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
-            v->setValue(s[i].s == ISS_ON, false);
-            p->addElt(v);
+            for (unsigned int i = 0; i < s.count(); i++)
+            {
+                OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
+                v->setValue(s[i].s == ISS_ON, false);
+                p->addElt(v);
+            }
+            p->setRule(OST::IntToRule(s.getRule()));
         }
-        p->setRule(OST::IntToRule(s.getRule()));
-    }
-    else if (n.isValid())
-    {
-        for (unsigned int i = 0; i < n.count(); i++)
+        else if (n.isValid())
         {
-            OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
-            v->setValue(n[i].getValue(), false);
-            v->setStep(n[i].step, false);
-            v->setFormat(n[i].format, false);
-            p->addElt(v);
+            for (unsigned int i = 0; i < n.count(); i++)
+            {
+                OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
+                v->setValue(n[i].getValue(), false);
+                v->setStep(n[i].step, false);
+                v->setFormat(n[i].format, false);
+                p->addElt(v);
+            }
         }
-    }
-    else
-    {
-        logWarning("%1 - %2/%3 is neither a switch nor a number property, ignoring", {QString("giveMeMountControls"), dev, name});
-        delete p;
-        return;
-    }
-    createProperty(p);
+        else
+        {
+            logWarning("%1 - %2/%3 is neither a switch nor a number property, ignoring", {QString("giveMeMountControls"), dev, name});
+            delete p;
+            return;
+        }
+        createProperty(p);
+    });
 }
 
 void IndiModule::disableMountControls()
@@ -2739,56 +2815,62 @@ void IndiModule::enableMountControls()
 // function rather than one shared with it.
 void IndiModule::createFocusControlProperties(INDI::Property property, const QString &name)
 {
-    QString dev = property.getDeviceName();
+    // Issue #294 - deferred whole, see createMountControlProperties()'s
+    // own comment just above.
     if (getStore().contains(name)) return;
+    invokeOnMainThread([this, property, name]()
+    {
+        QString dev = property.getDeviceName();
+        if (getStore().contains(name)) return;
 
-    OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
-            OST::IntToPermission(property.getPermission()),
-            "focusercontrol", "Focuser controls", "0", false, false);
-    p->setFreeValue(dev);
-    p->setState(OST::IntToState(property.getState()), false);
+        OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
+                OST::IntToPermission(property.getPermission()),
+                "focusercontrol", "Focuser controls", "0", false, false);
+        p->setFreeValue(dev);
+        p->setState(OST::IntToState(property.getState()), false);
 
-    INDI::PropertySwitch s = property;
-    INDI::PropertyNumber n = property;
-    if (s.isValid())
-    {
-        for (unsigned int i = 0; i < s.count(); i++)
+        INDI::PropertySwitch s = property;
+        INDI::PropertyNumber n = property;
+        if (s.isValid())
         {
-            OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
-            v->setValue(s[i].s == ISS_ON, false);
-            p->addElt(v);
+            for (unsigned int i = 0; i < s.count(); i++)
+            {
+                OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
+                v->setValue(s[i].s == ISS_ON, false);
+                p->addElt(v);
+            }
+            p->setRule(OST::IntToRule(s.getRule()));
         }
-        p->setRule(OST::IntToRule(s.getRule()));
-    }
-    else if (n.isValid())
-    {
-        for (unsigned int i = 0; i < n.count(); i++)
+        else if (n.isValid())
         {
-            OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
-            v->setValue(n[i].getValue(), false);
-            v->setStep(n[i].step, false);
-            v->setFormat(n[i].format, false);
-            // Editable inline (issue #284) - just this one: typing a
-            // value in ABS_FOCUS_POSITION commands an absolute move
-            // directly, same as the switches above already do via their
-            // own custom widgets. REL_FOCUS_POSITION stays directedit:
-            // false - the frontend's own step control keeps its step
-            // size in a plain local field instead (unsuited to editing
-            // through this property directly: any edit here would
-            // immediately move the focuser, not just change a number to
-            // use on the next +/- click).
-            if (name == "ABS_FOCUS_POSITION")
-                v->setDirectEdit(true);
-            p->addElt(v);
+            for (unsigned int i = 0; i < n.count(); i++)
+            {
+                OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
+                v->setValue(n[i].getValue(), false);
+                v->setStep(n[i].step, false);
+                v->setFormat(n[i].format, false);
+                // Editable inline (issue #284) - just this one: typing a
+                // value in ABS_FOCUS_POSITION commands an absolute move
+                // directly, same as the switches above already do via
+                // their own custom widgets. REL_FOCUS_POSITION stays
+                // directedit: false - the frontend's own step control
+                // keeps its step size in a plain local field instead
+                // (unsuited to editing through this property directly:
+                // any edit here would immediately move the focuser, not
+                // just change a number to use on the next +/- click).
+                if (name == "ABS_FOCUS_POSITION")
+                    v->setDirectEdit(true);
+                p->addElt(v);
+            }
         }
-    }
-    else
-    {
-        logWarning("%1 - %2/%3 is neither a switch nor a number property, ignoring", {QString("giveMeAFocuser"), dev, name});
-        delete p;
-        return;
-    }
-    createProperty(p);
+        else
+        {
+            logWarning("%1 - %2/%3 is neither a switch nor a number property, ignoring", {QString("giveMeAFocuser"), dev, name});
+            delete p;
+            return;
+        }
+        createProperty(p);
+    });
 }
 
 void IndiModule::disableFocusControls()
@@ -2815,45 +2897,51 @@ void IndiModule::enableFocusControls()
 // with mount/focuser.
 void IndiModule::createCameraControlProperties(INDI::Property property, const QString &name)
 {
-    QString dev = property.getDeviceName();
+    // Issue #294 - deferred whole, see createMountControlProperties()'s
+    // own comment above.
     if (getStore().contains(name)) return;
+    invokeOnMainThread([this, property, name]()
+    {
+        QString dev = property.getDeviceName();
+        if (getStore().contains(name)) return;
 
-    OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
-            OST::IntToPermission(property.getPermission()),
-            "cameracontrol", "Camera controls", "0", false, false);
-    p->setFreeValue(dev);
-    p->setState(OST::IntToState(property.getState()), false);
+        OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
+                OST::IntToPermission(property.getPermission()),
+                "cameracontrol", "Camera controls", "0", false, false);
+        p->setFreeValue(dev);
+        p->setState(OST::IntToState(property.getState()), false);
 
-    INDI::PropertySwitch s = property;
-    INDI::PropertyNumber n = property;
-    if (s.isValid())
-    {
-        for (unsigned int i = 0; i < s.count(); i++)
+        INDI::PropertySwitch s = property;
+        INDI::PropertyNumber n = property;
+        if (s.isValid())
         {
-            OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
-            v->setValue(s[i].s == ISS_ON, false);
-            p->addElt(v);
+            for (unsigned int i = 0; i < s.count(); i++)
+            {
+                OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
+                v->setValue(s[i].s == ISS_ON, false);
+                p->addElt(v);
+            }
+            p->setRule(OST::IntToRule(s.getRule()));
         }
-        p->setRule(OST::IntToRule(s.getRule()));
-    }
-    else if (n.isValid())
-    {
-        for (unsigned int i = 0; i < n.count(); i++)
+        else if (n.isValid())
         {
-            OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
-            v->setValue(n[i].getValue(), false);
-            v->setStep(n[i].step, false);
-            v->setFormat(n[i].format, false);
-            p->addElt(v);
+            for (unsigned int i = 0; i < n.count(); i++)
+            {
+                OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
+                v->setValue(n[i].getValue(), false);
+                v->setStep(n[i].step, false);
+                v->setFormat(n[i].format, false);
+                p->addElt(v);
+            }
         }
-    }
-    else
-    {
-        logWarning("%1 - %2/%3 is neither a switch nor a number property, ignoring", {QString("giveMeCameraControls"), dev, name});
-        delete p;
-        return;
-    }
-    createProperty(p);
+        else
+        {
+            logWarning("%1 - %2/%3 is neither a switch nor a number property, ignoring", {QString("giveMeCameraControls"), dev, name});
+            delete p;
+            return;
+        }
+        createProperty(p);
+    });
 }
 
 void IndiModule::disableCameraControls()

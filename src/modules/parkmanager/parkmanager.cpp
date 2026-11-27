@@ -542,7 +542,14 @@ void Parkmanager::onUpdateProperty(INDI::Property property)
         &&  (property.getState() == IPS_OK)
     )
     {
-        if (!getBool("mountstate", "home")) getEltBool("mountstate", "home")->setValue(true, true);
+        // Issue #294 - mountstate.home is also written from the main
+        // thread (goIdle()/processPhase()/checkAutoMode()); check-and-
+        // write it as one step there instead of touching it directly
+        // from this (INDI) thread.
+        invokeOnMainThread([this]()
+        {
+            if (!getBool("mountstate", "home")) getEltBool("mountstate", "home")->setValue(true, true);
+        });
     }
 }
 

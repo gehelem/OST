@@ -381,20 +381,27 @@ void Inspector::onUpdateProperty(INDI::Property property)
     // is moving it stays BUSY, then goes back to OK (or ALERT on failure).
     // Release the pressed gohome/gointra/goextra button on that transition.
     // Done before the mState guard: the focuser buttons work while idle.
-    if (!mFocuserButton.isEmpty()
-            && QString(property.getDeviceName()) == getString("devices", "focuser")
+    if (QString(property.getDeviceName()) == getString("devices", "focuser")
             && QString(property.getName()) == "ABS_FOCUS_POSITION")
     {
         IPState st = property.getState();
         if (st == IPS_OK || st == IPS_ALERT)
         {
-            getEltBool("actions", mFocuserButton)->setValue(false, true);
-            getProperty("actions")->setState(st == IPS_OK ? OST::Ok : OST::Error, true);
-            mFocuserButton.clear();
+            // Issue #294 - mFocuserButton is also written from
+            // onExternalEvent()'s gohome/gointra/goextra handling (main
+            // thread); check-and-clear it together with the writes it
+            // gates, deferred as one step onto the main thread instead of
+            // reading/writing it directly from here.
+            invokeOnMainThread([this, st]()
+            {
+                if (mFocuserButton.isEmpty())
+                    return;
+                getEltBool("actions", mFocuserButton)->setValue(false, true);
+                getProperty("actions")->setState(st == IPS_OK ? OST::Ok : OST::Error, true);
+                mFocuserButton.clear();
+            });
         }
     }
-
-    if (mState == "idle") return;
 
     if (strcmp(property.getName(), "CCD1") == 0)
     {
@@ -405,8 +412,16 @@ void Inspector::onUpdateProperty(INDI::Property property)
         &&  (property.getState() == IPS_ALERT)
     )
     {
-        logWarning("cameraAlert");
-        emit cameraAlert();
+        // Issue #294 - mState is also written from onExternalEvent()/
+        // finishSingle()/Shoot() (main thread); check it as one step
+        // there instead of reading it directly from this (INDI) thread.
+        invokeOnMainThread([this]()
+        {
+            if (mState == "idle")
+                return;
+            logWarning("cameraAlert");
+            emit cameraAlert();
+        });
     }
 
     if (
@@ -415,21 +430,39 @@ void Inspector::onUpdateProperty(INDI::Property property)
         &&  (property.getState() == IPS_OK)
     )
     {
-        //logInfo("FrameResetDone");
-        emit FrameResetDone();
+        invokeOnMainThread([this]()
+        {
+            if (mState == "idle")
+                return;
+            //logInfo("FrameResetDone");
+            emit FrameResetDone();
+        });
     }
 }
 
 void Inspector::newBLOB(INDI::PropertyBlob pblob)
 {
-    if (
-        (QString(pblob.getDeviceName()) == getString("devices", "camera")) && (mState != "idle")
-    )
+    if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
+        return;
+
+    // Issue #294 - mState is also written from onExternalEvent()/
+    // finishSingle()/Shoot() (main thread); read it and flip the actions
+    // property's state as one step there instead of touching them
+    // directly from this (INDI) thread, same reasoning as focus.cpp/
+    // sequencer.cpp/navigator.cpp/guider.cpp/dofassistant.cpp's own
+    // newBLOB() guards. The heavy decode below still runs on this thread.
+    bool running = invokeOnMainThreadBlocking<bool>([this]()
     {
-        getProperty("actions")->setState(OST::Ok, true);
-        loadImageFromBlob(pblob, 64);
-        emit newImage();
-    }
+        bool r = (mState != "idle");
+        if (r)
+            getProperty("actions")->setState(OST::Ok, true);
+        return r;
+    });
+    if (!running)
+        return;
+
+    loadImageFromBlob(pblob, 64);
+    emit newImage();
 }
 
 void Inspector::initIndi(void)
@@ -759,7 +792,6 @@ void Inspector::OnSucessSEP()
     p2.setPen(QPen(Qt::blue, 10));
     for( FITSImage::Star s : _solver.stars )
     {
-        QPainter p2;
         int x = s.x;
         int y = s.y;
         int hfr = s.HFR;

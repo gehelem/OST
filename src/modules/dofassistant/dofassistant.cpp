@@ -5,6 +5,7 @@
 #include <QStorageInfo>
 #include <QDateTime>
 #include <cstring>
+#include <utility>
 
 Dofassistant *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
@@ -616,22 +617,31 @@ void Dofassistant::requestFilter(int slot, std::function<void()> onReady)
 
 void Dofassistant::refreshFilterLov()
 {
-    // Always clear first: a filter device that was unassigned or went
-    // invalid must not leave stale filter names in the LOV - display only,
-    // on the read-only "liveflatsequence" grid.
-    getEltInt("liveflatsequence", "filter")->lovClear();
+    // Issue #294 - called from this module's own INDI thread (onNewProperty()/
+    // updateProperty()); the whole body is deferred unconditionally, same
+    // reasoning as navigator.cpp/sequencer.cpp's own refreshFilterLov().
+    // lovClear()/lovAdd() mutate the element directly, with no
+    // synchronization against the main thread's own concurrent JSON
+    // serialization of that same element.
+    invokeOnMainThread([this]()
+    {
+        // Always clear first: a filter device that was unassigned or went
+        // invalid must not leave stale filter names in the LOV - display only,
+        // on the read-only "liveflatsequence" grid.
+        getEltInt("liveflatsequence", "filter")->lovClear();
 
-    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-    if (!dp.isValid())
-        return;
+        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+        if (!dp.isValid())
+            return;
 
-    INDI::PropertyText txt = dp.getText("FILTER_NAME");
-    if (!txt.isValid())
-        return;
+        INDI::PropertyText txt = dp.getText("FILTER_NAME");
+        if (!txt.isValid())
+            return;
 
-    // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
-    for (int i = 0; i < txt.count(); i++)
-        getEltInt("liveflatsequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+        // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
+        for (int i = 0; i < txt.count(); i++)
+            getEltInt("liveflatsequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+    });
 }
 
 // Rebuilds "flatfilters" (one on/off switch per filter wheel slot) from
@@ -641,33 +651,43 @@ void Dofassistant::refreshFilterLov()
 // filter that is still present at the same slot keeps its selection.
 void Dofassistant::refreshFlatFilterSwitches()
 {
-    OST::PropertyMulti *pm = getProperty("flatfilters");
-
-    QMap<int, bool> previousSelection;
-    for (const QString &key : pm->getElts()->keys())
-        previousSelection[key.mid(4).toInt()] = getBool("flatfilters", key);
-    for (const QString &key : pm->getElts()->keys())
-        pm->deleteElt(key);
-
-    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-    if (!dp.isValid())
-        return;
-
-    INDI::PropertyText txt = dp.getText("FILTER_NAME");
-    if (!txt.isValid())
-        return;
-
-    // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
-    for (int i = 0; i < txt.count(); i++)
+    // Issue #294 - called from this module's own INDI thread (onNewProperty()/
+    // updateProperty()); the whole body is deferred unconditionally. Beyond
+    // the plain model-write race, this one also calls `new OST::ElementBool`
+    // - PropertyMulti/ElementBase take their Qt thread affinity from
+    // whichever thread calls `new` on them, and need that to be the main
+    // thread, not this INDI client's own socket thread (no Qt event loop
+    // there - see invokeOnMainThread()'s own comment in indimodule.h).
+    invokeOnMainThread([this]()
     {
-        int slot = i + 1;
-        QString key = "slot" + QString::number(slot);
-        OST::ElementBool *b = new OST::ElementBool(key, txt[i].getText(), QString::number(slot), "");
-        b->setAutoUpdate(true);
-        b->setDirectEdit(true);
-        b->setValue(previousSelection.value(slot, false), false);
-        pm->addElt(b);
-    }
+        OST::PropertyMulti *pm = getProperty("flatfilters");
+
+        QMap<int, bool> previousSelection;
+        for (const QString &key : pm->getElts()->keys())
+            previousSelection[key.mid(4).toInt()] = getBool("flatfilters", key);
+        for (const QString &key : pm->getElts()->keys())
+            pm->deleteElt(key);
+
+        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+        if (!dp.isValid())
+            return;
+
+        INDI::PropertyText txt = dp.getText("FILTER_NAME");
+        if (!txt.isValid())
+            return;
+
+        // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
+        for (int i = 0; i < txt.count(); i++)
+        {
+            int slot = i + 1;
+            QString key = "slot" + QString::number(slot);
+            OST::ElementBool *b = new OST::ElementBool(key, txt[i].getText(), QString::number(slot), "");
+            b->setAutoUpdate(true);
+            b->setDirectEdit(true);
+            b->setValue(previousSelection.value(slot, false), false);
+            pm->addElt(b);
+        }
+    });
 }
 
 void Dofassistant::abortRun(const QString &reason, bool isError)
@@ -750,22 +770,26 @@ void Dofassistant::updateProperty(INDI::Property property)
         return;
     }
 
-    if (mWaitingFilter && property.getDeviceName() == getString("devices", "filter") &&
+    if (property.getDeviceName() == getString("devices", "filter") &&
             QString(property.getName()) == "FILTER_SLOT" && property.getState() == IPS_OK)
     {
-        mWaitingFilter = false;
-        QMetaObject::invokeMethod(this, [this]()
+        // Issue #294 - mWaitingFilter is also written from abortRun()
+        // (main thread); check-and-clear it and the callback it gates are
+        // moved together onto the main thread instead of touching it
+        // directly from here.
+        invokeOnMainThread([this]()
         {
+            if (!mWaitingFilter)
+                return;
+            mWaitingFilter = false;
             std::function<void()> cb = mFilterReadyCallback;
             mFilterReadyCallback = nullptr;
             if (cb)
                 cb();
-        }, Qt::QueuedConnection);
+        });
         return;
     }
 
-    if (mRun == Run::None)
-        return;
     if (QString(property.getDeviceName()) != getString("devices", "camera"))
         return;
 
@@ -778,32 +802,61 @@ void Dofassistant::updateProperty(INDI::Property property)
     if (property.getState() == IPS_ALERT)
     {
         logWarning("dofassistant: camera reported an error, aborting", {});
-        QMetaObject::invokeMethod(this, [this]() { abortRun("Camera error", true); }, Qt::QueuedConnection);
+        // Issue #294 - mRun is also written from onExternalEvent()/
+        // startDarkOffset()/startFlat()/flatCalibrationFrameMeasured()
+        // (main thread); check it and react as one step there instead of
+        // reading it directly from this (INDI) thread.
+        invokeOnMainThread([this]()
+        {
+            if (mRun != Run::None)
+                abortRun("Camera error", true);
+        });
         return;
     }
 
-    if (mWaitingCooling && QString(property.getName()) == "CCD_TEMPERATURE" && property.getState() == IPS_OK)
+    if (QString(property.getName()) == "CCD_TEMPERATURE" && property.getState() == IPS_OK)
     {
-        mWaitingCooling = false;
-        QMetaObject::invokeMethod(this, [this]()
+        // Issue #294 - mWaitingCooling/mRun are also written from the main
+        // thread; check-and-clear them and the callback they gate are
+        // moved together onto the main thread instead of touching them
+        // directly from here.
+        invokeOnMainThread([this]()
         {
+            if (mRun == Run::None || !mWaitingCooling)
+                return;
+            mWaitingCooling = false;
             std::function<void()> cb = mCoolingReadyCallback;
             mCoolingReadyCallback = nullptr;
             if (cb)
                 cb();
-        }, Qt::QueuedConnection);
+        });
     }
 }
 
 void Dofassistant::newBLOB(INDI::PropertyBlob pblob)
 {
-    if (mRun == Run::None)
-        return;
     if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
         return;
 
+    // Issue #294 - mRun/mCalibrating are also written from the main
+    // thread (onExternalEvent()/startDarkOffset()/startFlat()/
+    // flatCalibrationFrameMeasured()/abortRun()); read them as one step
+    // there instead of touching them directly from this (INDI) thread,
+    // same reasoning as focus.cpp/sequencer.cpp/navigator.cpp/guider.cpp's
+    // own newBLOB() guards. The heavy decode below still runs on this
+    // thread.
+    std::pair<Run, bool> runState = invokeOnMainThreadBlocking<std::pair<Run, bool>>([this]()
+    {
+        return std::make_pair(mRun, mCalibrating);
+    });
+    Run run = runState.first;
+    bool calibrating = runState.second;
+
+    if (run == Run::None)
+        return;
+
     // Calibration test shots (flats only): measured, never saved/counted.
-    if (mRun == Run::Flat && mCalibrating)
+    if (run == Run::Flat && calibrating)
     {
         double meanAdu = 0.0;
         loadImageFromBlob(pblob, 64, [this, &meanAdu]()
@@ -814,8 +867,7 @@ void Dofassistant::newBLOB(INDI::PropertyBlob pblob)
         // newBLOB runs on the INDI client thread - the next calibration
         // decision (possibly another capture request) is queued onto the
         // module's own thread, same reasoning as Navigator's onUpdateProperty.
-        QMetaObject::invokeMethod(this, [this, meanAdu]() { flatCalibrationFrameMeasured(meanAdu); },
-                                   Qt::QueuedConnection);
+        invokeOnMainThread([this, meanAdu]() { flatCalibrationFrameMeasured(meanAdu); });
         return;
     }
 
@@ -840,14 +892,13 @@ void Dofassistant::newBLOB(INDI::PropertyBlob pblob)
         }
     });
 
-    Run run = mRun;
-    QMetaObject::invokeMethod(this, [this, run]()
+    invokeOnMainThread([this, run]()
     {
         if (run == Run::DarkOffset)
             darkOffsetFrameSaved();
         else if (run == Run::Flat)
             flatFrameSaved();
-    }, Qt::QueuedConnection);
+    });
 }
 
 void Dofassistant::refreshPreview()
@@ -864,5 +915,12 @@ void Dofassistant::refreshPreview()
 
     OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
-    getEltImg("image", "image")->setValue(dta, true);
+    // Issue #294 - called from both the main thread (onStretchModeChanged())
+    // and this module's own INDI thread (newBLOB()'s loadImageFromBlob
+    // afterLoad) - only the final model write needs deferring onto the
+    // main thread, the decode/jpeg save above stays where it runs.
+    invokeOnMainThread([this, dta]()
+    {
+        getEltImg("image", "image")->setValue(dta, true);
+    });
 }

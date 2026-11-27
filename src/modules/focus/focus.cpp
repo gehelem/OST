@@ -4,6 +4,7 @@
 #include <cmath>
 #include <algorithm>
 #include <limits>
+#include <utility>
 #include <QPainter>
 #include <gsl/gsl_vector.h>
 #include <gsl/gsl_matrix.h>
@@ -202,32 +203,40 @@ void Focus::refreshPreview()
     OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + camera + ".jpeg";
     dta.mUrlFits = getModuleName() + camera + ".FITS";
-    getEltImg("image", "image")->setValue(dta, false);
+    // Issue #294 - the decode/encode/save above stays on the calling
+    // (INDI client) thread, only this last write onto the shared
+    // ElementImg is deferred to the main thread.
+    invokeOnMainThread([this, dta]() { getEltImg("image", "image")->setValue(dta, false); });
 }
 
 void Focus::newBLOB(INDI::PropertyBlob b)
 {
-    // Not converted to postSmEvent: these isRunning()/_loopRunning reads
-    // decide whether loadImageFromBlob()/measureLoopFrame() run at all,
-    // not just an event name to submit - same remaining race as
-    // sequencer.cpp's newExp() guard, left for a later pass.
-    if
-    (
-        (QString(b.getDeviceName()) == getString("devices", "camera")) && (pMachine->isRunning() || _loopRunning)
-    )
+    // Issue #294 - pMachine->isRunning()/_loopRunning decide whether the
+    // rest of this function (including loadImageFromBlob()'s heavy
+    // decode, which has to stay on this thread) runs at all - reading
+    // them directly from here raced the main thread's own state-machine
+    // processing; #291 converted every pMachine *write* reachable from
+    // this file (via postSmEvent()) but left this read open at the time.
+    // Bounced through invokeOnMainThreadBlocking() so the read itself
+    // happens safely on the main thread; both results are reused below
+    // instead of re-reading a second time.
+    auto [running, looping] = invokeOnMainThreadBlocking<std::pair<bool, bool>>(
+                                   [this]() { return std::make_pair(pMachine->isRunning(), _loopRunning); });
+
+    if ((QString(b.getDeviceName()) == getString("devices", "camera")) && (running || looping))
     {
         loadImageFromBlob(b, 64, [this]()
         {
-            getProperty("image")->setState(OST::Ok, true);
+            invokeOnMainThread([this]() { getProperty("image")->setState(OST::Ok, true); });
             refreshPreview();
         });
 
-        if (pMachine->isRunning())
+        if (running)
         {
             postSmEvent("ExposureDone");
             postSmEvent("ExposureBestDone");
         }
-        else if (_loopRunning)
+        else if (looping)
         {
             measureLoopFrame();
         }
@@ -242,11 +251,11 @@ void Focus::newBLOB(INDI::PropertyBlob b)
 // happening on the same (main) thread.
 void Focus::postSmEvent(const QString &name)
 {
-    QMetaObject::invokeMethod(this, [this, name]()
+    invokeOnMainThread([this, name]()
     {
         if (pMachine->isRunning())
             pMachine->submitEvent(name);
-    }, Qt::QueuedConnection);
+    });
 }
 
 void Focus::SMAbort()

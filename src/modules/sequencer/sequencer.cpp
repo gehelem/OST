@@ -812,14 +812,25 @@ void Sequencer::refreshPreview()
 
     OST::ImgData dta  = img->ImgStats();
     dta.mUrlJpeg      = getModuleName() + ".jpeg";
-    getEltImg("image", "image")->setValue(dta, true);
+    // Issue #294 - the decode/encode/save above stays on the calling
+    // (INDI client) thread, only this last write onto the shared
+    // ElementImg is deferred to the main thread.
+    invokeOnMainThread([this, dta]() { getEltImg("image", "image")->setValue(dta, true); });
 }
 
 void Sequencer::newBLOB(INDI::PropertyBlob pblob)
 {
     if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
         return;
-    if (!pMachine->isRunning() || !pMachine->isActive("Exposing"))
+    // Issue #294 - this guard decides whether loadImageFromBlob()'s heavy
+    // decode below even starts (has to stay on this thread), so unlike
+    // updateProperty()'s own isActive() guard just below it cannot simply
+    // move inside a deferred lambda - bounced through
+    // invokeOnMainThreadBlocking() instead, same reasoning as
+    // focus.cpp's newBLOB().
+    bool active = invokeOnMainThreadBlocking<bool>(
+                      [this]() { return pMachine->isRunning() && pMachine->isActive("Exposing"); });
+    if (!active)
         return;
 
     loadImageFromBlob(pblob, 64, [this]()
@@ -859,11 +870,11 @@ void Sequencer::newBLOB(INDI::PropertyBlob pblob)
 // Safe to call from any thread - see declaration in sequencer.h.
 void Sequencer::postSmEvent(const QString &name, const QString &requiredState)
 {
-    QMetaObject::invokeMethod(this, [this, name, requiredState]()
+    invokeOnMainThread([this, name, requiredState]()
     {
         if (pMachine->isRunning() && (requiredState.isEmpty() || pMachine->isActive(requiredState)))
             pMachine->submitEvent(name);
-    }, Qt::QueuedConnection);
+    });
 }
 
 void Sequencer::SMFindStars()
@@ -994,14 +1005,23 @@ void Sequencer::updateProperty(INDI::Property property)
         return;
     }
 
-    // Not converted to postSmEvent: this isActive() read decides whether
-    // newExp() runs at all, not just an event name to submit - same
-    // remaining race as focus.cpp's newBLOB() guard, left for a later pass.
+    // Issue #294 - unlike newBLOB()'s own isRunning()/isActive() guard,
+    // nothing else on this (INDI) thread depends on this read's result -
+    // the isActive() check itself moves inside the already-deferred
+    // lambda below instead of needing its own round-trip, closing the
+    // read race #291 had left open here for free.
     if (property.getDeviceName() == getString("devices", "camera") &&
-            QString(property.getName()) == "CCD_EXPOSURE" &&
-            pMachine->isActive("Exposing"))
+            QString(property.getName()) == "CCD_EXPOSURE")
     {
-        newExp(property);
+        // Issue #294 - newExp() writes to shared ElementBase objects the
+        // main thread may be reading at the same time to serialize the
+        // store; deferred the same way as postSmEvent() (issue #291).
+        INDI::PropertyNumber exp = property;
+        invokeOnMainThread([this, exp]()
+        {
+            if (pMachine->isActive("Exposing"))
+                newExp(exp);
+        });
     }
 }
 
@@ -1385,32 +1405,41 @@ void Sequencer::setupOutputFolder()
 
 void Sequencer::refreshFilterLov()
 {
-    // Always clear first: a filter device that was unassigned or went
-    // invalid must not leave stale filter names in the LOV (mCurrentFilter
-    // must fall back to empty, not resolve to a phantom stale entry).
-    // Shared by "sequence" (per-line filter), "focusprofiles" (per-filter
-    // focus profile override) and "livesequence" (read-only run-time copy
-    // of "sequence", issue #241) — same physical filter wheel, same LOV.
-    getEltInt("sequence", "filter")->lovClear();
-    getEltInt("focusprofiles", "filter")->lovClear();
-    getEltInt("livesequence", "filter")->lovClear();
-
-    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-    if (!dp.isValid())
-        return;
-
-    INDI::PropertyText txt = dp.getText("FILTER_NAME");
-    if (!txt.isValid())
-        return;
-
-    for (unsigned int i = 0; i < txt.count(); i++)
+    // Issue #294 - called from this module's own INDI thread (newProperty()/
+    // updateProperty()) as well as the main thread (onExternalEvent()) -
+    // the whole body is deferred unconditionally, same reasoning as
+    // IndiModule::refreshDeviceslovs(). lovClear()/lovAdd() mutate the
+    // element directly, with no synchronization against the main thread's
+    // own concurrent JSON serialization of that same element.
+    invokeOnMainThread([this]()
     {
-        // INDI FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's
-        // i-th (0-based) text element.
-        getEltInt("sequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
-        getEltInt("focusprofiles", "filter")->lovAdd((int)(i + 1), txt[i].getText());
-        getEltInt("livesequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
-    }
+        // Always clear first: a filter device that was unassigned or went
+        // invalid must not leave stale filter names in the LOV (mCurrentFilter
+        // must fall back to empty, not resolve to a phantom stale entry).
+        // Shared by "sequence" (per-line filter), "focusprofiles" (per-filter
+        // focus profile override) and "livesequence" (read-only run-time copy
+        // of "sequence", issue #241) — same physical filter wheel, same LOV.
+        getEltInt("sequence", "filter")->lovClear();
+        getEltInt("focusprofiles", "filter")->lovClear();
+        getEltInt("livesequence", "filter")->lovClear();
+
+        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+        if (!dp.isValid())
+            return;
+
+        INDI::PropertyText txt = dp.getText("FILTER_NAME");
+        if (!txt.isValid())
+            return;
+
+        for (unsigned int i = 0; i < txt.count(); i++)
+        {
+            // INDI FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's
+            // i-th (0-based) text element.
+            getEltInt("sequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+            getEltInt("focusprofiles", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+            getEltInt("livesequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+        }
+    });
 }
 
 QString Sequencer::formatDuration(double seconds)

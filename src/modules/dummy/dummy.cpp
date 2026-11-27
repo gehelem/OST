@@ -435,7 +435,9 @@ void Dummy::newBLOB(INDI::PropertyBlob pblob)
         _image = QSharedPointer<fileio>::create();
         _image->loadBlob(pblob, 0);
 
-        getProperty("actions2")->setState(OST::Ok, true);
+        // Issue #294 - fire-and-forget: this write doesn't gate anything
+        // below, deferred onto the main thread like the final write.
+        invokeOnMainThread([this]() { getProperty("actions2")->setState(OST::Ok, true); });
         QList<fileio::Record> rec = _image->getRecords();
         stats = _image->getStats();
         _image->saveAsFITS(getWebroot() + "/" + getModuleName() + QString(pblob.getDeviceName()) + ".FITS", stats,
@@ -451,12 +453,18 @@ void Dummy::newBLOB(INDI::PropertyBlob pblob)
         dta.mAlternates.append(getModuleName() + QString(pblob.getDeviceName()) + ".jpeg");
         dta.mAlternates.append(getModuleName() + QString(pblob.getDeviceName()) + ".jpeg");
         dta.isSolved = false;
-        getEltImg("testimage", "image1")->setValue(dta, true);
+        // Issue #294 - defer the model write onto the main thread.
+        invokeOnMainThread([this, dta]() { getEltImg("testimage", "image1")->setValue(dta, true); });
 
         emit newImage();
     }
-    getProperty("actions2")->setState(OST::Ok, true);
-    getProperty("testimage")->push();
+    // Issue #294 - defer these two unconditional model writes onto the
+    // main thread.
+    invokeOnMainThread([this]()
+    {
+        getProperty("actions2")->setState(OST::Ok, true);
+        getProperty("testimage")->push();
+    });
 
 
 }

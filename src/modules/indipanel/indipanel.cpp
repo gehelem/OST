@@ -78,133 +78,151 @@ void IndiPanel::onRemoveDevice(INDI::BaseDevice dp)
     {
         if (strcmp(dp.getDeviceName(), getProperty(key)->level1().toStdString().c_str()) == 0)
         {
-            deleteOstProperty(key);
+            // Issue #294 - deferred, same reasoning as IndiModule::
+            // removeProperty()'s own deleteOstProperty() calls: never run
+            // ahead of an update already posted for this same property.
+            invokeOnMainThread([this, key]() { deleteOstProperty(key); });
         }
     }
 }
-void IndiPanel::onNewProperty(INDI::Property pProperty)
+void IndiPanel::onNewProperty(INDI::Property pOrigProperty)
 {
-    //logDebug("IndiPanel::onNewProperty %1 %2", {pProperty.getDeviceName(), pProperty.getName()});
+    //logDebug("IndiPanel::onNewProperty %1 %2", {pOrigProperty.getDeviceName(), pOrigProperty.getName()});
 
-    QString dev = pProperty.getDeviceName();
-    QString pro = pProperty.getName();
-    QString devpro = dev + pro;
-    QString mess;
-
-    /* force group for blob types */
-    QString group;
-    if (pProperty.getType() != INDI_BLOB) group = pProperty.getGroupName();
-    else group = pProperty.getLabel();
-
-    OST::PropertyMulti* p = new OST::PropertyMulti(devpro, pProperty.getLabel(),
-            OST::IntToPermission(pProperty.getPermission()),
-            pProperty.getDeviceName(),
-            group, groupOrder(group), false, false);
-    p->setFreeValue(dev); // we keep original device name to avoid unwanted level1 device translations
-    p->setState(OST::IntToState(pProperty.getState()), false);
-
-    switch (pProperty.getType())
+    // Issue #294 - the whole body runs on the main thread, not just
+    // createProperty(): PropertyMulti/ElementBase are QObjects that take
+    // their Qt thread affinity from whichever thread calls `new` on them,
+    // and that affinity is what later decides whether eltEvent's emit
+    // (from onUpdateProperty's own deferred write) is delivered directly
+    // or queued onto - critically - the right thread. Built on the INDI
+    // client's own socket thread (no Qt event loop there), the signal
+    // would instead get queued towards a thread that never dequeues it,
+    // silently dropping every update. This runs once per property, not
+    // once per frame like onUpdateProperty's BLOB decode, so moving it
+    // whole (including the BLOB case's one-time decode) is cheap.
+    invokeOnMainThread([this, pOrigProperty]()
     {
-
-        case INDI_NUMBER:
+        INDI::Property pProperty = pOrigProperty;
+        QString dev = pProperty.getDeviceName();
+        QString pro = pProperty.getName();
+        QString devpro = dev + pro;
+        QString mess;
+    
+        /* force group for blob types */
+        QString group;
+        if (pProperty.getType() != INDI_BLOB) group = pProperty.getGroupName();
+        else group = pProperty.getLabel();
+    
+        OST::PropertyMulti* p = new OST::PropertyMulti(devpro, pProperty.getLabel(),
+                OST::IntToPermission(pProperty.getPermission()),
+                pProperty.getDeviceName(),
+                group, groupOrder(group), false, false);
+        p->setFreeValue(dev); // we keep original device name to avoid unwanted level1 device translations
+        p->setState(OST::IntToState(pProperty.getState()), false);
+    
+        switch (pProperty.getType())
         {
-            INDI::PropertyNumber n = pProperty;
-
-            if ( (strcmp(pProperty.getName(), "CCD_EXPOSURE") == 0) ||
-                    (strcmp(pProperty.getName(), "GUIDER_EXPOSURE") == 0) )
+    
+            case INDI_NUMBER:
             {
-                INDI::BaseDevice wdp = getDevice(pProperty.getDeviceName());
-                if (wdp.getDriverInterface() & INDI::BaseDevice::CCD_INTERFACE)
+                INDI::PropertyNumber n = pProperty;
+    
+                if ( (strcmp(pProperty.getName(), "CCD_EXPOSURE") == 0) ||
+                        (strcmp(pProperty.getName(), "GUIDER_EXPOSURE") == 0) )
                 {
-                    setBLOBMode(B_ALSO, wdp.getDeviceName(), nullptr);
+                    INDI::BaseDevice wdp = getDevice(pProperty.getDeviceName());
+                    if (wdp.getDriverInterface() & INDI::BaseDevice::CCD_INTERFACE)
+                    {
+                        setBLOBMode(B_ALSO, wdp.getDeviceName(), nullptr);
+                    }
+    
                 }
-
-            }
-            for (unsigned int i = 0; i < n.count(); i++)
-            {
-                OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
-                v->setValue(n[i].getValue(), false);
-                //v->setMin(n[i].min, false); // commented as for example indi allows 0 with min=0.01 for CCD_EXPOSURE ... let's indi make controls
-                //v->setMax(n[i].max, false); // "  "   "   "
-                v->setStep(n[i].step, false);
-                v->setFormat(n[i].format, false);
-                p->addElt(v);
-            }
-            break;
-        }
-        case INDI_SWITCH:
-        {
-            INDI::PropertySwitch s = pProperty;
-            for (unsigned int i = 0; i < s.count(); i++)
-            {
-                OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
-                if (s[i].s == 0) v->setValue(false, false);
-                if (s[i].s == 1) v->setValue(true, true);
-                p->addElt(v);
-            }
-            p->setRule(OST::IntToRule(s.getRule()));
-
-            break;
-        }
-        case INDI_TEXT:
-        {
-            INDI::PropertyText t = pProperty;
-            for (unsigned int i = 0; i < t.count(); i++)
-            {
-                OST::ElementString* v = new OST::ElementString(t[i].getName(), t[i].label, QString::number(i), t[i].label);
-                v->setValue(t[i].text, false);
-                p->addElt(v);
-            }
-            break;
-        }
-        case INDI_LIGHT:
-        {
-            INDI::PropertyLight l = pProperty;
-            for (unsigned int i = 0; i < l.count(); i++)
-            {
-                OST::ElementLight* v = new OST::ElementLight(l[i].getName(), l[i].label, QString::number(i), l[i].label);
-                v->setValue(OST::IntToState(l[i].getState()), true);
-                p->addElt(v);
-            }
-            break;
-        }
-        case INDI_BLOB:
-        {
-            INDI::PropertyBlob b = pProperty;
-            setBLOBMode(B_ALSO, b.getDeviceName(), nullptr);
-            for (unsigned int i = 0; i < b.count(); i++)
-            {
-                OST::ElementImg* ei = new OST::ElementImg(b[i].getName(), b[i].label, QString::number(i), b[i].label);
-                _image = QSharedPointer<fileio>::create();
-                OST::ImgData dta;
-                if (_image->loadBlob(b, 64, i))
+                for (unsigned int i = 0; i < n.count(); i++)
                 {
-                    stats = _image->getStats();
-                    QImage rawImage = _image->getRawQImage();
-                    // Keyed by element name (CCD1/CCD2/...), not label - the
-                    // label is free-form display text with no uniqueness
-                    // guarantee, two chips on the same device can share one
-                    // (a dual-sensor camera not modeled as a classic
-                    // primary+guide head, where only the base class happens
-                    // to hardcode distinct labels). The name is what the
-                    // protocol itself guarantees unique per device.
-                    atomicSaveJpeg(rawImage, getWebroot() + "/" + getModuleName() + QString(b.getDeviceName()) + b[i].getName() + ".jpeg",
-                                   getInt("parms", "jpegquality"));
-                    dta = _image->ImgStats();
-                    dta.mUrlJpeg = getModuleName() + QString(b.getDeviceName()) + b[i].getName() + ".jpeg";
-                    dta.mUrlFits = getModuleName() + QString(b.getDeviceName()) + b[i].getName() + ".FITS";
+                    OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
+                    v->setValue(n[i].getValue(), false);
+                    //v->setMin(n[i].min, false); // commented as for example indi allows 0 with min=0.01 for CCD_EXPOSURE ... let's indi make controls
+                    //v->setMax(n[i].max, false); // "  "   "   "
+                    v->setStep(n[i].step, false);
+                    v->setFormat(n[i].format, false);
+                    p->addElt(v);
                 }
-                ei->setValue(dta, true);
-                p->addElt(ei);
+                break;
             }
-            break;
+            case INDI_SWITCH:
+            {
+                INDI::PropertySwitch s = pProperty;
+                for (unsigned int i = 0; i < s.count(); i++)
+                {
+                    OST::ElementBool* v = new OST::ElementBool(s[i].getName(), s[i].label, QString::number(i), s[i].label);
+                    if (s[i].s == 0) v->setValue(false, false);
+                    if (s[i].s == 1) v->setValue(true, true);
+                    p->addElt(v);
+                }
+                p->setRule(OST::IntToRule(s.getRule()));
+    
+                break;
+            }
+            case INDI_TEXT:
+            {
+                INDI::PropertyText t = pProperty;
+                for (unsigned int i = 0; i < t.count(); i++)
+                {
+                    OST::ElementString* v = new OST::ElementString(t[i].getName(), t[i].label, QString::number(i), t[i].label);
+                    v->setValue(t[i].text, false);
+                    p->addElt(v);
+                }
+                break;
+            }
+            case INDI_LIGHT:
+            {
+                INDI::PropertyLight l = pProperty;
+                for (unsigned int i = 0; i < l.count(); i++)
+                {
+                    OST::ElementLight* v = new OST::ElementLight(l[i].getName(), l[i].label, QString::number(i), l[i].label);
+                    v->setValue(OST::IntToState(l[i].getState()), true);
+                    p->addElt(v);
+                }
+                break;
+            }
+            case INDI_BLOB:
+            {
+                INDI::PropertyBlob b = pProperty;
+                setBLOBMode(B_ALSO, b.getDeviceName(), nullptr);
+                for (unsigned int i = 0; i < b.count(); i++)
+                {
+                    OST::ElementImg* ei = new OST::ElementImg(b[i].getName(), b[i].label, QString::number(i), b[i].label);
+                    _image = QSharedPointer<fileio>::create();
+                    OST::ImgData dta;
+                    if (_image->loadBlob(b, 64, i))
+                    {
+                        stats = _image->getStats();
+                        QImage rawImage = _image->getRawQImage();
+                        // Keyed by element name (CCD1/CCD2/...), not label - the
+                        // label is free-form display text with no uniqueness
+                        // guarantee, two chips on the same device can share one
+                        // (a dual-sensor camera not modeled as a classic
+                        // primary+guide head, where only the base class happens
+                        // to hardcode distinct labels). The name is what the
+                        // protocol itself guarantees unique per device.
+                        atomicSaveJpeg(rawImage, getWebroot() + "/" + getModuleName() + QString(b.getDeviceName()) + b[i].getName() + ".jpeg",
+                                       getInt("parms", "jpegquality"));
+                        dta = _image->ImgStats();
+                        dta.mUrlJpeg = getModuleName() + QString(b.getDeviceName()) + b[i].getName() + ".jpeg";
+                        dta.mUrlFits = getModuleName() + QString(b.getDeviceName()) + b[i].getName() + ".FITS";
+                    }
+                    ei->setValue(dta, true);
+                    p->addElt(ei);
+                }
+                break;
+            }
+            case INDI_UNKNOWN:
+            {
+                break;
+            }
         }
-        case INDI_UNKNOWN:
-        {
-            break;
-        }
-    }
-    createProperty(p);
+        createProperty(p);
+    });
 }
 void IndiPanel::onUpdateProperty (INDI::Property property)
 {
@@ -213,70 +231,44 @@ void IndiPanel::onUpdateProperty (INDI::Property property)
     QString dev = property.getDeviceName();
     QString pro = property.getName();
     QString devpro = dev + pro;
-    OST::PropertyMulti* p = getProperty(devpro);
-    QVariantMap mm;
-    QVariantMap o;
+
+    // Issue #294 - decoding/disk I/O (the BLOB case below) stays on this
+    // INDI client thread; only the actual write onto the shared
+    // PropertyMulti/ElementBase objects is deferred to the main thread,
+    // since that's what the main thread's own store-serializing code can
+    // be reading from at the same time.
+    QVariantMap values;
+    QList<QPair<QString, OST::ImgData>> blobs;
+    enum { None, Map, Blob } write = None;
+
     switch (property.getType())
     {
         case INDI_NUMBER:
         {
             INDI::PropertyNumber n = property;
-            for (unsigned int i = 0; i < n.count(); i++)
-            {
-                //qDebug() << "IndiPanel::updateProperty" << dev << pro << n[i].name << n[i].value;
-                mm[n[i].name] = n[i].value;
-                /*if (i == n.count() - 1)
-                {
-                    getEltFloat(devpro, n[i].name)->setValue(n[i].value, false);
-                    //getEltFloat(devpro, n[i].name)->setMin(n[i].min,false); // commented as for example indi allows 0 with min=0.01 for CCD_EXPOSURE ... let's indi make controls
-                    //getEltFloat(devpro, n[i].name)->setMax(n[i].max,false); // "  "   "
-                    getEltFloat(devpro, n[i].name)->setStep(n[i].step, false);
-                    getEltFloat(devpro, n[i].name)->setFormat(n[i].format, true); // only one event sent for all ...
-                }
-
-                else
-                {
-                    getEltFloat(devpro, n[i].name)->setValue(n[i].value, false);
-                    getEltFloat(devpro, n[i].name)->setMin(n[i].min, false);
-                    getEltFloat(devpro, n[i].name)->setMax(n[i].max, false);
-                    getEltFloat(devpro, n[i].name)->setStep(n[i].step, false);
-                    getEltFloat(devpro, n[i].name)->setFormat(n[i].format, false);
-                }*/
-
-            }
-            getProperty(devpro)->setAll(mm);
+            for (unsigned int i = 0; i < n.count(); i++) values[n[i].name] = n[i].value;
+            write = Map;
             break;
         }
         case INDI_SWITCH:
         {
             INDI::PropertySwitch s = property;
-            for (unsigned int i = 0; i < s.count(); i++)
-            {
-                if (s[i].s == 0) o[s[i].name] = false;
-                else o[s[i].name] = true;
-            }
-            getProperty(devpro)->setAll(o);
+            for (unsigned int i = 0; i < s.count(); i++) values[s[i].name] = (s[i].s != 0);
+            write = Map;
             break;
         }
         case INDI_TEXT:
         {
             INDI::PropertyText t = property;
-
-            for (unsigned int i = 0; i < t.count(); i++)
-            {
-                o[t[i].name] = QString::fromUtf8(t[i].text);
-            }
-            getProperty(devpro)->setAll(o);
+            for (unsigned int i = 0; i < t.count(); i++) values[t[i].name] = QString::fromUtf8(t[i].text);
+            write = Map;
             break;
         }
         case INDI_LIGHT:
         {
             INDI::PropertyLight l = property;
-            for (unsigned int i = 0; i < l.count(); i++)
-            {
-                o[l[i].name] = l[i].getState();
-            }
-            getProperty(devpro)->setAll(o);
+            for (unsigned int i = 0; i < l.count(); i++) values[l[i].name] = l[i].getState();
+            write = Map;
             break;
         }
         case INDI_BLOB:
@@ -284,7 +276,6 @@ void IndiPanel::onUpdateProperty (INDI::Property property)
             INDI::PropertyBlob b = property;
             for (unsigned int i = 0; i < b.count(); i++)
             {
-                OST::ElementImg* ei = getEltImg(devpro, b[i].getName());
                 _image = QSharedPointer<fileio>::create();
                 OST::ImgData dta;
 
@@ -300,8 +291,9 @@ void IndiPanel::onUpdateProperty (INDI::Property property)
                     dta.mUrlJpeg = getModuleName() + QString(b.getDeviceName()) + b[i].getName() + ".jpeg";
                     dta.mUrlFits = getModuleName() + QString(b.getDeviceName()) + b[i].getName() + ".FITS";
                 }
-                ei->setValue(dta, true);
+                blobs.append({ b[i].getName(), dta });
             }
+            write = Blob;
             break;
         }
         case INDI_UNKNOWN:
@@ -309,8 +301,24 @@ void IndiPanel::onUpdateProperty (INDI::Property property)
             break;
         }
     }
-    /* update state only if needed */
-    if (p->state() != OST::IntToState(property.getState())) p->setState(OST::IntToState(property.getState()), true);
+
+    OST::State newState = OST::IntToState(property.getState());
+    invokeOnMainThread([this, devpro, values, blobs, write, newState]()
+    {
+        OST::PropertyMulti* p = getProperty(devpro);
+        if (!p) return;
+        if (write == Map) p->setAll(values);
+        else if (write == Blob)
+        {
+            for (const auto &pr : blobs)
+            {
+                OST::ElementImg* ei = getEltImg(devpro, pr.first);
+                if (ei) ei->setValue(pr.second, true);
+            }
+        }
+        /* update state only if needed */
+        if (p->state() != newState) p->setState(newState, true);
+    });
 }
 
 
@@ -322,7 +330,8 @@ void IndiPanel::onRemoveProperty(INDI::Property property)
     QString pro = property.getName();
     QString devpro = dev + pro;
     //BOOST_LOG_TRIVIAL(debug) << "indi remove property " << devpro.toStdString();
-    deleteOstProperty(devpro);
+    // Issue #294 - deferred, same reasoning as onRemoveDevice() above.
+    invokeOnMainThread([this, devpro]() { deleteOstProperty(devpro); });
 }
 
 void IndiPanel::newMessage     (INDI::BaseDevice dp, int messageID)

@@ -680,7 +680,8 @@ void Controller::onModuleEvent(OST::EvType evt, QVariant data, OST::ElementBase*
         case OST::EvType::ea: // "ea"
         {
             OST::PropertyJsonDumper d(evt, data, elt, prp);
-            mod->getStore()[prp->key()]->accept(&d);
+            OST::PropertyMulti* storedPrp = mod->getStore().value(prp->key());
+            if (storedPrp) storedPrp->accept(&d);
             v = d.getResult();
             break;
         }

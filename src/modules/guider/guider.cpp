@@ -320,6 +320,11 @@ void Guider::onUpdateProperty(INDI::Property property)
         //logInfo("FrameResetDone");
         emit FrameResetDone();
     }
+    // Issue #294 - _pulseDECfinished/_pulseRAfinished are also written
+    // from SMRequestPulses() (main thread, when arming a new pulse) and
+    // read together right below; setting one and checking both is
+    // deferred as one step onto the main thread instead of touching them
+    // directly from here, closing that cross-thread plain-bool race.
     if (
         (property.getDeviceName() == getString("devices", "guider")) &&
         (QString(property.getName())   == "TELESCOPE_TIMED_GUIDE_NS") &&
@@ -327,7 +332,12 @@ void Guider::onUpdateProperty(INDI::Property property)
 
     )
     {
-        _pulseDECfinished = true;
+        invokeOnMainThread([this]()
+        {
+            _pulseDECfinished = true;
+            if (_pulseRAfinished && _pulseDECfinished)
+                emit PulsesDone();
+        });
     }
 
     if (
@@ -337,22 +347,13 @@ void Guider::onUpdateProperty(INDI::Property property)
 
     )
     {
-        _pulseRAfinished = true;
+        invokeOnMainThread([this]()
+        {
+            _pulseRAfinished = true;
+            if (_pulseRAfinished && _pulseDECfinished)
+                emit PulsesDone();
+        });
     }
-
-    if (
-        (property.getDeviceName() == getString("devices", "guider")) &&
-        ( (QString(property.getName())   == "TELESCOPE_TIMED_GUIDE_WE") ||
-          (QString(property.getName())  == "TELESCOPE_TIMED_GUIDE_NS") ) &&
-        (property.getState()  == IPS_IDLE)
-
-    )
-    {
-        if (_pulseRAfinished && _pulseDECfinished)
-            emit PulsesDone();
-    }
-
-
 }
 
 void Guider::newBLOB(INDI::PropertyBlob pblob)
@@ -360,12 +361,22 @@ void Guider::newBLOB(INDI::PropertyBlob pblob)
     // Only consume a frame we actually asked for: ignore stray/late BLOBs
     // (e.g. one arriving after an abort, or from another module sharing the
     // camera) so they can't advance a state machine unexpectedly.
-    if (!_expectingFrame)
-        return;
     if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
         return;
 
-    _expectingFrame = false;
+    // Issue #294 - _expectingFrame is also written from
+    // SMRequestExposure()/SMAbort() (main thread); read-and-clear it as
+    // one step there instead of touching it directly from this (INDI)
+    // thread, same reasoning as focus.cpp/sequencer.cpp's own newBLOB()
+    // guards. The heavy decode below still runs on this thread.
+    bool expecting = invokeOnMainThreadBlocking<bool>([this]()
+    {
+        bool was = _expectingFrame;
+        _expectingFrame = false;
+        return was;
+    });
+    if (!expecting)
+        return;
 
     loadImageFromBlob(pblob, 64);
 

@@ -338,9 +338,20 @@ void Allsky::processError(QProcess::ProcessError error)
 }
 void Allsky::newBLOB(INDI::PropertyBlob pblob)
 {
+    // Issue #294 - mIsLooping is also written from startLoop()/stopLoop()/
+    // OnScheduleTimer() (main thread); read it as one step via
+    // invokeOnMainThreadBlocking instead of reading it directly from this
+    // (INDI) thread, same pattern as every other module's own newBLOB()
+    // guard. The heavy decode/stacking/overlay work below still runs on
+    // this thread.
+    bool looping = invokeOnMainThreadBlocking<bool>([this]()
+    {
+        return mIsLooping;
+    });
+
     if
     (
-        (QString(pblob.getDeviceName()) == getString("devices", "camera")) && mIsLooping
+        (QString(pblob.getDeviceName()) == getString("devices", "camera")) && looping
     )
     {
         QStorageInfo storage(getWebroot());
@@ -353,7 +364,10 @@ void Allsky::newBLOB(INDI::PropertyBlob pblob)
             return;
         }
 
-        getProperty("actions")->setState(OST::Ok, true);
+        // Issue #294 - fire-and-forget: this write doesn't gate anything
+        // below, deferred onto the main thread like every other direct
+        // model write reachable from this (INDI) thread.
+        invokeOnMainThread([this]() { getProperty("actions")->setState(OST::Ok, true); });
 
         // Everything below reads _image (directly, or via the "stats"
         // snapshot taken right after loading) - all of it runs inside
@@ -461,7 +475,6 @@ void Allsky::newBLOB(INDI::PropertyBlob pblob)
             atomicSaveJpeg(mKeog, getWebroot() + "/" + getModuleName() + "/" + mFolder + "/keogram.jpeg");
             OST::ImgData keo;
             keo.mUrlJpeg = getModuleName() + "/" + mFolder + "/keogram" + ".jpeg";
-            getEltImg("keogram", "image1")->setValue(keo, true);
 
             r.setRect(0, 0, im.width(), im.height() / 10);
             QPainter p;
@@ -511,20 +524,37 @@ void Allsky::newBLOB(INDI::PropertyBlob pblob)
             dta.mAlternates.clear();
             dta.mAlternates.push_front(getModuleName() + "/" + mFolder + "/keogram" + ".jpeg");
             dta.mAlternates.push_front(getModuleName() + "/" + mFolder + "/stacked" + ".jpeg");
-            getEltImg("image", "image")->setValue(dta, true);
 
             QString _n = QStringLiteral("%1").arg(_index, 10, 10, QLatin1Char('0'));
             im.save(getWebroot() + "/" + getModuleName() + "/" + mFolder + + "/images/" + _n + ".jpeg", "JPG", 100);
 
-            getEltDateTime("log", "time")->setValue(QDateTime::currentDateTime(), false);
-            getEltFloat("log", "snr")->setValue(stats.SNR, true);
-            getProperty("log")->push();
+            QDateTime logTime = QDateTime::currentDateTime();
+            double snr = stats.SNR;
+            bool autoEnabled = getBool("autoparms", "enabled");
+            QString autoMeasure = getString("autoparms", "measure");
+            double meanVal = stats.mean[0];
+            double medianVal = stats.median[0];
 
-            if (getBool("autoparms", "enabled"))
+            // Issue #294 - batch every remaining OST model write (keogram/
+            // image/log, plus the auto-exposure-or-gain adjustment, itself
+            // a model write) into one step deferred onto the main thread;
+            // everything above is pure image decode/compute/disk I/O and
+            // stays on this (INDI) thread.
+            invokeOnMainThread([this, keo, dta, logTime, snr, autoEnabled, autoMeasure, meanVal, medianVal]()
             {
-                if (getString("autoparms", "measure") == "mean") computeExposureOrGain(stats.mean[0]);
-                if (getString("autoparms", "measure") == "median") computeExposureOrGain(stats.median[0]);
-            }
+                getEltImg("keogram", "image1")->setValue(keo, true);
+                getEltImg("image", "image")->setValue(dta, true);
+
+                getEltDateTime("log", "time")->setValue(logTime, false);
+                getEltFloat("log", "snr")->setValue(snr, true);
+                getProperty("log")->push();
+
+                if (autoEnabled)
+                {
+                    if (autoMeasure == "mean") computeExposureOrGain(meanVal);
+                    if (autoMeasure == "median") computeExposureOrGain(medianVal);
+                }
+            });
         });
     }
 
@@ -546,8 +576,12 @@ void Allsky::updateProperty(INDI::Property property)
         &&  (!getProperty("gps")->isEnabled())
     )
     {
-        getProperty("gps")->enable();
-        getProperty("geogps")->enable();
+        // Issue #294 - defer the model write onto the main thread.
+        invokeOnMainThread([this]()
+        {
+            getProperty("gps")->enable();
+            getProperty("geogps")->enable();
+        });
     }
 
     if (
@@ -557,41 +591,49 @@ void Allsky::updateProperty(INDI::Property property)
     )
     {
         INDI::PropertyNumber n = property;
-        getEltFloat("geogps", "lat")->setValue(n[0].value, true);
-        getEltFloat("geogps", "long")->setValue(n[1].value, true);
-        getEltFloat("geogps", "elev")->setValue(n[2].value, true);
+        double lat = n[0].value, lon = n[1].value, elev = n[2].value;
+        // Issue #294 - defer the model write onto the main thread.
+        invokeOnMainThread([this, lat, lon, elev]()
+        {
+            getEltFloat("geogps", "lat")->setValue(lat, true);
+            getEltFloat("geogps", "long")->setValue(lon, true);
+            getEltFloat("geogps", "elev")->setValue(elev, true);
+        });
     }
     if (
         (property.getDeviceName() == getString("devices", "meteo"))
         &&  (property.getName()   == std::string("WEATHER_PARAMETERS"))
     )
     {
-        getEltDateTime("history", "D")->setValue(QDateTime::currentDateTime(), true);
         INDI::PropertyNumber n = property;
+        QDateTime now = QDateTime::currentDateTime();
+        QList<QPair<QString, double>> readings;
         for (size_t i = 0; i < n.size(); i++)
         {
             if (n[i].getName() == std::string("WEATHER_TEMPERATURE"))
-            {
-                getEltFloat("measures", "temp")->setValue(n[i].value, true);
-                getEltString("history", "S")->setValue("temp", false);
-                getEltFloat("history", "Y")->setValue(n[i].value, false);
-                getProperty("history")->push();
-            }
+                readings.append({"temp", n[i].value});
             if (n[i].getName() == std::string("WEATHER_HUMIDITY"))
-            {
-                getEltFloat("measures", "hum")->setValue(n[i].value, true);
-                getEltString("history", "S")->setValue("hum", false);
-                getEltFloat("history", "Y")->setValue(n[i].value, false);
-                getProperty("history")->push();
-            }
+                readings.append({"hum", n[i].value});
             if (n[i].getName() == std::string("WEATHER_PRESSURE"))
+                readings.append({"press", n[i].value});
+        }
+        // Issue #294 - defer the model writes onto the main thread.
+        invokeOnMainThread([this, now, readings]()
+        {
+            getEltDateTime("history", "D")->setValue(now, true);
+            for (const auto &reading : readings)
             {
-                getEltFloat("measures", "press")->setValue(n[i].value, true);
-                getEltString("history", "S")->setValue("press", false);
-                getEltFloat("history", "Y")->setValue(n[i].value, false);
+                if (reading.first == "temp")
+                    getEltFloat("measures", "temp")->setValue(reading.second, true);
+                if (reading.first == "hum")
+                    getEltFloat("measures", "hum")->setValue(reading.second, true);
+                if (reading.first == "press")
+                    getEltFloat("measures", "press")->setValue(reading.second, true);
+                getEltString("history", "S")->setValue(reading.first, false);
+                getEltFloat("history", "Y")->setValue(reading.second, false);
                 getProperty("history")->push();
             }
-        }
+        });
     }
     if (
         (property.getDeviceName() == getString("devices", "gps"))
@@ -603,9 +645,14 @@ void Allsky::updateProperty(INDI::Property property)
         QString time_format = "yyyy-MM-ddTHH:mm:ss";
         QString s = t[0].text;
         QDateTime d = QDateTime::fromString(s, time_format);
-        getEltDate("geogps", "date")->setValue(d.date(), false);
-        getEltTime("geogps", "time")->setValue(d.time(), false);
-        getEltString("geogps", "offset")->setValue(t[1].text, true);
+        QString offset = t[1].text;
+        // Issue #294 - defer the model write onto the main thread.
+        invokeOnMainThread([this, d, offset]()
+        {
+            getEltDate("geogps", "date")->setValue(d.date(), false);
+            getEltTime("geogps", "time")->setValue(d.time(), false);
+            getEltString("geogps", "offset")->setValue(offset, true);
+        });
     }
 
 }

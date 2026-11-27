@@ -111,8 +111,6 @@ void Polar::updateProperty(INDI::Property property)
     // ahead of the early return below so it still runs while idle.
     IndiModule::updateProperty(property);
 
-    if (!_machine.isRunning()) return;
-
     if (strcmp(property.getName(), "CCD1") == 0)
     {
         newBLOB(property);
@@ -122,16 +120,27 @@ void Polar::updateProperty(INDI::Property property)
         &&  (property.getName()   == std::string("EQUATORIAL_EOD_COORD"))
     )
     {
-        if (property.getState() == IPS_BUSY)
+        // Issue #294 - _machine.isRunning()/_slewing are also touched
+        // from the main thread (the state machine itself runs there, and
+        // SMRequestMove() resets _slewing) - the whole check-and-react is
+        // moved there as one step instead of reading/writing them
+        // directly from this (INDI) thread.
+        IPState st = property.getState();
+        invokeOnMainThread([this, st]()
         {
-            _slewing = true;
-        }
-        if (property.getState() == IPS_OK && _slewing)
-        {
-            _slewing = false;
-            //logInfo("MoveDone");
-            emit MoveDone();
-        }
+            if (!_machine.isRunning())
+                return;
+            if (st == IPS_BUSY)
+            {
+                _slewing = true;
+            }
+            if (st == IPS_OK && _slewing)
+            {
+                _slewing = false;
+                //logInfo("MoveDone");
+                emit MoveDone();
+            }
+        });
     }
     if (
         (property.getDeviceName() == getString("devices", "camera"))
@@ -139,8 +148,13 @@ void Polar::updateProperty(INDI::Property property)
         &&  (property.getState() == IPS_OK)
     )
     {
-        logInfo("FrameResetDone");
-        emit FrameResetDone();
+        invokeOnMainThread([this]()
+        {
+            if (!_machine.isRunning())
+                return;
+            logInfo("FrameResetDone");
+            emit FrameResetDone();
+        });
     }
 }
 void Polar::refreshPreview()
@@ -157,22 +171,38 @@ void Polar::refreshPreview()
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
     OST::ImgData dta = img->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
-    getEltImg("image", "image")->setValue(dta, true);
+    // Issue #294 - called from both the main thread (onStretchModeChanged())
+    // and this module's own INDI thread (newBLOB()'s loadImageFromBlob
+    // afterLoad) - only the final model write needs deferring onto the
+    // main thread, the decode/jpeg save above stays where it runs.
+    invokeOnMainThread([this, dta]()
+    {
+        getEltImg("image", "image")->setValue(dta, true);
+    });
 }
 
 void Polar::newBLOB(INDI::PropertyBlob  bp)
 {
-    if (
-        (QString(bp.getDeviceName()) == getString("devices", "camera")) && (_machine.isRunning())
-    )
-    {
-        loadImageFromBlob(bp, 64, [this]()
-        {
-            refreshPreview();
-        });
-        emit ExposureDone();
-    }
+    if (QString(bp.getDeviceName()) != getString("devices", "camera"))
+        return;
 
+    // Issue #294 - _machine.isRunning() is also touched from the main
+    // thread (the state machine itself runs there); read it as one step
+    // via invokeOnMainThreadBlocking instead of calling it directly from
+    // this (INDI) thread, same reasoning as every other module's own
+    // newBLOB() guard. The heavy decode below still runs on this thread.
+    bool running = invokeOnMainThreadBlocking<bool>([this]()
+    {
+        return _machine.isRunning();
+    });
+    if (!running)
+        return;
+
+    loadImageFromBlob(bp, 64, [this]()
+    {
+        refreshPreview();
+    });
+    emit ExposureDone();
 }
 void Polar::buildStateMachine(void)
 {
