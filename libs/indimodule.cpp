@@ -2403,7 +2403,7 @@ bool IndiModule::defineMeAsNavigator()
     // Issue #297 - plain slew, no iterative capture/solve/correct loop
     // afterwards (gototarget's own behavior once the slew completes) -
     // usable with any target, manually entered or loaded from a file.
-    b = new  OST::ElementBool("gotosimple", "Goto target (no centering)", "nav10", "");
+    b = new  OST::ElementBool("gotosimple", "Goto target", "nav10", "");
     b->setPreIcon("north_east");
     b->setDirectEdit(true);
     b->setValue(false, false);

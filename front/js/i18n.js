@@ -291,6 +291,7 @@ const STRINGS = {
   "navigator.lockOnMount": { en: "Lock on mount", fr: "Verrouiller sur la monture", de: "Auf Montierung verriegeln", it: "Blocca sulla montatura", es: "Bloquear en la montura" },
   "navigator.unlockMount": { en: "Unlock", fr: "Déverrouiller", de: "Entriegeln", it: "Sblocca", es: "Desbloquear" },
   "navigator.search": { en: "Search", fr: "Recherche", de: "Suche", it: "Ricerca", es: "Búsqueda" },
+  "navigator.loadFromFile": { en: "Load from file", fr: "Charger depuis un fichier", de: "Aus Datei laden", it: "Carica da file", es: "Cargar desde archivo" },
   "navigator.searchPlaceholder": { en: "Object name...", fr: "Nom de l'objet...", de: "Objektname...", it: "Nome dell'oggetto...", es: "Nombre del objeto..." },
   "navigator.searchLaunch": { en: "Search", fr: "Rechercher", de: "Suchen", it: "Cerca", es: "Buscar" },
   "navigator.searchCatalogsBtn": { en: "Catalogs to search", fr: "Catalogues à interroger", de: "Zu durchsuchende Kataloge", it: "Cataloghi da cercare", es: "Catálogos a buscar" },

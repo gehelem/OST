@@ -157,15 +157,17 @@ function openSequencerProfilePicker(client, onConfirm) {
  * recently scrubbed to, read fresh on every redraw rather than captured
  * once.
  */
-function buildSelectionPanel(client, moduleName, getEngine, getSimTime, setSimTime) {
+function buildSelectionPanel(client, moduleName, getEngine, getSimTime, setSimTime, fileSelectTitle) {
   const wrap = el("div");
   const info = el("div", { class: "muted small", text: t("navigator.tapToSelect") });
-  // "Center target"/"Add to planner" are covered by the generic "actions"
-  // buttons above this content (Gilles, 2026-10-22: "les boutons 'actions'
-  // originaux doivent rester" - no excludeElements for them anymore, see
-  // renderActionsPanel()'s caller) - only the mosaic variant lives here,
-  // since it's not a single backend action but a loop of them (one
-  // "addtoplanner" per tile), with no generic-button equivalent possible.
+  // "Center target"/"Goto target"/"Add to planner" are covered by the
+  // generic "actions" buttons above this content (Gilles, 2026-10-22: "les
+  // boutons 'actions' originaux doivent rester" - no excludeElements for
+  // them anymore, see renderActionsPanel()'s caller) - only the mosaic
+  // variant and the file-based selection below live here, neither having a
+  // generic-button equivalent: the mosaic one is a loop of actions (one
+  // "addtoplanner" per tile), the file one is a different way to FEED the
+  // target in the first place, not an action to run on it.
   // "Mosaic definition" moved here from the display-settings panel (Gilles,
   // 2026-10-22) - sits next to the mosaic action it actually configures
   // rather than in the unrelated display-settings panel. Just toggles the
@@ -173,7 +175,18 @@ function buildSelectionPanel(client, moduleName, getEngine, getSimTime, setSimTi
   const mosaicBtn = el("button", { type: "button", class: "btn btn-sm", text: t("navigator.mosaicDefinition") });
   mosaicBtn.addEventListener("click", () => Panels.togglePanel("mosaicDefinition"));
   const mosaicToPlannerBtn = el("button", { class: "btn btn-sm", disabled: true }, t("navigator.addMosaicToPlanner"));
-  const actionsRow = el("div", { class: "form-row" }, [mosaicBtn, mosaicToPlannerBtn]);
+  const actionsRowButtons = [mosaicBtn, mosaicToPlannerBtn];
+  // Issue #297 - loading a FITS file is a third way to set the target,
+  // alongside a catalog search result or a manual target entry below -
+  // lives in this panel (not its own quicknav icon) for that reason.
+  // fileSelectTitle is null on a backend/module instance with no
+  // fileselect property at all (mount()'s own has() check).
+  if (fileSelectTitle) {
+    const loadFileBtn = el("button", { type: "button", class: "btn btn-sm", text: t("navigator.loadFromFile") });
+    loadFileBtn.addEventListener("click", () => openFileSelectDialog(client, moduleName, fileSelectTitle));
+    actionsRowButtons.push(loadFileBtn);
+  }
+  const actionsRow = el("div", { class: "form-row" }, actionsRowButtons);
   // The "ce soir" visibility arc (Gilles, 2026-10-02, on astro2001's own
   // per-object fiche: "modifie [...] pour afficher toutes les infos sur
   // l'objet selectionne, donc faire ce joli graphique d'altitude sur
@@ -1158,7 +1171,8 @@ export function mount(client, moduleName) {
     // `setSimTime` itself is a hoisted function declaration, so passing it
     // here by value (not wrapped the same way) is already safe regardless
     // of where it's textually defined below.
-    const selection = buildSelectionPanel(client, moduleName, () => sky.engine, () => simulatedTime, setSimTime);
+    const fileSelectTitle = has("fileselect") ? (mod.properties.fileselect.label || "fileselect") : null;
+    const selection = buildSelectionPanel(client, moduleName, () => sky.engine, () => simulatedTime, setSimTime, fileSelectTitle);
     const sky = buildSkyDome(client, moduleName, selection.onSelect, () => simulatedTime || new Date(), () => { if (mountLocked) recenterOnMount(); });
     disposers.push(sky.dispose);
 
@@ -1239,22 +1253,6 @@ export function mount(client, moduleName) {
     const searchPanel = Panels.make({ id: "search", title: t("navigator.search"), x: 340, y: 580, w: 340, collapsed: true });
     searchPanel.appendChild(track(buildSearchPanel(client, moduleName, sky.engine, selection.onSelect)));
     quickNavEntries.push({ id: "search", label: t("navigator.search"), icon: "search", iconOnly: true });
-
-    // Issue #297 - "Select a FITS file to center on" (fileselect property,
-    // navigator.cpp's own J2 handler) - exact same dialog/wiring as
-    // Inspector's own fileselect button (templates/inspector.js), a pure
-    // onClick quicknav entry with no panel of its own, same shape as
-    // centerOnMount/lockOnMount below. Title comes straight from the
-    // backend's own property label, same as Inspector's scaffold-driven
-    // entry (templates/scaffold.js's own onClick wiring) - no separate
-    // i18n key to keep in sync with navigator.json.
-    if (has("fileselect")) {
-      const fileSelectTitle = mod.properties.fileselect.label || "fileselect";
-      quickNavEntries.push({
-        id: "fileselect", label: fileSelectTitle, icon: "folder_open", iconOnly: true,
-        onClick: () => openFileSelectDialog(client, moduleName, fileSelectTitle),
-      });
-    }
 
     // Mount controls (issue #284) - reusable panel body (mountcontrolpanel.js),
     // built on giveMeMountControls()'s own generic mirror rather than a
