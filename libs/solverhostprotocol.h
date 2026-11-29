@@ -160,6 +160,10 @@ inline QJsonObject solutionToJson(const FITSImage::Solution &s)
     o["dec"] = s.dec;
     o["orientation"] = s.orientation;
     o["pixscale"] = s.pixscale;
+    // Issue #296 - was missing entirely, leaving every solve() across this
+    // IPC boundary with an indeterminate parity (FITSImage::Solution has
+    // no member initializer of its own) on the receiving side.
+    o["parity"] = static_cast<int>(s.parity);
     o["raError"] = s.raError;
     o["decError"] = s.decError;
     return o;
@@ -174,6 +178,7 @@ inline FITSImage::Solution solutionFromJson(const QJsonObject &o)
     s.dec = o["dec"].toDouble();
     s.orientation = o["orientation"].toDouble();
     s.pixscale = o["pixscale"].toDouble();
+    s.parity = static_cast<FITSImage::Parity>(o["parity"].toInt());
     s.raError = o["raError"].toDouble();
     s.decError = o["decError"].toDouble();
     return s;
