@@ -130,6 +130,26 @@
             }
         }
     },
+    "fileselect": {
+        "level1": "Control",
+        "order": "Control0003",
+        "level2": "",
+        "permission": 2,
+        "hasprofile":false,
+        "rule":0,
+        "label": "Select a FITS file to center on",
+        "e": {
+            "name": {
+                "autoupdate":true,
+                "directedit":true,
+                "posticon": "forward",
+                "type": "string",
+                "label": "",
+                "order": "1",
+                "value":""
+            }
+        }
+    },
     "results": {
         "level1": "Control",
         "order": "Control0005",

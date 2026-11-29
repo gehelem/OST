@@ -75,6 +75,17 @@ class fileio : public QObject
         bool debayer_16bit();
         bool getSolverOptionsFromFITS();
 
+        // Issue #297 - checks whether the file already carries a full WCS
+        // solution (CRVAL1/CRVAL2/CDELT2[/CROTA2] with an equatorial CTYPE)
+        // instead of just the position/scale hints
+        // getSolverOptionsFromFITS() above looks for - lets a caller skip
+        // plate-solving entirely for a file that was already solved by a
+        // previous session (inverts exactly what saveAsFITS() writes).
+        // Opens/closes the file on its own, same as
+        // getSolverOptionsFromFITS(); sets wcs_given/existingWCS on
+        // success, leaves them untouched otherwise.
+        bool getExistingWCS();
+
         // Set by checkDebayer() itself (needs the still-open fptr, so
         // loadFits() always calls it regardless of justLoadBuffer) -
         // lets a caller using loadImageBufferOnly()/loadFits() with
@@ -89,6 +100,12 @@ class fileio : public QObject
         bool position_given = false;
         double ra;
         double dec;
+
+        // Set by getExistingWCS() only - the file's own full WCS (center,
+        // orientation, pixel scale, field size), not just the position
+        // getSolverOptionsFromFITS() above extracts as a mere search hint.
+        bool wcs_given = false;
+        FITSImage::Solution existingWCS;
 
         bool scale_given = false;
         double scale_low;

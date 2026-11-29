@@ -67,6 +67,28 @@ class MODULE_INIT Navigator : public IndiModule
         bool checkCentering(double solvedRA, double solvedDEC, double targetRA, double targetDEC);
         void syncMountIfNeeded(double solvedRA, double solvedDEC);
 
+        // Issue #297 - loads a FITS file picked via fileselect.name and
+        // turns its sky position into the normal target (same slot
+        // convertSelection() already fills for a manually entered target
+        // or a catalog pick) - reads an existing WCS straight from the
+        // header if the file was already solved, otherwise solves it with
+        // whatever position/scale hints its own header provides (falling
+        // back to a blind solve if it has none). mState == "resolvingfile"
+        // while a solve is in flight - OnSucessSolve()/OnFailSolve() branch
+        // on it to apply the result here instead of running the live
+        // centering logic.
+        void loadFileForCentering(const QString &path);
+        void applyFileTarget(const QString &name, double raHours, double decDeg);
+
+        // Issue #297 - publishes the loaded file as a sensor-image overlay
+        // in the planetarium, exactly like a freshly captured+solved live
+        // frame (same "image" property templates/navigator.js's own
+        // subscriber already reads for that), then hands its position to
+        // applyFileTarget() above - called once the file's position is
+        // known, whichever of loadFileForCentering()'s two paths got there
+        // (an existing WCS, or a fresh solve via OnSucessSolve()).
+        void finishFileResolution(const QString &name, const FITSImage::Solution &solution);
+
         // Rebuilds filter.index's LOV from the filter wheel's FILTER_NAME -
         // see sequencer.cpp's own refreshFilterLov() for the reasoning
         // behind clearing first and re-reading on both newProperty() and
@@ -96,6 +118,12 @@ class MODULE_INIT Navigator : public IndiModule
         double mTargetDECnow;
         bool mWaitingSlew;
         bool mWaitingFilter;
+
+        // Issue #297 - set while loadFileForCentering() is waiting on an
+        // async solve of a loaded file (mState == "resolvingfile"); read
+        // back by OnSucessSolve() once it fires, to name the resulting
+        // target.
+        QString mFileTargetName;
 
 
 };
