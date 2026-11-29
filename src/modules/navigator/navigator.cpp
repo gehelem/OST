@@ -719,7 +719,7 @@ void Navigator::OnSucessSolve()
         logInfo("File %1 solved", {mFileTargetName});
         getProperty("fileselect")->setState(OST::Ok, true);
         mState = "idle";
-        applyFileTarget(mFileTargetName, solvedRA, solvedDEC);
+        finishFileResolution(mFileTargetName, solution);
         return;
     }
     // Update image with solve data
@@ -913,6 +913,44 @@ void Navigator::applyFileTarget(const QString &name, double raHours, double decD
     convertSelection();
 }
 
+void Navigator::finishFileResolution(const QString &name, const FITSImage::Solution &solution)
+{
+    QSharedPointer<fileio> img = currentImage();
+    if (!img)
+        return;
+
+    // Issue #297 - shows the loaded file as a sensor-image overlay in the
+    // planetarium, exactly like a freshly captured+solved live frame (same
+    // "image" property, same frontend code path as templates/navigator.js's
+    // own "image" subscriber). Same jpeg-generation step as refreshPreview()
+    // - not called directly here, since its own write is deferred
+    // (invokeOnMainThread) and would otherwise land AFTER this one despite
+    // running first textually, overwriting isSolved back to false.
+    QImage rawImage = img->getRawQImage();
+    QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
+    im.setColorTable(rawImage.colorTable());
+    int quality = getInt("imgparms", "jpegquality");
+    atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
+
+    OST::ImgData dta = img->ImgStats();
+    dta.mUrlJpeg = getModuleName() + ".jpeg";
+    dta.isSolved = true;
+    dta.solverRA = solution.ra * 24 / 360;
+    dta.solverDE = solution.dec;
+    dta.solverOrientation = solution.orientation;
+    dta.solverPixscale = solution.pixscale;
+    dta.solverFieldWidth = solution.fieldWidth;
+    dta.solverFieldHeight = solution.fieldHeight;
+    // The file's own true measured scale, not getSampling()'s nominal
+    // value from the currently configured camera/optic (unrelated to
+    // whatever took this photo) - the overlay needs this photo's real
+    // field size/orientation to warp correctly onto the dome.
+    dta.sampling = solution.pixscale;
+    getEltImg("image", "image")->setValue(dta, true);
+
+    applyFileTarget(name, dta.solverRA, dta.solverDE);
+}
+
 void Navigator::loadFileForCentering(const QString &path)
 {
     if (!loadImageFromFits(path, nullptr))
@@ -929,7 +967,7 @@ void Navigator::loadFileForCentering(const QString &path)
     {
         logInfo("File %1 is already solved - using its own WCS", {name});
         getProperty("fileselect")->setState(OST::Ok, true);
-        applyFileTarget(name, img->ra, img->dec);
+        finishFileResolution(name, img->existingWCS);
         return;
     }
 

@@ -80,6 +80,15 @@ class MODULE_INIT Navigator : public IndiModule
         void loadFileForCentering(const QString &path);
         void applyFileTarget(const QString &name, double raHours, double decDeg);
 
+        // Issue #297 - publishes the loaded file as a sensor-image overlay
+        // in the planetarium, exactly like a freshly captured+solved live
+        // frame (same "image" property templates/navigator.js's own
+        // subscriber already reads for that), then hands its position to
+        // applyFileTarget() above - called once the file's position is
+        // known, whichever of loadFileForCentering()'s two paths got there
+        // (an existing WCS, or a fresh solve via OnSucessSolve()).
+        void finishFileResolution(const QString &name, const FITSImage::Solution &solution);
+
         // Rebuilds filter.index's LOV from the filter wheel's FILTER_NAME -
         // see sequencer.cpp's own refreshFilterLov() for the reasoning
         // behind clearing first and re-reading on both newProperty() and

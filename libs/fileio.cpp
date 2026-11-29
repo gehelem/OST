@@ -817,9 +817,13 @@ bool fileio::getSolverOptionsFromFITS()
 }
 // Issue #297 - companion to getSolverOptionsFromFITS() above: that one
 // only ever returns search hints for a file still to be solved. This one
-// looks for a full WCS already written into the header (CRVAL1/CRVAL2
-// plus an equatorial CTYPE) - true means the file was already solved,
-// ra/dec are set and the caller can skip plate-solving entirely.
+// looks for a full WCS already written into the header - true means the
+// file was already solved, existingWCS is set and the caller can skip
+// plate-solving entirely. Reads CDELT2/CROTA2 (the convention
+// saveAsFITS() itself writes below, inverting its own
+// secpix/CDELT/CROTA2 computation from a Solution) - a CD-matrix-only
+// file (no CDELT2) isn't recognized here and falls through to a normal
+// solve instead, same as a file with no WCS at all.
 bool fileio::getExistingWCS()
 {
     int status = 0;
@@ -845,21 +849,30 @@ bool fileio::getExistingWCS()
         return false;
     }
 
-    double crval1 = 0, crval2 = 0;
+    double crval1 = 0, crval2 = 0, cdelt2 = 0, crota2 = 0;
     status = 0;
     if (fits_read_key(fptr, TDOUBLE, "CRVAL1", &crval1, comment, &status)
-            || fits_read_key(fptr, TDOUBLE, "CRVAL2", &crval2, comment, &status))
+            || fits_read_key(fptr, TDOUBLE, "CRVAL2", &crval2, comment, &status)
+            || fits_read_key(fptr, TDOUBLE, "CDELT2", &cdelt2, comment, &status))
     {
         fits_close_file(fptr, &status);
         return false;
     }
+    // CROTA2 alone has a sane fallback (no rotation) - every field above
+    // is required instead.
+    status = 0;
+    if (fits_read_key(fptr, TDOUBLE, "CROTA2", &crota2, comment, &status))
+        crota2 = 0;
 
     fits_close_file(fptr, &status);
 
-    // Degrees to hours, same convention as getSolverOptionsFromFITS()'s
-    // own ra.
-    ra = crval1 / 15.0;
-    dec = crval2;
+    existingWCS.ra = crval1;
+    existingWCS.dec = crval2;
+    existingWCS.pixscale = qAbs(cdelt2) * 3600.0;
+    // Inverts saveAsFITS()'s own "rotation = 360 - solution.orientation".
+    existingWCS.orientation = fmod(360.0 - crota2 + 360.0, 360.0);
+    existingWCS.fieldWidth = stats.width * existingWCS.pixscale / 60.0;
+    existingWCS.fieldHeight = stats.height * existingWCS.pixscale / 60.0;
     wcs_given = true;
     return true;
 }
