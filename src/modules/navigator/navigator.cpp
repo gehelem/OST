@@ -736,6 +736,8 @@ void Navigator::OnSucessSolve()
     dta.solverPixscale = solution.pixscale;
     dta.solverFieldWidth = solution.fieldWidth;
     dta.solverFieldHeight = solution.fieldHeight;
+    // Issue #296 - mirror flag, independent of orientation above.
+    dta.solverFlipped = (solution.parity == FITSImage::NEGATIVE);
     // Nominal sampling (optic + camera pixel size, see getSampling()) is
     // independent of the solve outcome - refreshed here too since this is
     // already the "new image data" update point, same as every other
@@ -941,6 +943,8 @@ void Navigator::finishFileResolution(const QString &name, const FITSImage::Solut
     dta.solverPixscale = solution.pixscale;
     dta.solverFieldWidth = solution.fieldWidth;
     dta.solverFieldHeight = solution.fieldHeight;
+    // Issue #296 - mirror flag, independent of orientation above.
+    dta.solverFlipped = (solution.parity == FITSImage::NEGATIVE);
     // The file's own true measured scale, not getSampling()'s nominal
     // value from the currently configured camera/optic (unrelated to
     // whatever took this photo) - the overlay needs this photo's real

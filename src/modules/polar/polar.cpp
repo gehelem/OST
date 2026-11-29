@@ -475,6 +475,8 @@ void Polar::SMCompute()
     dta.solverRA = _solver.solution.ra;
     dta.solverDE = _solver.solution.dec;
     dta.solverOrientation = _solver.solution.orientation;
+    // Issue #296 - mirror flag, independent of orientation above.
+    dta.solverFlipped = (_solver.solution.parity == FITSImage::NEGATIVE);
     dta.isSolved = true;
     getEltImg("image", "image")->setValue(dta, true);
 
@@ -690,6 +692,8 @@ void Polar::SMComputeFinal()
         OST::ImgData dta = _image->ImgStats();
         dta.mUrlJpeg = getModuleName() + ".jpeg";
         dta.solverOrientation = _solver.solution.orientation;
+        // Issue #296 - mirror flag, independent of orientation above.
+        dta.solverFlipped = (_solver.solution.parity == FITSImage::NEGATIVE);
         dta.isSolved = true;
         getEltImg("image", "image")->setValue(dta, true);
     }
@@ -748,6 +752,8 @@ void Polar::SMCorrCompute()
         OST::ImgData dta = _image->ImgStats();
         dta.mUrlJpeg = getModuleName() + ".jpeg";
         dta.solverOrientation = _solver.solution.orientation;
+        // Issue #296 - mirror flag, independent of orientation above.
+        dta.solverFlipped = (_solver.solution.parity == FITSImage::NEGATIVE);
         dta.isSolved = true;
         getEltImg("image", "image")->setValue(dta, true);
     }
@@ -897,6 +903,8 @@ void Polar::OnSucessSolve()
     dta.solverRA = _solver.solution.ra;
     dta.solverDE = _solver.solution.dec;
     dta.solverOrientation = _solver.solution.orientation;
+    // Issue #296 - mirror flag, independent of orientation above.
+    dta.solverFlipped = (_solver.solution.parity == FITSImage::NEGATIVE);
     dta.isSolved = true;
     getEltImg("image", "image")->setValue(dta, true);
 

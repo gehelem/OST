@@ -224,6 +224,7 @@ void ElementJsonDumper::visit(ElementImg *pElement, QVariantMap &data, bool &emi
     imgdata["solverpixscale"] = pElement->value().solverPixscale;
     imgdata["solverfieldwidth"] = pElement->value().solverFieldWidth;
     imgdata["solverfieldheight"] = pElement->value().solverFieldHeight;
+    imgdata["solverflipped"] = pElement->value().solverFlipped;
     imgdata["sampling"] = pElement->value().sampling;
 
 

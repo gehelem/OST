@@ -54,6 +54,7 @@ void ValueJsonDumper::visit(ValueImg *  pValue)
     imgdata["solverpixscale"] = pValue->value.solverPixscale;
     imgdata["solverfieldwidth"] = pValue->value.solverFieldWidth;
     imgdata["solverfieldheight"] = pValue->value.solverFieldHeight;
+    imgdata["solverflipped"] = pValue->value.solverFlipped;
     imgdata["sampling"] = pValue->value.sampling;
 
 
