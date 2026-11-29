@@ -489,6 +489,13 @@ export class SkyEngine {
     // sensorFovCorners()'s own doc comment for the rotation convention
     // and its one unverified assumption (the sign).
     this.sensorOrientationDeg = 0;
+    // Issue #296 - StellarSolver's Parity (image.solverflipped), whether
+    // the actual pixel content is mirrored relative to the sky -
+    // independent of sensorOrientationDeg above (a pure rotation can't
+    // tell a flip apart on its own). Only the captured-image warp below
+    // reads this - the frame outline/up-marker are symmetric, a mirror
+    // wouldn't change how they look anyway.
+    this.sensorFlipped = false;
     // Mosaic definition (Gilles, 2026-10-21: "un ensemble de rectangles
     // (lignes x colonnes) se recouvrant selon le % defini") - persisted by
     // templates/navigator.js's own Mosaic definition dialog
@@ -1644,9 +1651,20 @@ export class SkyEngine {
                 // IMAGE CONTENT within the frame, leaving the frame/up-
                 // marker untouched - Gilles, 2026-10-03: "fais faire 180
                 // degres a l'image (pas au marquage)".
-                const a = (corners[1].x - corners[0].x) / iw, b = (corners[1].y - corners[0].y) / iw;
-                const c = (corners[3].x - corners[0].x) / ih, d = (corners[3].y - corners[0].y) / ih;
-                ctx.transform(a, b, c, d, corners[0].x, corners[0].y);
+                //
+                // Issue #296 - that tuning assumed one fixed parity (this
+                // camera's own, at the time). sensorFlipped (StellarSolver's
+                // actual measured parity for THIS image) can now disagree -
+                // a different OTA/camera, a meridian flip, or any file
+                // loaded via fileselect (#297) - so base/horizontal-basis
+                // swap to corners[1] (mirrors the image content only,
+                // frame/up-marker again untouched) whenever it does.
+                const base = this.sensorFlipped ? corners[1] : corners[0];
+                const right = this.sensorFlipped ? corners[0] : corners[1];
+                const below = this.sensorFlipped ? corners[2] : corners[3];
+                const a = (right.x - base.x) / iw, b = (right.y - base.y) / iw;
+                const c = (below.x - base.x) / ih, d = (below.y - base.y) / ih;
+                ctx.transform(a, b, c, d, base.x, base.y);
                 ctx.drawImage(img, 0, 0, iw, ih);
                 ctx.restore();
               }
