@@ -1,4 +1,5 @@
 #include "navigator.h"
+#include <QFileInfo>
 #include <QPainter>
 #include "version.cc"
 
@@ -130,6 +131,22 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
                 slewToSelection();
             }
         }
+        // Issue #297 - same slew as gototarget above, but mState ==
+        // "slewing" instead of "running" so onUpdateProperty()'s
+        // EQUATORIAL_EOD_COORD handler stops at "slew finished" instead of
+        // calling Shoot() - no capture/solve/correct loop afterwards.
+        if (event.eltkey == "gotosimple" && getBool(event.prpkey, event.eltkey))
+        {
+            if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
+            {
+                mState = "slewing";
+                disableMountControls();
+                convertSelection();
+                logInfo("Slewing to %1 (no centering)", {getString("target", "targetname")});
+                initIndi();
+                slewToSelection();
+            }
+        }
         if (event.eltkey == "abortnavigator" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
@@ -142,6 +159,7 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
                 // same reset-both-buttons pattern as OnSucessSolve()'s own
                 // completion handling further down.
                 getEltBool("actions", "gototarget")->setValue(false, false);
+                getEltBool("actions", "gotosimple")->setValue(false, false);
                 enableMountControls();
                 getEltBool("actions", "abortnavigator")->setValue(false, true);
             }
@@ -174,6 +192,25 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
     if (event.ev == OST::ExtEvType::J2 && event.prpkey == "search" && event.eltkey == "name")
     {
         updateSearchList();
+    }
+
+    // Issue #297 - same webroot-relative-path convention/validation as
+    // Inspector's own fileselect property.
+    if (event.ev == OST::ExtEvType::J2 && event.prpkey == "fileselect" && event.eltkey == "name")
+    {
+        QString relPath = getString("fileselect", "name");
+        QString fullPath = getWebroot() + (relPath.startsWith("/") ? relPath : "/" + relPath);
+        QString canonicalWebroot = QFileInfo(getWebroot()).canonicalFilePath();
+        QString canonicalRequested = QFileInfo(fullPath).canonicalFilePath();
+        bool withinWebroot = !canonicalRequested.isEmpty()
+                              && (canonicalRequested == canonicalWebroot || canonicalRequested.startsWith(canonicalWebroot + "/"));
+        if (!withinWebroot)
+        {
+            logError("Navigator - file %1 is outside the webroot, aborting", {relPath});
+            getProperty("fileselect")->setState(OST::Error, true);
+        }
+        else
+            loadFileForCentering(canonicalRequested);
     }
 
     // Covers reassigning devices.filter to a device that is already
@@ -479,7 +516,12 @@ void Navigator::onUpdateProperty(INDI::Property property)
         auto st = property.getState();
         invokeOnMainThread([this, st]()
         {
-            if (mState != "running" || !mWaitingSlew)
+            // Issue #297 - "slewing" is gotosimple's own state: same slew
+            // completion detection as "running" (gototarget), but stops
+            // here instead of calling Shoot() - no capture/solve/correct
+            // loop for a plain goto.
+            bool simple = (mState == "slewing");
+            if ((mState != "running" && !simple) || !mWaitingSlew)
                 return;
             mWaitingSlew = false;
             if (st == IPS_ALERT)
@@ -487,9 +529,19 @@ void Navigator::onUpdateProperty(INDI::Property property)
                 logError("Slew failed - mount reported an error");
                 getProperty("actions")->setState(OST::Error, true);
                 setStateEvent(OST::Error, "error", "slewfailed", "Slew failed");
-                getEltBool("actions", "gototarget")->setValue(false, false);
+                getEltBool("actions", simple ? "gotosimple" : "gototarget")->setValue(false, false);
                 enableMountControls();
                 getEltBool("actions", "abortnavigator")->setValue(false, true);
+                mState = "idle";
+            }
+            else if (simple)
+            {
+                logInfo("Slew finished (no centering requested)");
+                getProperty("actions")->setState(OST::Ok, true);
+                setStateEvent(OST::Ok, "ready", "navigatordone", "Navigator done");
+                getEltBool("actions", "gotosimple")->setValue(false, false);
+                enableMountControls();
+                getEltBool("actions", "abortnavigator")->setValue(false, false);
                 mState = "idle";
             }
             else
@@ -629,6 +681,17 @@ void Navigator::OnSolverLog(QString text)
 }
 void Navigator::OnFailSolve()
 {
+    // Issue #297 - loadFileForCentering()'s own solve, not the live
+    // centering loop: nothing below applies (no live frame, no mount
+    // controls disabled, no gototarget/abortnavigator in flight).
+    if (mState == "resolvingfile")
+    {
+        logError("Could not solve file %1", {mFileTargetName});
+        getProperty("fileselect")->setState(OST::Error, true);
+        mState = "idle";
+        return;
+    }
+
     logError("Image NOT solved - Centering aborted");
     getProperty("actions")->setState(OST::Error, true);
     setStateEvent(OST::Error, "error", "solverfailed", "Solver failed");
@@ -646,6 +709,19 @@ void Navigator::OnSucessSolve()
     auto solution = _solver.solution;
     double solvedRA = solution.ra * 24 / 360;
     double solvedDEC = solution.dec;
+
+    // Issue #297 - same split as OnFailSolve() above: hand the solved
+    // position to the normal target slot and stop, instead of running the
+    // live checkCentering()/correctOffset()/syncMountIfNeeded() flow below,
+    // which assumes a just-captured live frame.
+    if (mState == "resolvingfile")
+    {
+        logInfo("File %1 solved", {mFileTargetName});
+        getProperty("fileselect")->setState(OST::Ok, true);
+        mState = "idle";
+        applyFileTarget(mFileTargetName, solvedRA, solvedDEC);
+        return;
+    }
     // Update image with solve data
     OST::ImgData dta = mAnalysisImage->ImgStats();
     dta.mUrlJpeg = getModuleName() + ".jpeg";
@@ -751,6 +827,10 @@ void Navigator::updateSearchList(void)
 }
 void Navigator::slewToSelection(void)
 {
+    // Issue #297 - shared between gototarget (mState "running") and
+    // gotosimple (mState "slewing") - each error exit below resets
+    // whichever of the two was actually pressed.
+    QString goBtn = (mState == "slewing") ? "gotosimple" : "gototarget";
     QString mount = getString("devices", "mount");
     QString cam  = getString("devices", "camera");
     INDI::BaseDevice dp = getDevice(mount.toStdString().c_str());
@@ -761,7 +841,7 @@ void Navigator::slewToSelection(void)
         // Issue #237 - same reset as every other terminal path in this
         // file: without it, a goto that fails here before ever reaching
         // a solve leaves gototarget stuck true forever.
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        getEltBool("actions", goBtn)->setValue(false, false);
         enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
@@ -772,7 +852,7 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - unable to find %1/EQUATORIAL_EOD_COORD property. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        getEltBool("actions", goBtn)->setValue(false, false);
         enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
@@ -784,7 +864,7 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - %1/EQUATORIAL_EOD_COORD missing RA/DEC widget. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        getEltBool("actions", goBtn)->setValue(false, false);
         enableMountControls();
         getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
@@ -817,6 +897,82 @@ void Navigator::convertSelection(void)
     getEltFloat("selectnow", "RA")->setValue(observed.rightascension);
     getEltFloat("selectnow", "DEC")->setValue(observed.declination, true);
 
+}
+
+void Navigator::applyFileTarget(const QString &name, double raHours, double decDeg)
+{
+    // Issue #297 - same target slot a catalog pick ("results" GF handling
+    // above) or a manually entered target already fill - the resolved
+    // file's own orientation/pixel scale/field size never reach here, only
+    // its sky position: the live centering session that follows uses the
+    // currently configured camera/optic for its own hints, exactly as it
+    // does for any other target.
+    getEltString("target", "targetname")->setValue(name);
+    getEltFloat("target", "targetra")->setValue(raHours);
+    getEltFloat("target", "targetde")->setValue(decDeg, true);
+    convertSelection();
+}
+
+void Navigator::loadFileForCentering(const QString &path)
+{
+    if (!loadImageFromFits(path, nullptr))
+    {
+        logError("Navigator - failed to load %1", {path});
+        getProperty("fileselect")->setState(OST::Error, true);
+        return;
+    }
+
+    QSharedPointer<fileio> img = currentImage();
+    QString name = QFileInfo(path).fileName();
+
+    if (img->getExistingWCS())
+    {
+        logInfo("File %1 is already solved - using its own WCS", {name});
+        getProperty("fileselect")->setState(OST::Ok, true);
+        applyFileTarget(name, img->ra, img->dec);
+        return;
+    }
+
+    // getSolverOptionsFromFITS() (called by loadImageFromFits() above)
+    // already parsed whatever position/scale hints this file's own header
+    // provides - its own original optical train, not Navigator's currently
+    // configured camera/optic. Absent hints naturally fall back to a blind
+    // solve (useScale/usePosition left false below).
+    logInfo("File %1 has no WCS yet - solving it%2", {name,
+            QString((img->position_given || img->scale_given) ? " using its own header hints" : " blind (no usable header hints found)")});
+
+    mFileTargetName = name;
+    mState = "resolvingfile";
+    getProperty("fileselect")->setState(OST::Busy, true);
+
+    // solverhost always interprets scaleLow/scaleHigh as arcsec/pixel
+    // (libs/solverhost.cpp) - getSolverOptionsFromFITS() can hand back
+    // either that or a field-width-in-arcminutes pair depending on which
+    // header keys it found (SCALE directly, vs FOCALLEN+PIXSIZE), so the
+    // latter needs converting back using this file's own pixel width.
+    double scaleLow = img->scale_low;
+    double scaleHigh = img->scale_high;
+    if (img->scale_given && img->scale_units == SSolver::ARCMIN_WIDTH && img->getStats().width > 0)
+    {
+        double widthPx = img->getStats().width;
+        scaleLow = img->scale_low * 60.0 / widthPx;
+        scaleHigh = img->scale_high * 60.0 / widthPx;
+    }
+
+    solveField([this, img, scaleLow, scaleHigh]()
+    {
+        SolveFieldRequest req;
+        req.indexFolders << "/usr/share/astrometry/";
+        req.useScale = img->scale_given;
+        req.scaleLow = scaleLow;
+        req.scaleHigh = scaleHigh;
+        req.usePosition = img->position_given;
+        req.searchRaDeg = img->ra * 15.0;
+        req.searchDecDeg = img->dec;
+        int profile = qBound(0, getInt("centeringparams", "sepprofile"), 7);
+        req.params = StellarSolver::getBuiltInProfiles()[profile];
+        return req;
+    });
 }
 
 bool Navigator::checkCentering(double solvedRA, double solvedDEC, double targetRA, double targetDEC)

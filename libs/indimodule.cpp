@@ -2400,6 +2400,14 @@ bool IndiModule::defineMeAsNavigator()
     b->setDirectEdit(true);
     b->setValue(false, false);
     pm->addElt(b);
+    // Issue #297 - plain slew, no iterative capture/solve/correct loop
+    // afterwards (gototarget's own behavior once the slew completes) -
+    // usable with any target, manually entered or loaded from a file.
+    b = new  OST::ElementBool("gotosimple", "Goto target (no centering)", "nav10", "");
+    b->setPreIcon("north_east");
+    b->setDirectEdit(true);
+    b->setValue(false, false);
+    pm->addElt(b);
     b = new  OST::ElementBool("addtoplanner", "Add to planner", "nav20", "");
     b->setPreIcon("event_upcoming");
     b->setDirectEdit(true);

@@ -44,6 +44,7 @@ import { t } from "../i18n.js";
 import { mediaUrl } from "../../core/index.js";
 import { showToast } from "../toast.js";
 import { buildMountControlsPanel } from "../mountcontrolpanel.js";
+import { openFileSelectDialog } from "../fileselectdialog.js";
 
 function fmtDeg(v) { return v.toFixed(3) + "°"; }
 function fmtHours(raDeg) {
@@ -1238,6 +1239,22 @@ export function mount(client, moduleName) {
     const searchPanel = Panels.make({ id: "search", title: t("navigator.search"), x: 340, y: 580, w: 340, collapsed: true });
     searchPanel.appendChild(track(buildSearchPanel(client, moduleName, sky.engine, selection.onSelect)));
     quickNavEntries.push({ id: "search", label: t("navigator.search"), icon: "search", iconOnly: true });
+
+    // Issue #297 - "Select a FITS file to center on" (fileselect property,
+    // navigator.cpp's own J2 handler) - exact same dialog/wiring as
+    // Inspector's own fileselect button (templates/inspector.js), a pure
+    // onClick quicknav entry with no panel of its own, same shape as
+    // centerOnMount/lockOnMount below. Title comes straight from the
+    // backend's own property label, same as Inspector's scaffold-driven
+    // entry (templates/scaffold.js's own onClick wiring) - no separate
+    // i18n key to keep in sync with navigator.json.
+    if (has("fileselect")) {
+      const fileSelectTitle = mod.properties.fileselect.label || "fileselect";
+      quickNavEntries.push({
+        id: "fileselect", label: fileSelectTitle, icon: "folder_open", iconOnly: true,
+        onClick: () => openFileSelectDialog(client, moduleName, fileSelectTitle),
+      });
+    }
 
     // Mount controls (issue #284) - reusable panel body (mountcontrolpanel.js),
     // built on giveMeMountControls()'s own generic mirror rather than a

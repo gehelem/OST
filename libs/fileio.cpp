@@ -815,6 +815,54 @@ bool fileio::getSolverOptionsFromFITS()
 
     return true;
 }
+// Issue #297 - companion to getSolverOptionsFromFITS() above: that one
+// only ever returns search hints for a file still to be solved. This one
+// looks for a full WCS already written into the header (CRVAL1/CRVAL2
+// plus an equatorial CTYPE) - true means the file was already solved,
+// ra/dec are set and the caller can skip plate-solving entirely.
+bool fileio::getExistingWCS()
+{
+    int status = 0;
+    char comment[128], ctype1[32] = {0}, ctype2[32] = {0};
+    fitsfile *fptr = nullptr;
+
+    if (fits_open_diskfile(&fptr, file.toUtf8().constData(), READONLY, &status))
+        return false;
+
+    if (fits_movabs_hdu(fptr, 1, IMAGE_HDU, &status))
+    {
+        fits_close_file(fptr, &status);
+        return false;
+    }
+
+    status = 0;
+    if (fits_read_key(fptr, TSTRING, "CTYPE1", ctype1, comment, &status)
+            || fits_read_key(fptr, TSTRING, "CTYPE2", ctype2, comment, &status)
+            || !QString(ctype1).startsWith("RA--")
+            || !QString(ctype2).startsWith("DEC-"))
+    {
+        fits_close_file(fptr, &status);
+        return false;
+    }
+
+    double crval1 = 0, crval2 = 0;
+    status = 0;
+    if (fits_read_key(fptr, TDOUBLE, "CRVAL1", &crval1, comment, &status)
+            || fits_read_key(fptr, TDOUBLE, "CRVAL2", &crval2, comment, &status))
+    {
+        fits_close_file(fptr, &status);
+        return false;
+    }
+
+    fits_close_file(fptr, &status);
+
+    // Degrees to hours, same convention as getSolverOptionsFromFITS()'s
+    // own ra.
+    ra = crval1 / 15.0;
+    dec = crval2;
+    wcs_given = true;
+    return true;
+}
 // This method was copied from KStars Fitsdata to get the fits headers for saving.
 bool fileio::parseHeader()
 {
