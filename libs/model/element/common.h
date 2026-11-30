@@ -644,7 +644,7 @@ typedef struct ImgData
     double HFRavgDev{ 0 };              /*!< Average deviation Half-Flux Radius (HFR RMS dev)*/
     double starsCount{ 0 };             /*!< Number of detected stars */
     bool isSolved = false;              /*!< Whether plate solving succeeded */
-    double solverRA{ 0 };               /*!< Solved Right Ascension (degrees) */
+    double solverRA{ 0 };               /*!< Solved Right Ascension (hours, same convention as the mount's own RA) */
     double solverDE{ 0 };               /*!< Solved Declination (degrees) */
     double solverOrientation{ 0 };      /*!< Solver image orientation: angle from North to image up (degrees) */
     double solverPixscale{ 0 };         /*!< Solver-measured pixel scale (arcsec/pixel) - only meaningful when isSolved */
