@@ -1646,22 +1646,20 @@ export class SkyEngine {
                 for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i].x, corners[i].y);
                 ctx.closePath();
                 ctx.clip();
-                // +2 on every corner index from the mirror-only mapping
-                // above (0<->2, 1<->3) - a clean 180deg rotation of the
-                // IMAGE CONTENT within the frame, leaving the frame/up-
-                // marker untouched - Gilles, 2026-10-03: "fais faire 180
-                // degres a l'image (pas au marquage)".
-                //
-                // Issue #296 - that tuning assumed one fixed parity (this
-                // camera's own, at the time). sensorFlipped (StellarSolver's
-                // actual measured parity for THIS image) can now disagree -
-                // a different OTA/camera, a meridian flip, or any file
-                // loaded via fileselect (#297) - so base/horizontal-basis
-                // swap to corners[1] (mirrors the image content only,
-                // frame/up-marker again untouched) whenever it does.
-                const base = this.sensorFlipped ? corners[1] : corners[0];
-                const right = this.sensorFlipped ? corners[0] : corners[1];
-                const below = this.sensorFlipped ? corners[2] : corners[3];
+                // Which corner pairs with the image's own top-left/top-
+                // right/bottom-left pixel depends on sensorFlipped
+                // (StellarSolver's measured parity for THIS image, not a
+                // fixed assumption about one camera) - the frame/up-marker
+                // below don't depend on this mapping and stay untouched
+                // either way. Verified against a real WCS solution: the
+                // pixel buffer is copied straight into the JPEG with no
+                // flip on either axis (see stretch.cpp's scanline copy), so
+                // the correct pairing for an unflipped (parity=positive)
+                // image is corners[1]/[0]/[2] - not the naive corners[0]/
+                // [1]/[3] identity mapping.
+                const base = this.sensorFlipped ? corners[0] : corners[1];
+                const right = this.sensorFlipped ? corners[1] : corners[0];
+                const below = this.sensorFlipped ? corners[3] : corners[2];
                 const a = (right.x - base.x) / iw, b = (right.y - base.y) / iw;
                 const c = (below.x - base.x) / ih, d = (below.y - base.y) / ih;
                 ctx.transform(a, b, c, d, base.x, base.y);
