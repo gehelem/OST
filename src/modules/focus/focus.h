@@ -82,7 +82,22 @@ class MODULE_INIT Focus : public IndiModule
         void SMLoadblob();
         void SMAbort();
         void setupMachineConnections();
-        void startCoarse();
+        void startCoarse(bool backlashDownPhase = false);
+
+        // "Backlash estimation" action (issue #293): runs the same sweep
+        // twice over the identical absolute position range, once from
+        // below (up) and once from above (down) - see _sweepDirection -
+        // and compares the two resulting _bestposfit values. The gap
+        // between them is the real mechanical backlash, measured rather
+        // than taken from the configured "backlash" overshoot parameter.
+        // Repeated over several passes (focusmechanics.backlashpasses),
+        // it also shows whether that gap is stable or not.
+        void startBacklashEstimation();
+        // Chained from SMFocusDone() - decides what the sweep that just
+        // finished means (up result, down result + pass done, or the
+        // whole diagnostic done) and either starts the next sweep or
+        // reports the final summary.
+        void onBacklashSweepDone();
         // Safe to call from any thread (INDI client callbacks run on their
         // own socket thread): pMachine is only ever touched on the main
         // thread, this defers the submit there.
@@ -94,6 +109,30 @@ class MODULE_INIT Focus : public IndiModule
         int    _startpos = 30000;
         int    _backlash = 100;
         int    _iterations = 3;
+        // +1 for a normal (ascending) sweep, -1 for the Backlash
+        // estimation diagnostic's "down" sweep - see startCoarse()'s
+        // backlashDownPhase argument. Threaded through every position
+        // computation that used to assume ascending-only (SMRequestBacklash,
+        // SMRequestGotoNext, SMCompute, SMRequestGotoBest, SMRequestBacklashBest).
+        int    _sweepDirection = 1;
+        // Backlash estimation diagnostic state (issue #293) - see
+        // startBacklashEstimation()/onBacklashSweepDone(). _backlashBaseStartPos
+        // is the up sweep's own _startpos, kept so the down sweep of the
+        // same pass covers the identical absolute range in reverse.
+        bool   _backlashEstimationRunning = false;
+        // SMAbort() is connected to Final_1's onEntry, reached both by a
+        // real abort/error AND by ComputeResult's own normal success
+        // transition - set by SMFocusDone() right before it returns (on
+        // either of its branches) so SMAbort() can tell the two apart and
+        // skip its cleanup on the normal path, where SMFocusDone() (or the
+        // onBacklashSweepDone() it defers to) already owns it.
+        bool   _normalFocusEnd = false;
+        int    _backlashPass = 0;
+        int    _backlashPasses = 1;
+        bool   _backlashDownPhase = false;
+        int    _backlashBaseStartPos = 0;
+        double _backlashUpResult = 0;
+        QList<double> _backlashGaps;
         int    _steps = 3000;
         int    _loopIterations = 2;
         int    _loopIteration;

@@ -47,6 +47,18 @@ Focus::Focus(QString name, QString label, QString profile, QVariantMap available
     giveMeAFocuser();
     giveMeADevice("filter", "Filter wheel", INDI::BaseDevice::FILTER_INTERFACE);
 
+    // Issue #293 - the backlash diagnostic is specific to this module's
+    // own sweep orchestration (startBacklashEstimation()/SMFocusDone()),
+    // not a generic focuser action, so it joins "actions" here rather
+    // than inside IndiModule::defineMeAsFocuser().
+    OST::PropertyMulti *actions = getProperty("actions");
+    OST::ElementBool *backlashEstimation = new OST::ElementBool("backlashestimation", "Backlash estimation", "foc60",
+            "");
+    backlashEstimation->setValue(false, false);
+    backlashEstimation->setDirectEdit(true);
+    backlashEstimation->setPreIcon("compare_arrows");
+    actions->addElt(backlashEstimation);
+
 }
 
 Focus::~Focus()
@@ -87,6 +99,7 @@ void Focus::onExternalEvent(OST::ExtEvent event)
             {
                 getEltBool("actions", "autofocus")->setValue(false, true);
                 getEltBool("actions", "loop")->setValue(false, true);
+                getEltBool("actions", "backlashestimation")->setValue(false, true);
                 getProperty(event.prpkey)->setState(OST::Ok, true);
                 getEltPrg("progress", "global")->setPrgValue(0, true);
                 getEltPrg("progress", "global")->setDynLabel("Aborted", true);
@@ -96,6 +109,7 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 getProperty("focusanalysis")->enable();
                 enableFocusControls();
                 _loopRunning = false;
+                _backlashEstimationRunning = false;
                 pMachine->submitEvent("abort");
                 pMachine->stop();
             }
@@ -108,6 +122,16 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 getEltBool("actions", "abortfocus")->setValue(false, true);
                 getProperty(event.prpkey)->setState(OST::Busy, true);
                 startLoop();
+            }
+        }
+        if (event.eltkey == "backlashestimation" && getBool(event.prpkey, event.eltkey))
+        {
+            if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
+            {
+                getEltBool("actions", "abortfocus")->setValue(false, true);
+                getEltBool("actions", "loop")->setValue(false, true);
+                getProperty(event.prpkey)->setState(OST::Busy, true);
+                startBacklashEstimation();
             }
         }
     }
@@ -260,9 +284,25 @@ void Focus::postSmEvent(const QString &name)
 
 void Focus::SMAbort()
 {
+    // Final_1's onEntry fires both on a real abort/error AND on
+    // ComputeResult's own normal success transition - SMFocusDone()
+    // already owns the latter (directly, or by deferring to
+    // onBacklashSweepDone()), so there's nothing left to do here.
+    if (_normalFocusEnd)
+    {
+        _normalFocusEnd = false;
+        return;
+    }
+
     pMachine->stop();
     getEltBool("actions", "autofocus")->setValue(false, false);
+    getEltBool("actions", "backlashestimation")->setValue(false, false);
     getEltBool("actions", "abortfocus")->setValue(false, true);
+    if (_backlashEstimationRunning)
+    {
+        logWarning("Backlash estimation aborted (pass %1/%2)", {_backlashPass, _backlashPasses});
+        _backlashEstimationRunning = false;
+    }
 }
 
 void Focus::setupMachineConnections()
@@ -285,10 +325,16 @@ void Focus::setupMachineConnections()
     pMachine->connectToState("Final_1",            QScxmlStateMachine::onEntry(this, &Focus::SMAbort));
 }
 
-void Focus::startCoarse()
+void Focus::startCoarse(bool backlashDownPhase)
 {
     logInfo("Start focus");
-    getEltBool("actions", "autofocus")->setValue(true, false);
+    // Backlash estimation (issue #293) drives this same sweep through
+    // startBacklashEstimation()/onBacklashSweepDone() - "backlashestimation"
+    // is already the busy action in that case, "autofocus" must stay off.
+    if (!_backlashEstimationRunning)
+    {
+        getEltBool("actions", "autofocus")->setValue(true, false);
+    }
     getEltBool("actions", "abortfocus")->setValue(false, true);
     getProperty("values")->clearGrid();
     getProperty("parms")->disable();
@@ -338,35 +384,50 @@ void Focus::startCoarse()
 
     _steps =             getEltInt("focusmechanics", "steps")->value();
     _iterations =        getEltInt("focusmechanics", "iterations")->value();
-    if (getBool("focusmechanics", "aroundinitial"))
+    if (backlashDownPhase)
     {
-        double p = 0;
-        if (!getModNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", p))
-        {
-            // Issue #288 - this return used to leave parms/devices/
-            // parameters/focus-controls disabled forever (disabled near
-            // the top of this function, re-enabled only by SMFocusDone()/
-            // the abortfocus handler, neither of which runs from here) and
-            // "autofocus" stuck at true, blocking any further attempt
-            // (onExternalEvent()'s own false->true guard). submitEvent("abort")
-            // was dropped too - pMachine at this point is still whatever
-            // the previous run left behind (or the constructor's, on the
-            // very first run), never started, so the event just sat in its
-            // queue unprocessed.
-            getEltBool("actions", "autofocus")->setValue(false, true);
-            getProperty("parms")->enable();
-            getProperty("devices")->enable();
-            getProperty("focusmechanics")->enable();
-            getProperty("focusanalysis")->enable();
-            enableFocusControls();
-            setStateEvent(OST::Error, "error", "nofocuserpos", "unable to read focuser position");
-            return;
-        }
-        _startpos = p -  _steps * _iterations / 2;
+        // Issue #293 - cover the exact same absolute range as the up
+        // sweep of this pass (_backlashBaseStartPos, set below when
+        // backlashDownPhase is false), traversed from the opposite end.
+        _sweepDirection = -1;
+        _startpos = _backlashBaseStartPos + (_iterations - 1) * _steps;
     }
     else
     {
-        _startpos =          getEltInt("focusmechanics", "startpos")->value();
+        _sweepDirection = 1;
+        if (getBool("focusmechanics", "aroundinitial"))
+        {
+            double p = 0;
+            if (!getModNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", p))
+            {
+                // Issue #288 - this return used to leave parms/devices/
+                // parameters/focus-controls disabled forever (disabled near
+                // the top of this function, re-enabled only by SMFocusDone()/
+                // the abortfocus handler, neither of which runs from here) and
+                // "autofocus" stuck at true, blocking any further attempt
+                // (onExternalEvent()'s own false->true guard). submitEvent("abort")
+                // was dropped too - pMachine at this point is still whatever
+                // the previous run left behind (or the constructor's, on the
+                // very first run), never started, so the event just sat in its
+                // queue unprocessed.
+                getEltBool("actions", "autofocus")->setValue(false, true);
+                getEltBool("actions", "backlashestimation")->setValue(false, true);
+                getProperty("parms")->enable();
+                getProperty("devices")->enable();
+                getProperty("focusmechanics")->enable();
+                getProperty("focusanalysis")->enable();
+                enableFocusControls();
+                _backlashEstimationRunning = false;
+                setStateEvent(OST::Error, "error", "nofocuserpos", "unable to read focuser position");
+                return;
+            }
+            _startpos = p -  _steps * _iterations / 2;
+        }
+        else
+        {
+            _startpos =          getEltInt("focusmechanics", "startpos")->value();
+        }
+        _backlashBaseStartPos = _startpos;
     }
     _loopIterations =    getEltInt("focusmechanics", "loopIterations")->value();
     _backlash =          getEltInt("focusmechanics", "backlash")->value();
@@ -380,6 +441,22 @@ void Focus::startCoarse()
     pMachine->start();
     getEltPrg("progress", "global")->setPrgValue(0, true);
     getEltPrg("progress", "global")->setDynLabel("0/" + QString::number(_iterations), true);
+}
+
+// "Backlash estimation" action (issue #293): kicks off the up sweep of
+// pass 1 - the rest of the diagnostic is chained from SMFocusDone()/
+// onBacklashSweepDone() below, each sweep being a plain startCoarse() run.
+void Focus::startBacklashEstimation()
+{
+    _backlashPasses = getEltInt("focusmechanics", "backlashpasses")->value();
+    if (_backlashPasses < 1)
+        _backlashPasses = 1;
+    _backlashEstimationRunning = true;
+    _backlashPass = 1;
+    _backlashDownPhase = false;
+    _backlashGaps.clear();
+    logInfo("Backlash estimation - pass %1/%2, up sweep", {_backlashPass, _backlashPasses});
+    startCoarse(false);
 }
 
 // Continuous measure-only loop: no focuser move of its own (the point is to
@@ -516,9 +593,10 @@ void Focus::SMRequestFrameReset()
 
 void Focus::SMRequestBacklash()
 {
-    logInfo("Moving to start position - backlash %1", {_startpos - _backlash});
+    int pos = _startpos - _sweepDirection * _backlash;
+    logInfo("Moving to start position - backlash %1", {pos});
     if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION",
-                          _startpos - _backlash))
+                          pos))
     {
         pMachine->submitEvent("abort");
         return;
@@ -653,14 +731,14 @@ void Focus::SMCompute()
 {
     //sendMessage("SMCompute");
 
-    _posvector.push_back(_startpos + _iteration * _steps);
+    _posvector.push_back(_startpos + _sweepDirection * _iteration * _steps);
     _hfdvector.push_back(_loopHFRavg);
 
     for (int i = 0; i < mZoning * mZoning; i++)
     {
         if (_zoneloopHFRavg[i] != 99)
         {
-            _zonePosvector[i].push_back(_startpos + _iteration * _steps);
+            _zonePosvector[i].push_back(_startpos + _sweepDirection * _iteration * _steps);
             _zoneHfdvector[i].push_back(_zoneloopHFRavg[i]);
         }
     }
@@ -714,7 +792,7 @@ void Focus::SMCompute()
     getEltFloat("values", "loopHFRavg")->setValue(_loopHFRavg, false);
     getEltInt("values", "bestpos")->setValue(_bestpos, false);
     getEltFloat("values", "bestposfit")->setValue(_bestposfit, false);
-    getEltInt("values", "focpos")->setValue(_startpos + _iteration * _steps, false);
+    getEltInt("values", "focpos")->setValue(_startpos + _sweepDirection * _iteration * _steps, false);
     getEltInt("values", "iteration")->setValue(_iteration, false);
     getEltFloat("values", "khi")->setValue(khi, false);
     getEltFloat("values", "r2")->setValue(_r2, false);
@@ -739,7 +817,7 @@ void Focus::SMCompute()
 
 void Focus::SMRequestGotoNext()
 {
-    int pos = _startpos + _iteration * _steps;
+    int pos = _startpos + _sweepDirection * _iteration * _steps;
     logInfo("Moving to position  1 %1", {pos});
     if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", pos))
     {
@@ -751,7 +829,7 @@ void Focus::SMRequestGotoNext()
 
 void Focus::SMRequestBacklashBest()
 {
-    int pos = _bestpos - _backlash;
+    int pos = _bestpos - _sweepDirection * _backlash;
     logInfo("Moving to position 2 %1", {pos});
     if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION",
                           pos))
@@ -780,8 +858,8 @@ void Focus::SMRequestGotoBest()
         }
 
         // Reject if vertex is outside the measured range (extrapolation is unreliable)
-        double rangeMin = std::min(_startpos + 0.0, _startpos + (n - 1.0) * _steps);
-        double rangeMax = std::max(_startpos + 0.0, _startpos + (n - 1.0) * _steps);
+        double rangeMin = std::min(_startpos + 0.0, _startpos + _sweepDirection * (n - 1.0) * _steps);
+        double rangeMax = std::max(_startpos + 0.0, _startpos + _sweepDirection * (n - 1.0) * _steps);
         if (_bestposfit < rangeMin || _bestposfit > rangeMax)
         {
             logWarning("Fit vertex %1 outside measured range [%2, %3] - using measured minimum", {_bestposfit, rangeMin, rangeMax});
@@ -1300,10 +1378,81 @@ void Focus::SMFocusDone()
     double finalQuality = sharp ? _sharpnessQuality : (_solver.HFRavg * ech);
     logInfo("Focus done");
     getEltFloat("results", "hfr")->setValue(finalQuality, true);
+    pMachine->stop();
+    // This is the normal/success path (ComputeResult's onExit) - the
+    // transition right after this function returns enters Final_1, whose
+    // own onEntry (SMAbort()) must not treat that as a real abort.
+    _normalFocusEnd = true;
+
+    if (_backlashEstimationRunning)
+    {
+        // Deferred to the next event-loop iteration - we're still on the
+        // call stack of this very pMachine's own onExit handler, and the
+        // next sweep's startCoarse() deletes pMachine, which a reentrant
+        // call from here would do out from under its own stop().
+        invokeOnMainThread([this]() { onBacklashSweepDone(); });
+        return;
+    }
 
     getProperty("actions")->setState(OST::Ok, true); // this will inform other modules
     getEltBool("actions", "autofocus")->setValue(false, true);
-    pMachine->stop();
     setStateEvent(OST::Ok, "ready", "focusdone", "focus finished", finalQuality);
 
+}
+
+// Chained from SMFocusDone() while a Backlash estimation run is in
+// progress (issue #293) - _bestposfit is this sweep's own fitted best
+// position (SMRequestGotoBest() already finalized it, including its
+// fallback-to-measured-minimum logic, before this runs).
+void Focus::onBacklashSweepDone()
+{
+    if (!_backlashDownPhase)
+    {
+        _backlashUpResult = _bestposfit;
+        _backlashDownPhase = true;
+        logInfo("Backlash estimation - pass %1/%2, down sweep", {_backlashPass, _backlashPasses});
+        startCoarse(true);
+        return;
+    }
+
+    // Both sweeps of this pass covered the same absolute range from
+    // opposite ends - the gap between their fitted best positions is the
+    // mechanism's real backlash for this pass.
+    double gap = _backlashUpResult - _bestposfit;
+    _backlashGaps.append(gap);
+    logInfo("Backlash estimation - pass %1/%2 result: up=%3 down=%4 gap=%5",
+    {_backlashPass, _backlashPasses, _backlashUpResult, _bestposfit, gap});
+
+    if (_backlashPass < _backlashPasses)
+    {
+        _backlashPass++;
+        _backlashDownPhase = false;
+        logInfo("Backlash estimation - pass %1/%2, up sweep", {_backlashPass, _backlashPasses});
+        startCoarse(false);
+        return;
+    }
+
+    double mean = 0;
+    for (double g : _backlashGaps) mean += g;
+    mean /= _backlashGaps.size();
+    double dev = 0;
+    if (_backlashGaps.size() > 1)
+    {
+        for (double g : _backlashGaps) dev += (g - mean) * (g - mean);
+        dev = std::sqrt(dev / (_backlashGaps.size() - 1));
+        logInfo("Backlash estimation done - mean gap=%1 stddev=%2 over %3 passes (high stddev relative to the mean points to loose/inconsistent backlash rather than a fixed amount of slack)",
+        {mean, dev, (int)_backlashGaps.size()});
+    }
+    else
+    {
+        logInfo("Backlash estimation done - measured gap=%1", {mean});
+    }
+
+    // SMComputeResult() (ComputeResult's onEntry, already run for this
+    // last sweep before SMFocusDone()/this function) already re-enabled
+    // parms/devices/focusmechanics/focusanalysis/focus controls.
+    _backlashEstimationRunning = false;
+    getProperty("actions")->setState(OST::Ok, true);
+    getEltBool("actions", "backlashestimation")->setValue(false, true);
+    setStateEvent(OST::Ok, "ready", "backlashestimationdone", "backlash estimation finished", mean);
 }
