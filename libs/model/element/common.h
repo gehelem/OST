@@ -650,6 +650,9 @@ typedef struct ImgData
     double solverPixscale{ 0 };         /*!< Solver-measured pixel scale (arcsec/pixel) - only meaningful when isSolved */
     double solverFieldWidth{ 0 };       /*!< Solver-measured field width (arcminutes) - only meaningful when isSolved */
     double solverFieldHeight{ 0 };      /*!< Solver-measured field height (arcminutes) - only meaningful when isSolved */
+    bool solverFlipped = false;         /*!< Whether the solved image is mirrored relative to the sky (derived from
+                                              StellarSolver's Parity, independent of rotation/orientation) - only
+                                              meaningful when isSolved */
     double sampling{ 0 };               /*!< Nominal pixel scale (arcsec/pixel), from optic focal length/reducer and the
                                               camera's pixel size - see IndiModule::getSampling(). Always available once
                                               a camera+optic are configured, independent of any solve. */

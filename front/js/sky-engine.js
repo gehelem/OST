@@ -489,6 +489,13 @@ export class SkyEngine {
     // sensorFovCorners()'s own doc comment for the rotation convention
     // and its one unverified assumption (the sign).
     this.sensorOrientationDeg = 0;
+    // Issue #296 - StellarSolver's Parity (image.solverflipped), whether
+    // the actual pixel content is mirrored relative to the sky -
+    // independent of sensorOrientationDeg above (a pure rotation can't
+    // tell a flip apart on its own). Only the captured-image warp below
+    // reads this - the frame outline/up-marker are symmetric, a mirror
+    // wouldn't change how they look anyway.
+    this.sensorFlipped = false;
     // Mosaic definition (Gilles, 2026-10-21: "un ensemble de rectangles
     // (lignes x colonnes) se recouvrant selon le % defini") - persisted by
     // templates/navigator.js's own Mosaic definition dialog
@@ -1639,14 +1646,23 @@ export class SkyEngine {
                 for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i].x, corners[i].y);
                 ctx.closePath();
                 ctx.clip();
-                // +2 on every corner index from the mirror-only mapping
-                // above (0<->2, 1<->3) - a clean 180deg rotation of the
-                // IMAGE CONTENT within the frame, leaving the frame/up-
-                // marker untouched - Gilles, 2026-10-03: "fais faire 180
-                // degres a l'image (pas au marquage)".
-                const a = (corners[1].x - corners[0].x) / iw, b = (corners[1].y - corners[0].y) / iw;
-                const c = (corners[3].x - corners[0].x) / ih, d = (corners[3].y - corners[0].y) / ih;
-                ctx.transform(a, b, c, d, corners[0].x, corners[0].y);
+                // Which corner pairs with the image's own top-left/top-
+                // right/bottom-left pixel depends on sensorFlipped
+                // (StellarSolver's measured parity for THIS image, not a
+                // fixed assumption about one camera) - the frame/up-marker
+                // below don't depend on this mapping and stay untouched
+                // either way. Verified against a real WCS solution: the
+                // pixel buffer is copied straight into the JPEG with no
+                // flip on either axis (see stretch.cpp's scanline copy), so
+                // the correct pairing for an unflipped (parity=positive)
+                // image is corners[1]/[0]/[2] - not the naive corners[0]/
+                // [1]/[3] identity mapping.
+                const base = this.sensorFlipped ? corners[0] : corners[1];
+                const right = this.sensorFlipped ? corners[1] : corners[0];
+                const below = this.sensorFlipped ? corners[3] : corners[2];
+                const a = (right.x - base.x) / iw, b = (right.y - base.y) / iw;
+                const c = (below.x - base.x) / ih, d = (below.y - base.y) / ih;
+                ctx.transform(a, b, c, d, base.x, base.y);
                 ctx.drawImage(img, 0, 0, iw, ih);
                 ctx.restore();
               }

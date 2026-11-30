@@ -1091,6 +1091,8 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
       // OnSucessSolve() has populated this since the earlier backend
       // work in this chantier, it just wasn't read here yet.
       if (img.issolved) engine.sensorOrientationDeg = img.solverorientation || 0;
+      // Issue #296 - mirror flag, independent of orientation above.
+      if (img.issolved) engine.sensorFlipped = !!img.solverflipped;
       // The captured JPEG itself, warped into the FOV frame (Gilles,
       // 2026-10-01: "dans le cadre du capteur de la camera essaie de
       // m'afficher l'image prise ... toujours en optionnel") - same

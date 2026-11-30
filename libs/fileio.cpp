@@ -864,6 +864,16 @@ bool fileio::getExistingWCS()
     if (fits_read_key(fptr, TDOUBLE, "CROTA2", &crota2, comment, &status))
         crota2 = 0;
 
+    // Issue #296 - CDELT1's sign carries the parity/flip info, same as
+    // saveAsFITS()'s own "secpix1 = parity == NEGATIVE ? +pixscale :
+    // -pixscale" (CDELT1 = secpix1/3600) - no sane fallback if missing,
+    // default to POSITIVE (the un-flipped case).
+    double cdelt1 = 0;
+    status = 0;
+    FITSImage::Parity parity = FITSImage::POSITIVE;
+    if (!fits_read_key(fptr, TDOUBLE, "CDELT1", &cdelt1, comment, &status))
+        parity = (cdelt1 > 0) ? FITSImage::NEGATIVE : FITSImage::POSITIVE;
+
     fits_close_file(fptr, &status);
 
     existingWCS.ra = crval1;
@@ -871,6 +881,7 @@ bool fileio::getExistingWCS()
     existingWCS.pixscale = qAbs(cdelt2) * 3600.0;
     // Inverts saveAsFITS()'s own "rotation = 360 - solution.orientation".
     existingWCS.orientation = fmod(360.0 - crota2 + 360.0, 360.0);
+    existingWCS.parity = parity;
     existingWCS.fieldWidth = stats.width * existingWCS.pixscale / 60.0;
     existingWCS.fieldHeight = stats.height * existingWCS.pixscale / 60.0;
     wcs_given = true;
