@@ -192,6 +192,18 @@
                 "label": "Backlash overshoot",
                 "value":100,
                 "format": "99999"
+            },
+            "backlashpasses": {
+                "order":"65",
+                "autoupdate":true,
+                "directedit":true,
+                "type":"int",
+                "label": "Backlash estimation passes",
+                "value":1,
+                "format": "99",
+                "min":1,
+                "max":20,
+                "hint": "number of up/down sweep pairs the Backlash estimation action runs - more passes show whether the measured gap is stable (healthy backlash) or varies a lot (loose/inconsistent mechanical play)"
             }
         }
     },
