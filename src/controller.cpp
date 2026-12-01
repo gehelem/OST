@@ -1,4 +1,5 @@
 #include "controller.h"
+#include "dbmanager.h"
 #include <QNetworkInterface>
 #include <QAbstractSocket>
 #include <QDirIterator>
@@ -2752,8 +2753,10 @@ void Controller::forceAdminPassword(const QString &pw)
         logError("forceAdminPassword - ERROR: %1 - %2", {db.databaseName(), db.lastError().text()});
         return ;
     }
-    QString sql = "UPDATE USERS SET PW='" + pw + "' WHERE LOGIN='ADMIN';";
-    if (!query.exec(sql))
+    QString sql = "UPDATE USERS SET PW=? WHERE LOGIN='ADMIN'";
+    query.prepare(sql);
+    query.addBindValue(DBManager::hashPassword(pw));
+    if (!query.exec())
     {
         logError("forceAdminPassword - ERROR SQL = %1", {sql});
         logError("forceAdminPassword - ERROR : %1", {query.lastError().text()});

@@ -40,6 +40,11 @@ class DBManager : public Datastore
         bool searchCatalog(const QString &pArgument, QList<catalogResult> &pResult);
         bool populateCatalog(const QString &pFileName, const QString &pName);
         QString getGrants(const QString &pUser, const QString &pPW);
+        // Salted PBKDF2, format "<salt-hex>$<derived-key-hex>" - static so
+        // Controller::forceAdminPassword() can use the exact same scheme
+        // without needing a DBManager instance.
+        static QString hashPassword(const QString &plain);
+        static bool checkPassword(const QString &plain, const QString &stored);
         bool getIndiConfiguration(const QString &pConfigName, QStringList &drivers);
         bool getIndiConfigurations(QVariantMap &result);
         bool saveIndiConfiguration(const QString &pConfigName, const QStringList &drivers);

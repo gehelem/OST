@@ -1,5 +1,35 @@
 #include <QtCore>
+#include <QPasswordDigestor>
+#include <QRandomGenerator>
 #include "dbmanager.h"
+
+namespace
+{
+constexpr int kPbkdf2Iterations = 200000;
+constexpr int kSaltBytes = 16;
+constexpr int kDerivedKeyBytes = 32;
+}
+
+QString DBManager::hashPassword(const QString &plain)
+{
+    QByteArray salt(kSaltBytes, 0);
+    for (int i = 0; i < kSaltBytes; i++) salt[i] = char(QRandomGenerator::global()->bounded(256));
+    QByteArray derived = QPasswordDigestor::deriveKeyPbkdf2(QCryptographicHash::Sha256, plain.toUtf8(), salt,
+                         kPbkdf2Iterations, kDerivedKeyBytes);
+    return QString::fromLatin1(salt.toHex()) + "$" + QString::fromLatin1(derived.toHex());
+}
+
+bool DBManager::checkPassword(const QString &plain, const QString &stored)
+{
+    const QStringList parts = stored.split('$');
+    if (parts.size() != 2) return false;
+    QByteArray salt = QByteArray::fromHex(parts[0].toLatin1());
+    QByteArray expected = QByteArray::fromHex(parts[1].toLatin1());
+    if (salt.isEmpty() || expected.isEmpty()) return false;
+    QByteArray derived = QPasswordDigestor::deriveKeyPbkdf2(QCryptographicHash::Sha256, plain.toUtf8(), salt,
+                         kPbkdf2Iterations, expected.size());
+    return derived == expected;
+}
 
 DBManager::DBManager()
 {
@@ -65,6 +95,21 @@ void DBManager::CreateDatabaseStructure()
         }
 
     }
+    // Default accounts - seeded here rather than in db.sql, which can't
+    // generate a per-row random salt.
+    mQuery.prepare("INSERT INTO USERS VALUES (?,?,?)");
+    mQuery.addBindValue("GUEST");
+    mQuery.addBindValue(hashPassword("guest"));
+    mQuery.addBindValue("0");
+    if (!mQuery.exec())
+        logError("CreateDatabaseStructure - ERROR seeding GUEST : %1", {mQuery.lastError().text()});
+    mQuery.prepare("INSERT INTO USERS VALUES (?,?,?)");
+    mQuery.addBindValue("ADMIN");
+    mQuery.addBindValue(hashPassword("admin"));
+    mQuery.addBindValue("1");
+    if (!mQuery.exec())
+        logError("CreateDatabaseStructure - ERROR seeding ADMIN : %1", {mQuery.lastError().text()});
+
     // all catalogs together take a fraction of a second to load
     // (measured live: ~270ms total), no reason to hold any of them back
     populateCatalog(":messier.txt", "Messier");
@@ -114,9 +159,12 @@ bool DBManager::setDbProfile(const QString &pModuleType, const QString &pProfile
     QJsonDocument doc(content);
     QByteArray docByteArray = doc.toJson(QJsonDocument::Compact);
     QString strJson = QLatin1String(docByteArray);
-    QString sql = "INSERT OR REPLACE INTO PROFILES ('MODULETYPE','PROFILENAME','ALLVALUES') VALUES ('" + pModuleType + "','" +
-                  pProfileName + "','" + strJson + "');";
-    if (!mQuery.exec(sql))
+    QString sql = "INSERT OR REPLACE INTO PROFILES ('MODULETYPE','PROFILENAME','ALLVALUES') VALUES (?,?,?)";
+    mQuery.prepare(sql);
+    mQuery.addBindValue(pModuleType);
+    mQuery.addBindValue(pProfileName);
+    mQuery.addBindValue(strJson);
+    if (!mQuery.exec())
     {
         logError("setProfile - ERROR SQL = %1", {sql});
         logError("setProfile - ERROR : %1", {mQuery.lastError().text()});
@@ -134,9 +182,11 @@ bool DBManager::getDbProfile(const QString &pModuleType, const QString &pProfile
         logError("getDbProfile dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
         return false;
     }
-    QString sql = "SELECT ALLVALUES FROM PROFILES WHERE MODULETYPE='" + pModuleType + "' AND PROFILENAME='" + pProfileName +
-                  "'";
-    if (!mQuery.exec(sql))
+    QString sql = "SELECT ALLVALUES FROM PROFILES WHERE MODULETYPE=? AND PROFILENAME=?";
+    mQuery.prepare(sql);
+    mQuery.addBindValue(pModuleType);
+    mQuery.addBindValue(pProfileName);
+    if (!mQuery.exec())
     {
         logError("getDbProfile - ERROR SQL = %1", {sql});
         logError("getDbProfile - ERROR : %1", {mQuery.lastError().text()});
@@ -160,8 +210,10 @@ bool DBManager::getDbProfiles(QString moduleType, QVariantMap &result )
         logError("getDbProfiles dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
         return false;
     }
-    QString sql = "SELECT PROFILENAME,ALLVALUES FROM PROFILES WHERE MODULETYPE='" + moduleType + "' ";
-    if (!mQuery.exec(sql))
+    QString sql = "SELECT PROFILENAME,ALLVALUES FROM PROFILES WHERE MODULETYPE=?";
+    mQuery.prepare(sql);
+    mQuery.addBindValue(moduleType);
+    if (!mQuery.exec())
     {
         logError("getDbProfiles - ERROR SQL = %1", {sql});
         logError("getDbProfiles - ERROR : %1", {mQuery.lastError().text()});
@@ -235,8 +287,10 @@ bool DBManager::getDbConfiguration(const QString &pConfigName, QVariantMap &resu
         logError("getDbConfiguration dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
         return false;
     }
-    QString sql = "SELECT MODULELABEL,MODULETYPE,PROFILENAME FROM CONFIGURATIONS WHERE CONFIGNAME='" + pConfigName + "'";
-    if (!mQuery.exec(sql))
+    QString sql = "SELECT MODULELABEL,MODULETYPE,PROFILENAME FROM CONFIGURATIONS WHERE CONFIGNAME=?";
+    mQuery.prepare(sql);
+    mQuery.addBindValue(pConfigName);
+    if (!mQuery.exec())
     {
         logError("getDbConfiguration - ERROR SQL = %1", {sql});
         logError("getDbConfiguration - ERROR : %1", {mQuery.lastError().text()});
@@ -261,8 +315,10 @@ bool DBManager::saveDbConfiguration(const QString &pConfigName, QVariantMap &pCo
         return false;
     }
 
-    QString sql = "DELETE FROM CONFIGURATIONS WHERE CONFIGNAME= '" + pConfigName + "';";
-    if (!mQuery.exec(sql))
+    QString sql = "DELETE FROM CONFIGURATIONS WHERE CONFIGNAME=?";
+    mQuery.prepare(sql);
+    mQuery.addBindValue(pConfigName);
+    if (!mQuery.exec())
     {
         logError("saveDbConfiguration - ERROR SQL = %1", {sql});
         logError("saveDbConfiguration - ERROR : %1", {mQuery.lastError().text()});
@@ -275,10 +331,13 @@ bool DBManager::saveDbConfiguration(const QString &pConfigName, QVariantMap &pCo
         QString label = pConf[key].toMap()["label"].toString();
         QString type = pConf[key].toMap()["type"].toString();
         QString profile = pConf[key].toMap()["profile"].toString();
-        QString sql = "INSERT OR REPLACE INTO CONFIGURATIONS (CONFIGNAME,MODULELABEL,MODULETYPE,PROFILENAME) VALUES ('" +
-                      pConfigName
-                      + "','" + label + "','" + type + "','" + profile + "');";
-        if (!mQuery.exec(sql))
+        QString sql = "INSERT OR REPLACE INTO CONFIGURATIONS (CONFIGNAME,MODULELABEL,MODULETYPE,PROFILENAME) VALUES (?,?,?,?)";
+        mQuery.prepare(sql);
+        mQuery.addBindValue(pConfigName);
+        mQuery.addBindValue(label);
+        mQuery.addBindValue(type);
+        mQuery.addBindValue(profile);
+        if (!mQuery.exec())
         {
             logError("saveDbConfiguration - ERROR SQL = %1", {sql});
             logError("saveDbConfiguration - ERROR : %1", {mQuery.lastError().text()});
@@ -576,8 +635,10 @@ bool DBManager::populateCatalog(const QString &pFileName, const QString &pName)
         mDb.close();
         return false;
     }
-    sql = "DELETE FROM CATALOGS WHERE CATALOG='" + pName + "'";
-    if (!mQuery.exec(sql))
+    sql = "DELETE FROM CATALOGS WHERE CATALOG=?";
+    mQuery.prepare(sql);
+    mQuery.addBindValue(pName);
+    if (!mQuery.exec())
     {
         logError("populateCatalog - ERROR SQL = %1", {sql});
         logError("populateCatalog - ERROR : %1", {mQuery.lastError().text()});
@@ -594,11 +655,12 @@ bool DBManager::populateCatalog(const QString &pFileName, const QString &pName)
     }
     QTextStream in(&inputFile);
     int lineCount = 0;
+    sql = "INSERT INTO CATALOGS VALUES (?,?,?,?,?,?,?,?,?)";
+    mQuery.prepare(sql);
     while (!in.atEnd())
     {
         lineCount++;
         QString line = in.readLine();
-        line = line.replace("'", " ");
         QStringList splitted = line.split(u';');
         if (splitted.size() >= 10)
         {
@@ -606,22 +668,16 @@ bool DBManager::populateCatalog(const QString &pFileName, const QString &pName)
         }
         else
         {
-            sql = "INSERT INTO CATALOGS VALUES (";
-            sql = sql + "'" + pName + "'";
-            sql = sql + ",'" + splitted[0] + "'";
-            sql = sql + ",'" + splitted[1] + "'";
-            sql = sql + ",'" + splitted[2] + "'";
-            sql = sql + ",'" + splitted[3] + "'";
-            if (splitted.size() > 4) sql = sql + ",'" + splitted[4] + "'";
-            else  sql = sql + ",''";
-            if (splitted.size() > 5) sql = sql + ",'" + splitted[5] + "'";
-            else  sql = sql + ",''";
-            if (splitted.size() > 6) sql = sql + ",'" + splitted[6] + "'";
-            else  sql = sql + ",''";
-            if (splitted.size() > 7) sql = sql + ",'" + splitted[7] + "'";
-            else  sql = sql + ",''";
-            sql = sql + ");";
-            if (!mQuery.exec(sql))
+            mQuery.addBindValue(pName);
+            mQuery.addBindValue(splitted[0]);
+            mQuery.addBindValue(splitted[1]);
+            mQuery.addBindValue(splitted[2]);
+            mQuery.addBindValue(splitted[3]);
+            mQuery.addBindValue(splitted.size() > 4 ? splitted[4] : "");
+            mQuery.addBindValue(splitted.size() > 5 ? splitted[5] : "");
+            mQuery.addBindValue(splitted.size() > 6 ? splitted[6] : "");
+            mQuery.addBindValue(splitted.size() > 7 ? splitted[7] : "");
+            if (!mQuery.exec())
             {
                 logWarning("populateCatalog - ERROR SQL = %1", {sql});
                 logWarning("populateCatalog - ERROR : %1", {mQuery.lastError().text()});
@@ -666,9 +722,10 @@ QString DBManager::getGrants(const QString &pUser, const QString &pPW)
         logError("getGrants dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
         return result;
     }
-    mQuery.prepare("SELECT GRANT FROM USERS WHERE LOGIN = ? AND PW = ?");
+    // PW is a salted hash now (hashPassword()) - can't filter on it in SQL
+    // any more, fetch it for this LOGIN and verify in C++ instead.
+    mQuery.prepare("SELECT PW, GRANT FROM USERS WHERE LOGIN = ?");
     mQuery.addBindValue(pUser);
-    mQuery.addBindValue(pPW);
     if (!mQuery.exec())
     {
         logError("getGrants - %1", {mQuery.lastError().text()});
@@ -688,17 +745,23 @@ QString DBManager::getGrants(const QString &pUser, const QString &pPW)
         return result;
     }
     mQuery.next();
+    QString storedPw = mQuery.value(0).toString();
+    result = mQuery.value(1).toString();
+    mDb.close();
+
+    if (!checkPassword(pPW, storedPw))
+    {
+        logError("getGrants - Invalid credentials - %1", {pUser});
+        return "-1";
+    }
     // 0 : user is read only
     // 1 : user has full access
     // -1 : invalid
-    result = mQuery.value(0).toString();
     if ((result != "0") && (result != "1"))
     {
         logError("getGrants - Invalid credentials - %1-%2", {pUser, result});
-        result = "-1";
-        return result;
+        return "-1";
     }
-    mDb.close();
     return result;
 
 }
