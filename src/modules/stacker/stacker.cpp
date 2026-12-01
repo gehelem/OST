@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QDateTime>
 #include <QFileInfo>
+#include <memory>
 
 Stacker *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
@@ -221,9 +222,7 @@ void Stacker::pause()
 
 void Stacker::stop()
 {
-    logInfo("Stacker stopped");
     mRunning = false;
-    getEltString("status", "state")->setValue("idle", true);
     stopFolderWatch();
     mPreProcessQueue->clear();
     mAlignStackQueue->clear();
@@ -239,6 +238,27 @@ void Stacker::stop()
     // switching input source/resolution). Reset is done in order, on
     // the align+stack worker's own thread, not here.
     mAlignStackQueue->push(QVariant::fromValue(StackResetSentinel()));
+
+    if (mSaveQueue->size() == 0)
+    {
+        logInfo("Stacker stopped");
+        getEltString("status", "state")->setValue("idle", true);
+        return;
+    }
+
+    logInfo("Stacker stopping - waiting for the save queue to drain before going idle");
+    getEltString("status", "state")->setValue("stopping", true);
+    // Self-disconnecting: fires once the drain reaches zero, then
+    // removes itself so it doesn't also fire on every later play/stop
+    // cycle's own queue activity.
+    auto connection = std::make_shared<QMetaObject::Connection>();
+    *connection = connect(mSaveQueue, &StackQueue::sizeChanged, this, [this, connection](int size)
+    {
+        if (size > 0) return;
+        logInfo("Stacker stopped - save queue drained");
+        getEltString("status", "state")->setValue("idle", true);
+        disconnect(*connection);
+    });
 }
 
 void Stacker::updateProperty(INDI::Property property)
