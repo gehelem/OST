@@ -460,6 +460,20 @@ void Planner::navigatorComplete()
     mWaitingSequence = true;
 
 }
+
+void Planner::navigatorFailed(const QString &reason)
+{
+    mWaitingNavigator = false;
+    logWarning("Navigator reported an error going to target %1: %2", {getString("liveplanning", "object"), reason});
+    skipLine(reason);
+}
+
+void Planner::sequenceFailed(const QString &reason)
+{
+    mWaitingSequence = false;
+    logWarning("Sequence for target %1 reported an error: %2", {getString("liveplanning", "object"), reason});
+    skipLine(reason);
+}
 void Planner::startLine()
 {
     // update global status
@@ -657,6 +671,11 @@ void Planner::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QStri
             navigatorComplete();
             return;
         }
+        if (OST::IntToState(s) == OST::Error)
+        {
+            navigatorFailed(ed.isEmpty() ? e : ed);
+            return;
+        }
     }
 
     // Report sequence progress
@@ -683,6 +702,11 @@ void Planner::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QStri
         if (OST::IntToState(s) == OST::Ok && sd == "ready")
         {
             sequenceComplete();
+            return;
+        }
+        if (OST::IntToState(s) == OST::Error)
+        {
+            sequenceFailed(ed.isEmpty() ? e : ed);
             return;
         }
     }

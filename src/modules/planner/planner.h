@@ -76,6 +76,19 @@ class Planner : public IndiModule
         void navigatorComplete();
 
         /**
+         * @brief Navigator reported an error (solve/slew failure, alert) while
+         * this line was waiting on it - give up on it like a failed visibility
+         * check, rather than waiting forever
+         */
+        void navigatorFailed(const QString &reason);
+
+        /**
+         * @brief Sequencer reported an error while this line was waiting on
+         * it - same idea as navigatorFailed()
+         */
+        void sequenceFailed(const QString &reason);
+
+        /**
          * @brief Start current planning line: kicks off the visibility check
          */
         void startLine();
