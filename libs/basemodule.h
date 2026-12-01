@@ -200,7 +200,7 @@ class Basemodule : public DBManager
         // live preview image (issue #239 - used to be a byte-for-byte
         // copy of the same static function in each module's own .cpp
         // file).
-        static void atomicSaveJpeg(const QImage &img, const QString &finalPath, int quality = 100);
+        void atomicSaveJpeg(const QImage &img, const QString &finalPath, int quality = 100);
 }
 ;
 #endif
