@@ -31,7 +31,11 @@ void PHD2GuideLog::open(const QString &webroot, const QString &baseName, const H
                            QDateTime::currentDateTime().toString("yyyy-MM-dd_HHmmss") + ".txt";
     _file.setFileName(fname);
     if (!_file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+    {
+        qWarning() << "PHD2GuideLog::open - could not open" << fname << "-" << _file.errorString()
+                   << "- this session's guide log will not be recorded";
         return;
+    }
     _frame = 0;
     _t0Ms  = QDateTime::currentDateTime().toMSecsSinceEpoch();
 

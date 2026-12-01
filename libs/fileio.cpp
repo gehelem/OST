@@ -477,6 +477,7 @@ bool fileio::debayer()
             return debayer_16bit();
 
         default:
+            logIssue(QString("Unsupported data type %1 for debayering.").arg(stats.dataType));
             return false;
     }
 }
@@ -831,10 +832,14 @@ bool fileio::getExistingWCS()
     fitsfile *fptr = nullptr;
 
     if (fits_open_diskfile(&fptr, file.toUtf8().constData(), READONLY, &status))
+    {
+        logIssue(QString("getExistingWCS - could not reopen %1").arg(file));
         return false;
+    }
 
     if (fits_movabs_hdu(fptr, 1, IMAGE_HDU, &status))
     {
+        logIssue("getExistingWCS - could not locate image HDU.");
         fits_close_file(fptr, &status);
         return false;
     }
@@ -845,6 +850,8 @@ bool fileio::getExistingWCS()
             || !QString(ctype1).startsWith("RA--")
             || !QString(ctype2).startsWith("DEC-"))
     {
+        // No usable WCS in this file - the normal case for a file not
+        // yet solved, not an error worth logging.
         fits_close_file(fptr, &status);
         return false;
     }
@@ -855,6 +862,7 @@ bool fileio::getExistingWCS()
             || fits_read_key(fptr, TDOUBLE, "CRVAL2", &crval2, comment, &status)
             || fits_read_key(fptr, TDOUBLE, "CDELT2", &cdelt2, comment, &status))
     {
+        logIssue("getExistingWCS - has CTYPE1/CTYPE2 but is missing CRVAL1/CRVAL2/CDELT2 - malformed WCS.");
         fits_close_file(fptr, &status);
         return false;
     }

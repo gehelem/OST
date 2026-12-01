@@ -33,6 +33,7 @@ QVariant StackWorker::process(const QVariant &item)
 
     if (!item.canConvert<StackerFrame>())
     {
+        emit frameRejected("<unknown>", "item is neither a StackResetSentinel nor a StackerFrame - dropped");
         return QVariant();
     }
 

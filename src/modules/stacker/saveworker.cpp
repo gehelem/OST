@@ -13,11 +13,13 @@ QVariant SaveWorker::process(const QVariant &item)
 {
     if (mDestinationPath.isEmpty())
     {
+        emit saveFailed(mDestinationPath);
         return QVariant();
     }
 
     if (!item.canConvert<StackerFrame>())
     {
+        emit saveFailed(mDestinationPath);
         return QVariant();
     }
 
