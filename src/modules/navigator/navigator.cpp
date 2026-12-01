@@ -362,6 +362,7 @@ void Navigator::OnNewImage()
     )
     {
         logInfo("Can't find camera device %1 solve aborted", {getString("devices", "camera")});
+        return;
     }
     ech = 206 * pix / getFloat("optic", "fl");
 
