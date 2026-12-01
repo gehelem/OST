@@ -162,16 +162,18 @@ OST::ElementDateTime* Datastore::getEltDateTime(QString pProperty, QString pElem
 
 QString Datastore::getString(QString pProperty, QString pElement)
 {
-    return getEltString(pProperty, pElement)->value();
+    OST::ElementString *e = getEltString(pProperty, pElement);
+    return e ? e->value() : QString();
 }
 QString Datastore::getString(QString pProperty, QString pElement, long line)
 {
-    if (getProperty(pProperty)->getGrid().size() < line + 1)
+    OST::PropertyMulti* p = getProperty(pProperty);
+    if (!p || p->getGrid().size() < line + 1)
     {
         logWarning("getString - property %1 line : %2 does not exist", {pProperty, QString::number(line)});
         return QString();
     }
-    OST::ValueString* v = static_cast<OST::ValueString*>(getProperty(pProperty)->getGrid()[line][pElement]);
+    OST::ValueString* v = static_cast<OST::ValueString*>(p->getGrid()[line][pElement]);
     return v->value;
 }
 OST::ElementInt* Datastore::getEltInt(QString pProperty, QString pElement)
@@ -196,16 +198,18 @@ OST::ElementInt* Datastore::getEltInt(QString pProperty, QString pElement)
 }
 long Datastore::getInt(QString pProperty, QString pElement)
 {
-    return getEltInt(pProperty, pElement)->value();
+    OST::ElementInt *e = getEltInt(pProperty, pElement);
+    return e ? e->value() : 0;
 }
 long Datastore::getInt(QString pProperty, QString pElement, long line)
 {
-    if (getProperty(pProperty)->getGrid().size() < line + 1)
+    OST::PropertyMulti* p = getProperty(pProperty);
+    if (!p || p->getGrid().size() < line + 1)
     {
         logWarning("getInt- property %1 line : %2 does not exist", {pProperty, QString::number(line)});
         return 0;
     }
-    OST::ValueInt* v = static_cast<OST::ValueInt*>(getProperty(pProperty)->getGrid()[line][pElement]);
+    OST::ValueInt* v = static_cast<OST::ValueInt*>(p->getGrid()[line][pElement]);
     return v->value;
 }
 OST::ElementFloat* Datastore::getEltFloat(QString pProperty, QString pElement)
@@ -230,16 +234,18 @@ OST::ElementFloat* Datastore::getEltFloat(QString pProperty, QString pElement)
 }
 double  Datastore::getFloat(QString pProperty, QString pElement)
 {
-    return getEltFloat(pProperty, pElement)->value();
+    OST::ElementFloat *e = getEltFloat(pProperty, pElement);
+    return e ? e->value() : 0;
 }
 double Datastore::getFloat(QString pProperty, QString pElement, long line)
 {
-    if (getProperty(pProperty)->getGrid().size() < line + 1)
+    OST::PropertyMulti* p = getProperty(pProperty);
+    if (!p || p->getGrid().size() < line + 1)
     {
         logWarning("getFloat - property %1 line : %2 does not exist", {pProperty, QString::number(line)});
         return 0;
     }
-    OST::ValueFloat* v = static_cast<OST::ValueFloat*>(getProperty(pProperty)->getGrid()[line][pElement]);
+    OST::ValueFloat* v = static_cast<OST::ValueFloat*>(p->getGrid()[line][pElement]);
     return v->value;
 }
 OST::ElementLight* Datastore::getEltLight(QString pProperty, QString pElement)
@@ -325,44 +331,50 @@ OST::ElementBool* Datastore::getEltBool(QString pProperty, QString pElement)
 }
 bool Datastore::getBool(QString pProperty, QString pElement)
 {
-    return getEltBool(pProperty, pElement)->value();
+    OST::ElementBool *e = getEltBool(pProperty, pElement);
+    return e ? e->value() : false;
 }
 bool Datastore::getBool(QString pProperty, QString pElement, long line)
 {
-    if (getProperty(pProperty)->getGrid().size() < line + 1)
+    OST::PropertyMulti* p = getProperty(pProperty);
+    if (!p || p->getGrid().size() < line + 1)
     {
         logWarning("getBool - property %1 line : %2 does not exist", {pProperty, QString::number(line)});
-        return 0;
+        return false;
     }
-    OST::ValueBool* v = static_cast<OST::ValueBool*>(getProperty(pProperty)->getGrid()[line][pElement]);
+    OST::ValueBool* v = static_cast<OST::ValueBool*>(p->getGrid()[line][pElement]);
     return v->value;
 }
 QDate Datastore::getDate(QString pProperty, QString pElement)
 {
-    return getEltDate(pProperty, pElement)->value();
+    OST::ElementDate *e = getEltDate(pProperty, pElement);
+    return e ? e->value() : QDate();
 }
 QDate Datastore::getDate(QString pProperty, QString pElement, long line)
 {
-    if (getProperty(pProperty)->getGrid().size() < line + 1)
+    OST::PropertyMulti* p = getProperty(pProperty);
+    if (!p || p->getGrid().size() < line + 1)
     {
         logWarning("getDate - property %1 line : %2 does not exist", {pProperty, QString::number(line)});
         return QDate();
     }
-    OST::ValueDate* v = static_cast<OST::ValueDate*>(getProperty(pProperty)->getGrid()[line][pElement]);
+    OST::ValueDate* v = static_cast<OST::ValueDate*>(p->getGrid()[line][pElement]);
     return v->value;
 }
 QTime Datastore::getTime(QString pProperty, QString pElement)
 {
-    return getEltTime(pProperty, pElement)->value();
+    OST::ElementTime *e = getEltTime(pProperty, pElement);
+    return e ? e->value() : QTime();
 }
 QTime Datastore::getTime(QString pProperty, QString pElement, long line)
 {
-    if (getProperty(pProperty)->getGrid().size() < line + 1)
+    OST::PropertyMulti* p = getProperty(pProperty);
+    if (!p || p->getGrid().size() < line + 1)
     {
         logWarning("getTime - property %1 line : %2 does not exist", {pProperty, QString::number(line)});
         return QTime();
     }
-    OST::ValueTime* v = static_cast<OST::ValueTime*>(getProperty(pProperty)->getGrid()[line][pElement]);
+    OST::ValueTime* v = static_cast<OST::ValueTime*>(p->getGrid()[line][pElement]);
     return v->value;
 }
 
