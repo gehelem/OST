@@ -1,4 +1,5 @@
 #include "imagequality.h"
+#include <QDebug>
 #include <opencv2/opencv.hpp>
 
 namespace OST
