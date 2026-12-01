@@ -225,6 +225,8 @@ export class Connection {
     this.send("ML", body);
   }
   killModule(name) { this.send("MK", { name }); }
+  /** Re-reads every installed module library's description and republishes controllerdata.libraries - for a library installed/replaced while the server is already running (client-messages.en.md#mr). */
+  rescanModuleLibraries() { this.send("MR", {}); }
 
   // ---- inter-module query (documented for completeness — see client-messages.en.md#qy) --
 
