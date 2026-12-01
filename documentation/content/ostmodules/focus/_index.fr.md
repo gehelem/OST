@@ -92,8 +92,12 @@ position_optimale = −k1 / (2 × k2)    [pour k0 + k1·x + k2·x²]
 3. Une image finale est acquise pour mesurer la HFR résultante
 
 {{% notice style="tip" title="Valeur de retour" %}}
-La position optimale retenue est celle du **fit polynomial** (`bestposfit`). Si le fit n'a pas pu être calculé (moins de 3 points), c'est la meilleure position mesurée directement (`bestpos`) qui est utilisée.
+La position optimale retenue est celle du **fit polynomial** (`bestposfit`). C'est la meilleure position mesurée directement (`bestpos`) qui est utilisée à la place dès que le fit n'est pas fiable : moins de 3 points, un R² inférieur à 0,95 (mauvais ajustement parabolique), ou un sommet ajusté qui tombe hors de la plage de positions réellement mesurées (extrapolation, pas interpolation).
 {{% /notice %}}
+
+## Estimation du backlash
+
+Une action de diagnostic séparée relance le même balayage d'exploration deux fois sur la même plage de positions - une fois en montant, une fois en descendant - et compare les deux positions optimales ajustées. L'écart entre les deux est le backlash mécanique réel, mesuré directement plutôt que repris du paramètre **Backlash** configuré ci-dessus. Répéter sur plusieurs passes et comparer les écarts mesurés permet de distinguer un backlash constant (même écart à chaque fois) d'un jeu mécanique qui varie d'une passe à l'autre ("backlash mou") - le rapport donne la moyenne et l'écart-type de l'écart sur l'ensemble des passes.
 
 ## Courbe HFR
 

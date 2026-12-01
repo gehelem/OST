@@ -92,8 +92,12 @@ optimal_position = −k1 / (2 × k2)    [for k0 + k1·x + k2·x²]
 3. A final frame is acquired to measure the resulting HFR
 
 {{% notice style="tip" title="Return value" %}}
-The retained optimal position is the **polynomial fit** result (`bestposfit`). If the fit could not be computed (fewer than 3 points), the best directly measured position (`bestpos`) is used instead.
+The retained optimal position is the **polynomial fit** result (`bestposfit`). The best directly measured position (`bestpos`) is used instead whenever the fit can't be trusted: fewer than 3 points, an R² below 0.95 (poor parabolic fit), or a fitted vertex that falls outside the actually measured position range (extrapolation, not interpolation).
 {{% /notice %}}
+
+## Backlash estimation
+
+A separate diagnostic action runs the same exploration sweep twice over the same position range - once ascending, once descending - and compares the two fitted best positions. The gap between them is the real mechanical backlash, measured directly rather than taken from the configured **Backlash** parameter above. Repeating it over several passes and comparing the measured gaps tells apart consistent backlash (same gap every time) from mechanical play that varies run to run ("spongy" backlash) - the report gives the mean and standard deviation of the gap across every pass run.
 
 ## HFR chart
 
