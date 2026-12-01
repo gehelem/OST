@@ -2532,10 +2532,18 @@ double IndiModule::getPixelSize(const QString &deviceName)
         if (!connectDevice(deviceName)) return 0;
     }
     INDI::PropertyNumber prop = dp.getNumber("CCD_INFO");
-    float f = prop.findWidgetByName("CCD_PIXEL_SIZE")->getValue();
-    //logDebug("getPixelSize result : %1 %2",{deviceName,f});
-    return f;
-
+    if (!prop.isValid())
+    {
+        logWarning("%1 - %2 has no CCD_INFO yet", {QString("getPixelSize"), deviceName});
+        return 0;
+    }
+    auto *w = prop.findWidgetByName("CCD_PIXEL_SIZE");
+    if (!w)
+    {
+        logWarning("%1 - %2's CCD_INFO has no CCD_PIXEL_SIZE widget", {QString("getPixelSize"), deviceName});
+        return 0;
+    }
+    return w->getValue();
 }
 double IndiModule::getSampling()
 {
