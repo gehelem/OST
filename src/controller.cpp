@@ -1773,7 +1773,19 @@ void Controller::startIndiDriver(const QString &pDriver)
     // several different catalog device entries - confirmed live:
     // indi_qhy.xml lists both "QHY CCD" and "Orion SSAG" for
     // indi_qhy_ccd. Which one it actually became is only known once it
-    // shows up on the bus - see onIndiBusDeviceRegistered().
+    // shows up on the bus - see onIndiBusDeviceRegistered(). That
+    // resolution has no correlation id to go on when the live name
+    // doesn't match the catalog at all (onIndiBusDeviceRegistered()'s own
+    // "genuinely ambiguous" fallback) - two mdpd binaries pending at once
+    // would leave that case unable to tell them apart. Refuse a second
+    // one rather than start a race it can't resolve; it's a short window
+    // in practice (resolved the instant the first one's device appears).
+    if (!_pendingMdpdBinaries.isEmpty())
+    {
+        mLogger->warning("Not starting " + pDriver + ": still waiting to resolve which device "
+                          + *_pendingMdpdBinaries.begin() + " became - retry once that settles");
+        return;
+    }
     _pendingMdpdBinaries.insert(pDriver);
     _pendingAutoConnectBinaries.insert(pDriver);
 }
@@ -2016,7 +2028,10 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
         // no textual relation to match against). If exactly one mdpd
         // binary is currently pending, this device can only be the one
         // OST itself just started - attribute it directly instead of
-        // guessing from the name.
+        // guessing from the name. startIndiDriver() refuses to let a
+        // second mdpd binary start while one is still pending, so size()
+        // can never legitimately exceed 1 here any more - size()==1 is
+        // enough to tell "ours" apart from "nothing of ours is pending".
         if (_pendingMdpdBinaries.size() == 1)
         {
             const QString binary = *_pendingMdpdBinaries.begin();
@@ -2027,11 +2042,11 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
         else
         {
             // Nothing of ours is pending (already running before this
-            // connection, e.g. orphan reattach) or several mdpd binaries
-            // are pending at once - genuinely ambiguous. Surface it
-            // anyway rather than dropping it silently (issue #274): a
-            // device with no known binary/family still beats one that's
-            // invisible everywhere with only a log line to show for it.
+            // connection, e.g. orphan reattach) - genuinely ambiguous.
+            // Surface it anyway rather than dropping it silently (issue
+            // #274): a device with no known binary/family still beats
+            // one that's invisible everywhere with only a log line to
+            // show for it.
             fallback.label = deviceName;
             mLogger->warning("Live device not in XML registry, shown without a known driver: " + deviceName);
         }
