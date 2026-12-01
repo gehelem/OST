@@ -19,6 +19,14 @@ static double wrapRaHoursDelta(double deltaHours)
     return deltaHours;
 }
 
+// mWaitingSlew only ever clears on a mount property state change - a
+// mount that stops responding mid-slew (dropped connection, stuck motor)
+// would otherwise hang the whole centering routine forever. Generous on
+// purpose: a last-resort safety net, not a tight operational limit - even
+// a slow mount's worst-case slew plus settle time should stay well under
+// this.
+constexpr int kSlewTimeoutMs = 5 * 60 * 1000;
+
 Navigator *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
     Navigator *basemodule = new Navigator(name, label, profile, availableModuleLibs);
@@ -81,6 +89,9 @@ Navigator::Navigator(QString name, QString label, QString profile, QVariantMap a
     connect(this, &IndiModule::fieldSolved, this, &Navigator::OnSucessSolve);
     connect(this, &IndiModule::fieldSolveFailed, this, &Navigator::OnFailSolve);
 
+    mSlewTimeoutTimer = new QTimer(this);
+    mSlewTimeoutTimer->setSingleShot(true);
+    connect(mSlewTimeoutTimer, &QTimer::timeout, this, &Navigator::OnSlewTimeout);
 }
 
 Navigator::~Navigator()
@@ -114,6 +125,7 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
             {
                 mState = "running";
                 mCurrentIteration = 0;
+                mSolveRetryCount = 0;
                 // A manual click on the mount controls panel while this
                 // routine is in flight would fight its own slews - re-
                 // enabled on every path that ends the routine below.
@@ -154,6 +166,9 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
                 releaseSolver();
                 mState = "idle";
                 mCurrentIteration = 0;
+                mSolveRetryCount = 0;
+                mWaitingSlew = false;
+                mSlewTimeoutTimer->stop();
                 getProperty(event.prpkey)->setState(OST::Ok, true);
                 // Momentary action, and cancels any in-flight goto too -
                 // same reset-both-buttons pattern as OnSucessSolve()'s own
@@ -525,6 +540,7 @@ void Navigator::onUpdateProperty(INDI::Property property)
             if ((mState != "running" && !simple) || !mWaitingSlew)
                 return;
             mWaitingSlew = false;
+            mSlewTimeoutTimer->stop();
             if (st == IPS_ALERT)
             {
                 logError("Slew failed - mount reported an error");
@@ -693,7 +709,16 @@ void Navigator::OnFailSolve()
         return;
     }
 
-    logError("Image NOT solved - Centering aborted");
+    int maxSolveRetries = getInt("centeringparams", "maxsolveretries");
+    if (mSolveRetryCount < maxSolveRetries)
+    {
+        mSolveRetryCount++;
+        logWarning("Image NOT solved - retrying capture+solve (%1/%2)", {mSolveRetryCount, maxSolveRetries});
+        doCapture();
+        return;
+    }
+
+    logError("Image NOT solved after %1 retries - Centering aborted", {maxSolveRetries});
     getProperty("actions")->setState(OST::Error, true);
     setStateEvent(OST::Error, "error", "solverfailed", "Solver failed");
     // Issue #237 - same reset OnSucessSolve()'s own success path does
@@ -703,6 +728,23 @@ void Navigator::OnFailSolve()
     getEltBool("actions", "abortnavigator")->setValue(false, true);
     mState = "idle";
     mCurrentIteration = 0;
+    mSolveRetryCount = 0;
+}
+void Navigator::OnSlewTimeout()
+{
+    bool simple = (mState == "slewing");
+    if ((mState != "running" && !simple) || !mWaitingSlew)
+        return;
+    mWaitingSlew = false;
+    logError("Slew timed out after %1 ms - mount never reported it finished", {kSlewTimeoutMs});
+    getProperty("actions")->setState(OST::Error, true);
+    setStateEvent(OST::Error, "error", "slewtimeout", "Slew timed out");
+    getEltBool("actions", simple ? "gotosimple" : "gototarget")->setValue(false, false);
+    enableMountControls();
+    getEltBool("actions", "abortnavigator")->setValue(false, true);
+    mState = "idle";
+    mCurrentIteration = 0;
+    mSolveRetryCount = 0;
 }
 void Navigator::OnSucessSolve()
 {
@@ -877,6 +919,7 @@ void Navigator::slewToSelection(void)
     decW->value = mTargetDECnow;
 
     mWaitingSlew = true;
+    mSlewTimeoutTimer->start(kSlewTimeoutMs);
     sendNewNumber(prop);
     logInfo("Slewing to %1", {getString("target", "targetname")});
     setStateEvent(OST::Busy, "slewing", "slew", "Slew");
@@ -1109,6 +1152,7 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
     raW->value = newRA;
     decW->value = decW->value - deltaDEC;
     mWaitingSlew = true;
+    mSlewTimeoutTimer->start(kSlewTimeoutMs);
     sendNewNumber(prop);
 
     // Mount will trigger updateProperty when slew is complete
