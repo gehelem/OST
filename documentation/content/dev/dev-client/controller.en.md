@@ -105,7 +105,7 @@ The modules actually loaded are those of the dump (`d.m`); they appear and disap
 
 Unless `controllerdata.indiserver` is `"N"`, the server drives an embedded INDI instance. The [`YA`/`YZ`/`YL`/`YR`/`YS`]({{% relref "client-messages.en.md" %}}#indi) commands start it, stop it and manage the drivers; `controllerdata.indidrivers` gives the available catalogue and `controllerdata.indiactivedrivers` what is running. `binary` is the value to pass as `driver` in `YL`, `YR` and `YS`.
 
-`controllerdata.indidrivers` and `controllerdata.indiactivedrivers` are both lists of objects `{binary, family, label}` (`indidrivers` additionally has `mdpd`, see the table above).
+`controllerdata.indidrivers` and `controllerdata.indiactivedrivers` are both lists of objects `{binary, family, label}` (`indidrivers` additionally has `mdpd`, see the table above). `indiactivedrivers` additionally has `name`: the actual live device name once registered on the bus (falls back to `label` until then) - distinct from `label`, the fixed catalog name, since an mdpd binary (same `mdpd` flag above) can register as more than one possible live device.
 
 A whole saved set of drivers can be started in one go with [`YK`]({{% relref "client-messages.en.md" %}}#indi), by name, from `controllerdata.indiconfigurations` — saved by `CS` alongside a module configuration (see the warning above), but loadable on its own, independently of `CL`.
 
@@ -148,15 +148,21 @@ Once the driver started through `YW` registers its device on the bus, the server
 
 Its grids feed lists of values (LOVs) of the same name, present in `d.lovs` (`optics`, `locations`, `equipments`, `servers`) and rebuilt on every change of the grid. The other modules use them like this: choosing an optic fills in the focal length and diameter, choosing a location fills in latitude, longitude and altitude, choosing an equipment set resolves the devices (camera, mount, focuser, filter wheel, guide camera, GPS, dome, weather) and the INDI server to contact.
 
-Exposed properties:
+Exposed properties — only `equipments`/`locations`/`optics`/`servers` are
+actually defined by `GlobalDatastore`'s own JSON model. `devices`,
+`devicesactions`, `server`, `serveractions` and `startup` are not specific
+to it: they come from the generic `IndiModule` base every INDI-connected
+module shares (same property/element shape on Focus, Guider, Navigator,
+…) - `GlobalDatastore` just happens to be an `IndiModule` too, like every
+other module in the dump:
 
 | Property | Role |
 |---|---|
-| `devices` | Selected equipment set and GPS (`equipments`, `gps`) |
-| `devicesactions` | Buttons: connect/disconnect the devices, load the configurations (`condevs`, `discondevs`, `loadconfs`) |
-| `server` | INDI server host and port (`host`, `port`) |
-| `serveractions` | Buttons: connect/disconnect the INDI server (`conserv`, `disconserv`) |
-| `startup` | Auto-start checkboxes (`indiatstart`, `devatstart`, `confsatstart`) |
+| `devices` *(generic)* | Selected equipment set and GPS (`equipments`, `gps`) |
+| `devicesactions` *(generic)* | Buttons: connect/disconnect the devices, load the configurations (`condevs`, `discondevs`, `loadconfs`) |
+| `server` *(generic)* | INDI server host and port (`host`, `port`) |
+| `serveractions` *(generic)* | Buttons: connect/disconnect the INDI server (`conserv`, `disconserv`) |
+| `startup` *(generic)* | Auto-start checkboxes (`indiatstart`, `devatstart`, `confsatstart`) |
 | `equipments` | Grid of equipment sets |
 | `locations` | Grid of locations (icons `refresh` = read the GPS, `add` = add the current line) |
 | `optics` | Grid of optics |
