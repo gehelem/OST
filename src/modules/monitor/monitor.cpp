@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-static const QSet<QString> kChartKeys = { "guideRMS", "guideSNR", "imagehfr", "focusdone" };
-
 Monitor *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
     Monitor *basemodule = new Monitor(name, label, profile, availableModuleLibs);
@@ -91,7 +89,6 @@ void Monitor::loadArchive(int line)
     {
         QJsonArray arr = jRow.toArray();
         if (arr.size() < 18) continue;
-        if (!kChartKeys.contains(arr[3].toString())) continue;
         QVariantMap row;
         row["ts"]       = arr[0].toObject().toVariantMap();
         row["module"]   = arr[1].toString();
@@ -155,7 +152,6 @@ void Monitor::appendEvent(const QString &module, const QString &type, const QStr
                           int valInt1, int valInt2, int valInt3,
                           const QString &valStr1, const QString &valStr2, const QString &valStr3)
 {
-    if (!kChartKeys.contains(key)) return;
     if (!mSessionActive) return;
 
     QDateTime now = QDateTime::currentDateTime();
