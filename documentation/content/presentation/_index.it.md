@@ -45,6 +45,11 @@ OST è organizzato in moduli indipendenti, ciascuno dedicato a una funzione spec
 | **Inspector** | Analisi della qualità ottica: mappa HFR, mappa delle aberrazioni, mosaico degli angoli |
 | **IndiPanel** | Pannello di controllo grezzo di tutti i dispositivi INDI connessi |
 | **Allsky** | Camera grandangolare: keogramma, stack, timelapse e sovrapposizione meteo |
+| **Park Manager** | Automazione dell'apertura e della chiusura dell'osservatorio |
+| **Monitor** | Monitoraggio e storicizzazione degli eventi di sessione |
+| **Stacker** | Esegue lo stacking live dei frame in arrivo in un'immagine accumulata |
+| **Dof Assistant** | Genera ed esegue librerie di dark/offset e flat di calibrazione |
+| **Meteo** | Monitora e traccia nel tempo qualsiasi proprietà di un dispositivo INDI (tipicamente una stazione meteo) |
 
 ## Ispirazioni
 
