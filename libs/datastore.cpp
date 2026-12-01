@@ -29,7 +29,10 @@ OST::PropertyMulti* Datastore::getProperty(QString pProperty)
     {
         QMutexLocker locker(&mStoreMutex);
         found = mStore.contains(pProperty);
-        result = mStore[pProperty];
+        // QMap::operator[] auto-inserts a null entry for a missing key -
+        // value() does the same read without that side effect, so a miss
+        // here doesn't turn into a permanent "found, but null" entry.
+        result = mStore.value(pProperty, nullptr);
     }
     if (!found)
     {
