@@ -651,6 +651,8 @@ bool DBManager::populateCatalog(const QString &pFileName, const QString &pName)
     if (!inputFile.open(QIODevice::ReadOnly))
     {
         logError("populateCatalog can't read file %1", {pFileName});
+        mQuery.exec("ROLLBACK;");
+        mDb.close();
         return false;
     }
     QTextStream in(&inputFile);
@@ -662,7 +664,10 @@ bool DBManager::populateCatalog(const QString &pFileName, const QString &pName)
         lineCount++;
         QString line = in.readLine();
         QStringList splitted = line.split(u';');
-        if (splitted.size() >= 10)
+        // splitted[0..3] are used unconditionally below - fewer than 4
+        // fields is what's actually malformed, not more (trailing/extra
+        // fields beyond the 8 the INSERT binds are simply ignored).
+        if (splitted.size() < 4)
         {
             logWarning("populateCatalog with file %1 ; can't parse this line : %2", {pFileName, line});
         }

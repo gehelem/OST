@@ -1051,6 +1051,8 @@ bool fileio::saveAsFITS(QString fileName, FITSImage::Statistic &imageStats, uint
                        &status))
     {
         fits_report_error(stderr, status);
+        int closeStatus = 0;
+        fits_close_file(fptr, &closeStatus);
         return false;
     }
 
@@ -1129,6 +1131,8 @@ bool fileio::saveAsFITS(QString fileName, FITSImage::Statistic &imageStats, uint
     if (fits_update_key(fptr, TUSHORT, "NAXIS1", &(imageStats.width), "length of data axis 1", &status))
     {
         fits_report_error(stderr, status);
+        int closeStatus = 0;
+        fits_close_file(fptr, &closeStatus);
         return false;
     }
 
@@ -1136,6 +1140,8 @@ bool fileio::saveAsFITS(QString fileName, FITSImage::Statistic &imageStats, uint
     if (fits_update_key(fptr, TUSHORT, "NAXIS2", &(imageStats.height), "length of data axis 2", &status))
     {
         fits_report_error(stderr, status);
+        int closeStatus = 0;
+        fits_close_file(fptr, &closeStatus);
         return false;
     }
 
@@ -1192,6 +1198,8 @@ bool fileio::saveAsFITS(QString fileName, FITSImage::Statistic &imageStats, uint
     if (fits_write_date(fptr, &status))
     {
         fits_report_error(stderr, status);
+        int closeStatus = 0;
+        fits_close_file(fptr, &closeStatus);
         return false;
     }
 
