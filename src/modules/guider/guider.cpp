@@ -1583,6 +1583,7 @@ void Guider::SMComputeGuide()
         if (_consecutiveMatchFail >= maxFail)
         {
             logError("Lost star correlation for %1 consecutive frames - Abort", {QString::number(_consecutiveMatchFail)});
+            setStateEvent(OST::Error, "error", "nostars", "no correlation");
             emit Abort();
             return;
         }
@@ -2071,7 +2072,12 @@ void Guider::SMAbort()
     getEltBool("actions", "guide")->setValue(false, false);
     getEltBool("actions", "resetcalibration")->setValue(false, false);
     getEltBool("actions", "abortguider")->setValue(true, true);
-    getProperty("actions")->setState(OST::Ok, true);
+    // Whatever triggered this abort (lost star correlation, calibration
+    // failure...) may have just set Error moments ago - don't stamp over
+    // it, the sequencer/planner still need to see that it failed.
+    bool wasError = getProperty("actions")->state() == OST::Error;
+    if (!wasError)
+        getProperty("actions")->setState(OST::Ok, true);
 
 
     disconnect(&_SMInit,        &QStateMachine::finished, nullptr, nullptr);
@@ -2083,9 +2089,10 @@ void Guider::SMAbort()
     emit AbortDone();
     // Defer the "ready" notification so the queued Abort→End transition
     // is fully processed before the sequencer can call guide/start again.
-    QTimer::singleShot(0, this, [this]()
+    QTimer::singleShot(0, this, [this, wasError]()
     {
-        setStateEvent(OST::Ok, "ready", "abortguide", "Abort guide");
+        if (!wasError)
+            setStateEvent(OST::Ok, "ready", "abortguide", "Abort guide");
         logInfo("Guiding aborted");
     });
 
