@@ -112,12 +112,21 @@ Los parámetros son accesibles desde el menú **Parámetros** del módulo y un c
 | **Ganancia integral RA** | Ganancia sobre el residuo RA acumulado — anula la desviación permanente frente a una deriva constante. 0 = puramente proporcional |
 | **Ganancia integral DEC** | Idem, para el eje DEC |
 | **Límite de la integral (px)** | Anti-saturación: amplitud a la que se limita el acumulador integral. 0 para desactivar el límite |
-| **Umbral RMS** | Multiplicador del RMS actual por encima del cual una corrección se descarta |
 | **RMS calculado sobre x** | Número de imágenes sobre el cual se calcula el RMS |
 | **Inversión según lado del pie** | Invertir automáticamente las correcciones RA/DEC cuando el lado del pie difiere del de la calibración |
 | **Amplitud de dither (px)** | Desplazamiento aleatorio máximo aplicado durante un dither |
 | **Imágenes perdidas consecutivas máx** | Saltar una imagen de guiado en caso de pérdida de correlación; abandonar solo tras este número seguidas |
 | **Plazo de hardware (s)** | Abandonar si la cámara o la montura dejan de responder durante este tiempo. 0 para desactivar el watchdog |
+
+### Algoritmo de guiado DEC
+
+La corrección DEC puede usar una integral PI (el mismo esquema que RA) o Histéresis — un filtro paso bajo sobre el error bruto en lugar de un acumulador. Una integral PI sigue sumando el mismo residuo en cada imagen mientras el juego mecánico DEC absorbe los impulsos en una inversión de dirección (la estrella aún no se ha movido), y luego dispara esa corrección acumulada de golpe en cuanto los engranajes se reengranan, sobrecorrigiendo; la Histéresis no tiene acumulador que se cargue así, a costa de una respuesta más lenta ante un cambio de deriva real y duradero.
+
+| Parámetro | Descripción |
+|---|---|
+| **PI (integral)** | Usar la ganancia integral DEC de arriba, igual que RA |
+| **Histéresis** | Usar en su lugar un filtro paso bajo |
+| **Factor de histéresis** | Peso conservado del error filtrado de la imagen anterior (valor por defecto de PHD2: 0.1). Más alto es más suave pero más lento para reaccionar a un cambio de deriva real; 0 desactiva el suavizado |
 
 ### Emparejamiento de estrellas
 
@@ -154,6 +163,14 @@ Los parámetros son accesibles desde el menú **Parámetros** del módulo y un c
 | Parámetro | Descripción |
 |---|---|
 | **SIM: falsa inversión al meridiano** | Añade 180° al ángulo de calibración al iniciar el guiado (el efecto que tiene una inversión real sobre la correspondencia deriva → RA/DEC), para probar la gestión de las inversiones de corrección con el simulador CCD, que nunca hace girar su propio campo. Dejar desactivado en uso real |
+
+### Registro de sesión
+
+| Parámetro | Descripción |
+|---|---|
+| **Activar** | Escribir un registro de sesión más completo, nativo de OST (JSON Lines), además del GuideLog estándar en formato PHD2: el conjunto completo de parámetros al inicio de la sesión, cada cambio de parámetro en mitad de la sesión, datos detallados de calibración por impulso, y estado interno adicional en cada imagen de guiado. Desactivado por defecto para no sobrecargar el webroot de los usuarios que no lo necesitan |
+
+Este registro es lo que *Análisis de sesión* más abajo lee para sus consejos sobre juego mecánico/saturación integral/calibración — el registro en formato PHD2 por sí solo no lleva suficiente detalle para eso.
 
 ## Valores de calibración
 
@@ -200,3 +217,19 @@ Gráfico de estilo PHD2 que muestra, por corrección:
 | **Abandonar** | Detener inmediatamente la secuencia en curso |
 | **Reiniciar la calibración** | Borrar los datos de calibración guardados |
 | **Dither** | Desplazar aleatoriamente la posición de guiado hasta *Amplitud de dither* |
+
+## Análisis de sesión
+
+Un espectro y resumen del error periódico, calculado a petición a partir del GuideLog estándar en formato PHD2 — el mismo análisis que ofrece el propio PHD2 — independiente del registro de sesión de arriba.
+
+| Parámetro | Descripción |
+|---|---|
+| **Periodo máx (fracción de la ventana)** | Los periodos más largos que esta fracción de la duración total de la sesión se descartan del espectro/periodos principales — caben muy pocos ciclos en la ventana para fiarse de la estimación |
+
+| Acción | Descripción |
+|---|---|
+| **Analizar** | Ejecuta el análisis sobre el registro de la sesión de guiado más reciente |
+
+Resultados: número de imágenes, duración, RMS (RA/DEC/total, píxeles y arcsec), error máximo (RA/DEC), elongación, deriva (RA/DEC, px/min), una estimación del error de puesta en estación (arcmin, cuando la deriva es suficientemente limpia para derivarla), y una tabla con los principales periodos de error periódico encontrados (periodo en segundos, amplitud en arcsec) — un error periódico en RA suele señalar un engrane del tornillo sin fin.
+
+Si el registro de sesión (arriba) estaba activado para esa ejecución, se registran además consejos sobre problemas comunes de guiado (juego mecánico, saturación integral, problemas de calibración) como una serie de avisos, derivados de ese registro más completo en lugar del formato PHD2.

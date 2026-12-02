@@ -112,12 +112,21 @@ Les paramètres sont accessibles depuis le menu **Paramètres** du module et un 
 | **Gain intégral RA** | Gain sur le résidu RA accumulé — annule l'écart permanent face à une dérive constante. 0 = purement proportionnel |
 | **Gain intégral DEC** | Idem, pour l'axe DEC |
 | **Borne de l'intégrale (px)** | Anti-emballement : amplitude à laquelle l'accumulateur intégral est borné. 0 pour désactiver la borne |
-| **Seuil RMS** | Multiplicateur du RMS courant au-delà duquel une correction est écartée |
 | **RMS calculé sur x** | Nombre d'images sur lequel le RMS est calculé |
 | **Inversion selon côté du pied** | Inverser automatiquement les corrections RA/DEC quand le côté du pied diffère de celui de la calibration |
 | **Amplitude de dither (px)** | Décalage aléatoire maximal appliqué lors d'un dither |
 | **Images perdues consécutives max** | Sauter une image de guidage en cas de perte de corrélation ; abandonner seulement après ce nombre d'affilée |
 | **Délai matériel (s)** | Abandonner si la caméra ou la monture ne répond plus pendant cette durée. 0 pour désactiver le chien de garde |
+
+### Algorithme de guidage DEC
+
+La correction DEC peut utiliser soit une intégrale PI (le même principe que pour RA), soit une hystérésis — un filtre passe-bas sur l'erreur brute plutôt qu'un accumulateur. Une intégrale PI continue d'accumuler le même résidu à chaque image tant que le jeu mécanique DEC absorbe les impulsions lors d'une inversion de direction (l'étoile n'a pas encore bougé), puis libère cette correction accumulée d'un coup une fois les engrenages réengrenés, provoquant une sur-correction ; l'hystérésis n'a pas d'accumulateur susceptible de s'emballer ainsi, au prix d'une réponse plus lente à un changement de dérive réel et durable.
+
+| Paramètre | Description |
+|---|---|
+| **PI (intégrale)** | Utiliser le gain intégral DEC ci-dessus, comme pour RA |
+| **Hystérésis** | Utiliser un filtre passe-bas à la place |
+| **Facteur d'hystérésis** | Poids conservé de l'erreur filtrée de l'image précédente (valeur par défaut PHD2 : 0.1). Plus la valeur est élevée, plus le filtrage est lisse mais lent à réagir à un vrai changement de dérive ; 0 désactive le filtrage |
 
 ### Appariement d'étoiles
 
@@ -154,6 +163,14 @@ Les paramètres sont accessibles depuis le menu **Paramètres** du module et un 
 | Paramètre | Description |
 |---|---|
 | **SIM : faux retournement au méridien** | Ajoute 180° à l'angle de calibration au démarrage du guidage (l'effet qu'a un vrai retournement sur la correspondance dérive → RA/DEC), pour éprouver la gestion des inversions de correction avec le simulateur CCD, qui ne fait jamais tourner son propre champ. À laisser désactivé en usage réel |
+
+### Journal de session
+
+| Paramètre | Description |
+|---|---|
+| **Activer** | Écrire un journal de session plus riche, propre à OST (JSON Lines), en complément du journal GuideLog au format PHD2 standard : l'ensemble des paramètres au démarrage de la session, chaque changement de paramètre en cours de session, les données détaillées de calibration par impulsion, et un état interne supplémentaire à chaque image de guidage. Désactivé par défaut pour ne pas encombrer la racine web des utilisateurs qui n'en ont pas besoin |
+
+C'est ce journal que *Analyse de session* ci-dessous exploite pour ses conseils sur le jeu mécanique, l'emballement de l'intégrale et la calibration — le journal au format PHD2 seul ne porte pas assez de détail pour cela.
 
 ## Valeurs de calibration
 
@@ -200,3 +217,19 @@ Graphique de style PHD2 montrant, par correction :
 | **Abandonner** | Arrêter immédiatement la séquence en cours |
 | **Réinitialiser la calibration** | Effacer les données de calibration enregistrées |
 | **Dither** | Décaler aléatoirement la position de guidage jusqu'à *Amplitude de dither* |
+
+## Analyse de session
+
+Un spectre d'erreur périodique et un résumé calculés à la demande à partir du journal GuideLog au format PHD2 standard, la même analyse que propose PHD2 lui-même, indépendamment du journal de session ci-dessus.
+
+| Paramètre | Description |
+|---|---|
+| **Période max (fraction de la fenêtre)** | Les périodes plus longues que cette fraction de la durée totale de la session sont écartées du spectre / des périodes principales — trop peu de cycles entrent dans la fenêtre pour que l'estimation soit fiable |
+
+| Action | Description |
+|---|---|
+| **Analyser** | Lance l'analyse sur le journal de la session de guidage la plus récente |
+
+Résultats : nombre d'images, durée, RMS (RA/DEC/total, pixels et arcsec), erreur de pointe (RA/DEC), élongation, dérive (RA/DEC, px/min), une estimation de l'erreur de mise en station (arcmin, lorsque la dérive est assez propre pour en déduire une), et un tableau des périodes d'erreur périodique les plus marquées (période en secondes, amplitude en arcsec) — une erreur périodique en RA pointe généralement vers l'engrènement de la vis sans fin.
+
+Si le journal de session (ci-dessus) était activé pour cette session, des conseils supplémentaires sur les problèmes de guidage courants (jeu mécanique, emballement de l'intégrale, problèmes de calibration) sont journalisés sous forme d'avertissements, déduits de ce journal plus riche plutôt que du journal au format PHD2.
