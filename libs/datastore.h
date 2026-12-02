@@ -136,8 +136,6 @@ class Datastore : public QObject
 
         void deleteOstProperty(const QString &pPropertyName);
 
-        QVariantMap getProfile(void);
-
 
     private slots:
         void onPropertyEvent(OST::EvType event, QVariant data, OST::ElementBase* e, OST::PropertyBase* p);
