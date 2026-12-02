@@ -58,6 +58,14 @@ class DBManager : public Datastore
         void CreateDatabaseStructure();
         void UpdateDatabaseStructure();
         QString mDbPath;
+        // Qt requires a QSqlDatabase connection to stay on the thread that
+        // created it, or be externally synchronized. No mutex here because
+        // that's not actually a risk today: DBManager is only ever created
+        // by and called from Controller (src/controller.cpp) and WShandler
+        // (src/wshandler.cpp), and neither is ever moved to another thread
+        // or has any of its calls into here made from a QThread/
+        // QtConcurrent context - this process is single-threaded as far as
+        // the database is concerned. Revisit this if that ever changes.
         QSqlDatabase mDb;
         QSqlQuery mQuery;
     signals:
