@@ -6,9 +6,7 @@
 #include <QtSql/QSqlError>
 #include <QMutex>
 #include <QMutexLocker>
-#include <propertytextdumper.h>
 #include <propertyjsondumper.h>
-#include <propertyupdate.h>
 #include <propertyfactory.h>
 #include <lovfactory.h>
 #include <elementupdate.h>
