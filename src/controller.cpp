@@ -646,7 +646,9 @@ void Controller::onModuleEvent(OST::EvType evt, QVariant data, OST::ElementBase*
     if (mod) m = mod->getModuleName();
     if (prp) p = prp->key();
     if (elt) e = elt->key();
-    if (evt == OST::EvType::gu || evt == OST::EvType::gu  )
+    // gc/gu/gd all carry a real line index in data (propertymulti.cpp);
+    // gr (grid reset) doesn't - it emits an invalid QVariant, not a line.
+    if (evt == OST::EvType::gc || evt == OST::EvType::gu || evt == OST::EvType::gd)
     {
         line = data.toInt();
     }
@@ -2634,9 +2636,14 @@ void Controller::onSystemWatch()
                     // else - iw talks to the kernel's nl80211 state, not to
                     // whichever connection manager set it up. Silently empty
                     // if iw isn't installed or the interface isn't connected.
+                    // 200ms, not the original 1000ms: iw talks to the
+                    // local kernel (nl80211), a real connected interface
+                    // answers in a few ms - this still blocks the main
+                    // thread (onSystemWatch() runs on it), just for a much
+                    // shorter worst case than before.
                     QProcess iw;
                     iw.start("iw", {"dev", iface, "link"});
-                    if (iw.waitForFinished(1000) && iw.exitCode() == 0)
+                    if (iw.waitForFinished(200) && iw.exitCode() == 0)
                     {
                         const QString out = QString(iw.readAllStandardOutput());
                         QRegularExpressionMatch m;

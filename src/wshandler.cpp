@@ -19,8 +19,7 @@ WShandler::WShandler(QObject *parent, const QString &ssl, const QString &sslCert
     qRegisterMetaType<OST::LogLevel>("OST::LogLevel");
     qRegisterMetaType<OST::EvType>("OST::EvType");
 
-    //this->setParent(parent);
-    Q_UNUSED(parent);
+    this->setParent(parent);
 
     QWebSocketServer::SslMode sslMode = (ssl != "N") ? QWebSocketServer::SecureMode : QWebSocketServer::NonSecureMode;
     m_pWebSocketServer = new QWebSocketServer(QStringLiteral("OST server"), sslMode, this);
@@ -152,13 +151,14 @@ void WShandler::processTextMessage(QString message)
     //qDebug() << "WShandler::processTextMessage" << message;
     QWebSocket *pClient = qobject_cast<QWebSocket *>(sender());
     QString clientGrant = mClientGrants[pClient->peerAddress().toString()];
-    // OST::Event event;
-
-    QString _mess = message.replace("\\\"", "\"");
-    _mess = _mess.replace("}\"", "}");
-    _mess = _mess.replace("\"{", "{");
-    QJsonDocument jsonResponse = QJsonDocument::fromJson(_mess.toUtf8()); // garder
-    QJsonObject  obj = jsonResponse.object(); // garder
+    // Both current clients (front/core/connection.js, OstErix's
+    // websocket.service.ts) send a single, properly-encoded
+    // JSON.stringify() call - no pre-unescaping needed, and the blind
+    // global replace() calls this used to do could corrupt a
+    // legitimate string value containing "{"/"}"/an escaped quote
+    // (e.g. a target name or path).
+    QJsonDocument jsonResponse = QJsonDocument::fromJson(message.toUtf8());
+    QJsonObject  obj = jsonResponse.object();
     if (message != "{\"XX\":{}}") sendMessage("OST server received json" + message);
 
     /* check message integrity */
@@ -455,6 +455,12 @@ void WShandler::onLog(OST::LogLevel level, const QString &message,
 }
 QJsonObject WShandler::translateJson(const QJsonObject pJsonObject, const QString &pLng)
 {
+    if (!mTranslater)
+    {
+        qWarning() << "WShandler: TranslateManager not set, cannot translate messages";
+        return pJsonObject;
+    }
+
     QJsonObject obj = pJsonObject;
     for(const QString &key : obj.keys())
     {
