@@ -49,8 +49,8 @@ int main(int argc, char *argv[])
     sslKeyOption.setDefaultValue("/etc/ost/server.key");
     QCommandLineOption lngOption("lng", "Language (en-fr)", "lng");
     lngOption.setDefaultValue("fr");
-    QCommandLineOption grantOption("grant", "Security level (0 : disabled - 1 : Read only - 2 : user grants)", "grant");
-    lngOption.setDefaultValue("fr");
+    QCommandLineOption grantOption("grant", "Security level (0 : disabled - 1 : Read only - 2 : user grants) (default 2)", "grant");
+    grantOption.setDefaultValue("2");
     QCommandLineOption logLevel("loglevel", "Log level : 0:debug // 4:critical", "loglevel");
     logLevel.setDefaultValue("1");
     QString filename = "ostserver_" + QDateTime().currentDateTime().toString("yyyy-MM-dd_hh-mm-ss") + ".log";
