@@ -16,6 +16,21 @@ fileio::~fileio()
     m_ImageBuffer = nullptr;
 }
 
+// Pixel buffers use 4 bytes for 32-bit images, but for cfitsio TULONG/TLONG
+// mean 8-byte long on 64-bit systems. Use the 4-byte types for cfitsio I/O.
+static int cfitsioBufferType(int dataType)
+{
+    switch (dataType)
+    {
+        case TULONG:
+            return TUINT;
+        case TLONG:
+            return TINT;
+        default:
+            return dataType;
+    }
+}
+
 void fileio::deleteImageBuffer()
 {
     if(m_ImageBuffer)
@@ -161,7 +176,7 @@ bool fileio::loadFits(QString fileName, bool solveOptionsFromHeader)
 
     long nelements = stats.samples_per_channel * stats.channels;
 
-    if (fits_read_img(fptr, static_cast<uint16_t>(stats.dataType), 1, nelements, nullptr, m_ImageBuffer, &anynullptr, &status))
+    if (fits_read_img(fptr, cfitsioBufferType(stats.dataType), 1, nelements, nullptr, m_ImageBuffer, &anynullptr, &status))
     {
         logIssue("Error reading image.");
         fits_close_file(fptr, &status);
@@ -401,7 +416,7 @@ bool fileio::loadBlob(INDI::PropertyBlob pblob, int histoSize, int i, bool justL
 
     long nelements = stats.samples_per_channel * stats.channels;
 
-    if (fits_read_img(fptr, static_cast<uint16_t>(stats.dataType), 1, nelements, nullptr, m_ImageBuffer, &anynullptr, &status))
+    if (fits_read_img(fptr, cfitsioBufferType(stats.dataType), 1, nelements, nullptr, m_ImageBuffer, &anynullptr, &status))
     {
         logIssue("Error reading image.");
         fits_close_file(fptr, &status);
@@ -1047,7 +1062,7 @@ bool fileio::saveAsFITS(QString fileName, FITSImage::Statistic &imageStats, uint
     }
 
     /* Write Data */
-    if (fits_write_img(fptr, imageStats.dataType, 1, nelements, const_cast<void *>(reinterpret_cast<const void *>(imageBuffer)),
+    if (fits_write_img(fptr, cfitsioBufferType(imageStats.dataType), 1, nelements, const_cast<void *>(reinterpret_cast<const void *>(imageBuffer)),
                        &status))
     {
         fits_report_error(stderr, status);
