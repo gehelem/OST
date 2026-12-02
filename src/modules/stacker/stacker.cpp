@@ -111,14 +111,25 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
 
 Stacker::~Stacker()
 {
+    // Stop/wait one stage at a time, source to sink - StackQueue::stop()
+    // doesn't block push(), so stopping every queue up front (the
+    // previous order) let a result an upstream worker was mid-way
+    // through producing land in a downstream queue *after* that queue's
+    // own thread had already seen "empty and stopping" and exited,
+    // silently losing it (e.g. the session's last frame, on save). A
+    // stage can only push once it's done, so waiting for it to fully
+    // exit before stopping the next queue guarantees nothing more
+    // arrives there once it's told to stop.
     mPreProcessWorker->stopWorker();
-    mAlignStackWorker->stopWorker();
-    mPostProcessWorker->stopWorker();
-    mSaveWorker->stopWorker();
-
     mPreProcessWorker->wait();
+
+    mAlignStackWorker->stopWorker();
     mAlignStackWorker->wait();
+
+    mPostProcessWorker->stopWorker();
     mPostProcessWorker->wait();
+
+    mSaveWorker->stopWorker();
     mSaveWorker->wait();
 }
 
