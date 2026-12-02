@@ -124,7 +124,7 @@ void Allsky::onExternalEvent(OST::ExtEvent event)
             enableParms(false);
             getProperty("actions")->setState(OST::Busy, true);
             setStateEvent(OST::Busy, "looping", "loop", "allsky capture loop started");
-            //startLoop();
+            startLoop();
         }
         if (event.eltkey == "abort")
         {

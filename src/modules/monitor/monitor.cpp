@@ -354,8 +354,19 @@ void Monitor::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QStri
         }
         else
         {
-            bufMod  = mod;
-            bufType = e["statedescription"].toString();
+            QString newMod  = mod;
+            QString newType = e["statedescription"].toString();
+            // A still-accumulating buffer belongs to whatever
+            // module/state started it - if a different source's samples
+            // interleave in before this buffer reaches its own sampling
+            // threshold, overwriting bufMod/bufType here would mislabel
+            // every sample already buffered under the old source as
+            // belonging to the new one. Flush what's there first, under
+            // its own correct label, before starting a fresh buffer.
+            if (!buf.isEmpty() && (bufMod != newMod || bufType != newType))
+                flushBuf(buf, bufMod, bufType, key);
+            bufMod  = newMod;
+            bufType = newType;
             buf.append(num);
             if (buf.size() >= sampling)
                 flushBuf(buf, bufMod, bufType, key);
