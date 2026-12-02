@@ -96,8 +96,7 @@ class PropertyBase: public QObject
          * @param pVisitor Pointer to the visitor object
          *
          * Pure virtual method that must be implemented by derived classes.
-         * Used for operations like JSON serialization (PropertyJsonDumper),
-         * text dumping (PropertyTextDumper), etc.
+         * Used for operations like JSON serialization (PropertyJsonDumper).
          */
         virtual void accept(PropertyVisitor* pVisitor) = 0;
 

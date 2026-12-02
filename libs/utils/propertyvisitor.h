@@ -10,8 +10,6 @@
  *
  * Concrete implementations:
  * - PropertyJsonDumper: Serializes properties to JSON for WebSocket transmission
- * - PropertyTextDumper: Converts properties to human-readable text
- * - PropertyUpdate: Updates property values from QVariantMap data
  */
 
 #ifndef OST_PROPERTYVISITOR_H
@@ -63,8 +61,6 @@ class PropertyMulti;
  * @endcode
  *
  * @see PropertyJsonDumper
- * @see PropertyTextDumper
- * @see PropertyUpdate
  * @see PropertyBase::accept()
  * @see PropertyMulti::accept()
  */

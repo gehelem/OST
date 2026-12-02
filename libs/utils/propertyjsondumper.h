@@ -74,7 +74,6 @@ class Property;
  *       are stubs as PropertyMulti is the primary concrete property type.
  *
  * @see PropertyVisitor
- * @see PropertyTextDumper
  * @see PropertyMulti
  */
 class PropertyJsonDumper : public PropertyVisitor

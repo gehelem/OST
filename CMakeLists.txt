@@ -225,8 +225,6 @@ add_library(ostbasemodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementfactory.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovfactory.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovfactory.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertytextdumper.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertytextdumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyjsondumper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/valuejsondumper.cpp
@@ -237,8 +235,6 @@ add_library(ostbasemodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/modulejsondumper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/modulejsondumper.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyupdate.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyupdate.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.cpp
@@ -303,13 +299,11 @@ set(BASE_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementfactory.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovfactory.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovvisitor.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertytextdumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/valuejsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/modulejsondumper.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyupdate.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.h
 )
 set_target_properties(ostbasemodule PROPERTIES PUBLIC_HEADER "${BASE_PUBLIC_HEADERS}")
