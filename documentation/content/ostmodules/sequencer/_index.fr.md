@@ -68,6 +68,9 @@ Le séquenceur interagit avec d'autres modules pour la mise au point et le guida
 | **Temps de stabilisation après reprise du guidage (s)** | Délai d'attente en secondes après la reprise du guidage, avant de poursuivre les acquisitions |
 | **Dithering toutes les N poses (0=désactivé)** | Demande un dithering toutes les N images capturées |
 | **Seuil de recalibration RMS (0=désactivé)** | Interrompt l'exposition en cours et déclenche une recalibration du guideur lorsque le RMS maximal pendant cette exposition dépasse cette valeur |
+| **Profil de guidage à charger** | Profil à charger sur le module guideur avant de démarrer le guidage ; laisser vide pour conserver le profil actuellement chargé |
+| **Suspendre le guidage après la fin de la séquence** | Interrompt le guidage sur le module guideur une fois la séquence terminée normalement ; laisser désactivé pour garder le guidage actif |
+| **Suspendre le guidage en cas d'erreur de séquence** | Interrompt le guidage sur le module guideur si la séquence s'arrête sur une erreur ; laisser désactivé pour garder le guidage actif |
 
 ### Paramètres de mise au point
 

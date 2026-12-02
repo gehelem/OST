@@ -68,6 +68,9 @@ El secuenciador interactúa con otros módulos para el enfoque y el guiado.
 | **Tiempo de estabilización tras reanudar el guiado (s)** | Tiempo de espera en segundos tras reanudar el guiado, antes de continuar las adquisiciones |
 | **Dithering cada N tomas (0=desactivado)** | Solicita un dithering cada N imágenes capturadas |
 | **Umbral de recalibración RMS (0=desactivado)** | Interrumpe la exposición en curso y desencadena una recalibración del guiador cuando el RMS máximo durante esta exposición supera este valor |
+| **Perfil de guiado a cargar** | Perfil a cargar en el módulo guiador antes de iniciar el guiado; dejar vacío para mantener el perfil actualmente cargado |
+| **Suspender el guiado tras finalizar la secuencia** | Interrumpe el guiado en el módulo guiador una vez que la secuencia finaliza normalmente; dejar desactivado para mantener el guiado activo |
+| **Suspender el guiado en caso de error de secuencia** | Interrumpe el guiado en el módulo guiador si la secuencia se detiene por un error; dejar desactivado para mantener el guiado activo |
 
 ### Parámetros de enfoque
 

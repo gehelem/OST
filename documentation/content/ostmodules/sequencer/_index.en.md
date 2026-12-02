@@ -68,6 +68,9 @@ The sequencer interacts with other modules for focusing and guiding.
 | **Resume guiding settle time (s)** | Wait time in seconds after guiding resumes, before continuing acquisitions |
 | **Dither every N shots (0=disabled)** | Requests a dither every N captured frames |
 | **RMS recalibration threshold (0=disabled)** | Aborts the current exposure and triggers a guider recalibration when the peak RMS during that exposure exceeds this value |
+| **Guide profile to load** | Profile to load on the guider module before starting guiding; leave empty to keep whatever profile is currently loaded there |
+| **Suspend guiding after sequence completion** | Abort guiding on the guider module once the sequence completes normally; leave off to keep guiding running |
+| **Suspend guiding on sequence error** | Abort guiding on the guider module if the sequence stops on an error; leave off to keep guiding running |
 
 ### Focus parameters
 

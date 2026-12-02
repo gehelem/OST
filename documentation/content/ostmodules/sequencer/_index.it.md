@@ -68,6 +68,9 @@ Il sequencer interagisce con altri moduli per la messa a fuoco e la guida.
 | **Tempo di stabilizzazione dopo la ripresa della guida (s)** | Ritardo di attesa in secondi dopo la ripresa della guida, prima di continuare le acquisizioni |
 | **Dithering ogni N pose (0=disattivato)** | Richiede un dithering ogni N immagini acquisite |
 | **Soglia di ricalibrazione RMS (0=disattivato)** | Interrompe l'esposizione in corso e avvia una ricalibrazione del guider quando l'RMS massimo durante questa esposizione supera questo valore |
+| **Profilo di guida da caricare** | Profilo da caricare sul modulo guider prima di avviare la guida; lasciare vuoto per mantenere il profilo attualmente caricato |
+| **Sospendere la guida al termine della sequenza** | Interrompe la guida sul modulo guider una volta terminata normalmente la sequenza; lasciare disattivato per mantenere la guida attiva |
+| **Sospendere la guida in caso di errore della sequenza** | Interrompe la guida sul modulo guider se la sequenza si arresta per un errore; lasciare disattivato per mantenere la guida attiva |
 
 ### Parametri di messa a fuoco
 

@@ -68,6 +68,9 @@ Der Sequencer interagiert mit anderen Modulen für Fokussierung und Guiding.
 | **Stabilisierungszeit nach Wiederaufnahme des Guidings (s)** | Wartezeit in Sekunden nach der Wiederaufnahme des Guidings, bevor die Aufnahmen fortgesetzt werden |
 | **Dithering alle N Belichtungen (0=deaktiviert)** | Fordert alle N aufgenommenen Bilder ein Dithering an |
 | **RMS-Rekalibrierungsschwelle (0=deaktiviert)** | Bricht die laufende Belichtung ab und löst eine Rekalibrierung des Guiders aus, wenn das maximale RMS während dieser Belichtung diesen Wert überschreitet |
+| **Zu ladendes Guiding-Profil** | Profil, das vor dem Start des Guidings auf dem Guider-Modul geladen wird; leer lassen, um das aktuell geladene Profil zu behalten |
+| **Guiding nach Sequenzabschluss pausieren** | Bricht das Guiding auf dem Guider-Modul ab, sobald die Sequenz normal abgeschlossen ist; deaktiviert lassen, um das Guiding weiterlaufen zu lassen |
+| **Guiding bei Sequenzfehler pausieren** | Bricht das Guiding auf dem Guider-Modul ab, wenn die Sequenz mit einem Fehler abbricht; deaktiviert lassen, um das Guiding weiterlaufen zu lassen |
 
 ### Fokussierparameter
 
