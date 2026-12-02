@@ -163,3 +163,29 @@ Der Fortschritt wird sowohl live (Aktualisierung während der Aufnahme) als auch
 |---|---|
 | **Sequenz starten** | Startet die Ausführung der Sequenz ab der ersten Zeile |
 | **Unterbrechen** | Bricht die laufende Sequenz sofort ab und leitet auch eine Unterbrechungsanforderung an die in *Slave-Module* konfigurierten Guider- und Focuser-Instanzen weiter, um auch das Guiding und eine eventuell laufende Fokussierung zu stoppen |
+
+## Tipps und Fehlerbehebung
+
+### Sequenzorganisation
+
+- Ähnliche Belichtungen gruppieren (alle für einen Filter, dann die nächsten), statt sie abzuwechseln, außer wenn ein bestimmter Grund für das Abwechseln vorliegt (Feldrotation, sich ändernde Bedingungen)
+- Darks am Ende der Sitzung aufnehmen, nachdem die Kamera eine Zeit lang eine stabile Temperatur gehalten hat
+
+### Stabilisierungszeit beim Guiding
+
+Ein Ausgangspunkt für die *Stabilisierungszeit nach Wiederaufnahme des Guidings*, der durch Beobachtung der ersten Belichtungen nach der Wiederaufnahme des Guidings verfeinert werden sollte:
+
+- **5-10 s**: eine typische Montierung
+- **15-20 s**: eine Montierung mit hoher Trägheit oder aggressiven Guiding-Korrekturen
+- **3-5 s**: eine sehr stabile Montierung mit sanftem Guiding
+
+### Zeitbudget
+
+Die Gesamtdauer der Sequenz ist mehr als die Summe der Belichtungszeiten - sie umfasst auch das Auslesen der Kamera, eventuelle Filterwechsel, eventuelle Autofokus-Durchläufe sowie die jeweils anschließende Stabilisierungszeit beim Guiding. Eine Minimierung der Anzahl der Filterwechsel (Gruppierung der Belichtungen nach Filter) verringert die Gesamtdauer.
+
+### Häufige Probleme
+
+- **Die Sequenz startet nicht**: prüfen, ob die Kamera verbunden ist und ob das Fokussierungsmodul geladen ist, falls Autofokus aktiviert ist
+- **Der Autofokus schlägt fehl**: die Sequenz pausiert bei einem Fehler — das Problem auf dem Fokussierungsmodul beheben und dann die Sequenz neu starten
+- **Das Guiding wird nicht wieder aufgenommen**: prüfen, ob das Guider-Modul noch aktiv ist und der Leitstern noch sichtbar ist; bei Bedarf die Stabilisierungszeit anpassen oder neu kalibrieren
+- **Dateien werden nicht gespeichert**: die Berechtigungen des Zielverzeichnisses und den verfügbaren Speicherplatz prüfen

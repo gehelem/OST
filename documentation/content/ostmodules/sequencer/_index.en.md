@@ -163,3 +163,29 @@ Progress is tracked both live (updated during acquisition) and as running averag
 |---|---|
 | **Start sequence** | Starts executing the sequence from the first line |
 | **Abort** | Immediately stops the current sequence, and also propagates an abort request to the Guider and the Focuser instances configured in *Slave modules*, so guiding and any in-progress focus run are stopped too |
+
+## Tips and troubleshooting
+
+### Sequence organization
+
+- Group similar exposures together (all of one filter, then the next) rather than alternating, unless alternating for a specific reason (field rotation, changing conditions)
+- Acquire darks at the end of the session, once the camera has been at a stable temperature for a while
+
+### Guiding settle time
+
+A starting point for *Resume guiding settle time*, to be refined by watching the first few exposures after guiding resumes:
+
+- **5-10 s**: a typical mount
+- **15-20 s**: a mount with high inertia, or aggressive guiding corrections
+- **3-5 s**: a very stable mount with gentle guiding
+
+### Time budget
+
+Total sequence duration is more than the sum of exposure times - it also includes camera readout, any filter changes, any autofocus runs, and the guiding settle time after each. Minimizing the number of filter changes (grouping exposures by filter) reduces the total.
+
+### Common problems
+
+- **Sequence won't start**: check the camera is connected, and that the focus module is loaded if autofocus is enabled
+- **Autofocus fails**: the sequence pauses on error — fix the problem on the focus module, then restart the sequence
+- **Guiding won't resume**: check the guider module is still active and the guide star is still visible; adjust the settle time or recalibrate if needed
+- **Files aren't saved**: check the destination directory's permissions and available disk space
