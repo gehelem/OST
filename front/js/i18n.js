@@ -78,6 +78,7 @@ const STRINGS = {
   "status.connecting": { en: "Connecting", fr: "Connexion en cours", de: "Verbinde", it: "Connessione in corso", es: "Conectando" },
   "status.connected": { en: "Connected", fr: "Connecté", de: "Verbunden", it: "Connesso", es: "Conectado" },
   "status.disconnected": { en: "Disconnected", fr: "Déconnecté", de: "Getrennt", it: "Disconnesso", es: "Desconectado" },
+  "status.actionNotSent": { en: "Not connected - action not sent", fr: "Non connecté - action non envoyée", de: "Nicht verbunden - Aktion nicht gesendet", it: "Non connesso - azione non inviata", es: "No conectado - acción no enviada" },
 
   // ---- app chrome: connect bar, top-right icon buttons (app.js/index.html) -
   "chrome.parameters": { en: "Parameters", fr: "Paramètres", de: "Parameter", it: "Parametri", es: "Parámetros" },
