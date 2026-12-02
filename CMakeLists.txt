@@ -525,7 +525,7 @@ target_link_libraries(ostnavigator PRIVATE
     Threads::Threads
     z
 )
-target_compile_definitions(ostnavigator PRIVATE INSPECTOR_MODULE)
+target_compile_definitions(ostnavigator PRIVATE NAVIGATOR_MODULE)
 
 # Allsky module
 add_library(ostallsky SHARED
@@ -541,7 +541,7 @@ target_link_libraries(ostallsky PRIVATE
     Threads::Threads
     z
 )
-target_compile_definitions(ostallsky PRIVATE INSPECTOR_MODULE)
+target_compile_definitions(ostallsky PRIVATE ALLSKY_MODULE)
 
 # Planner module
 add_library(ostplanner SHARED

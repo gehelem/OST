@@ -3,8 +3,6 @@
 #include <QPainter>
 #include "version.cc"
 
-#define PI 3.14159265
-
 Polar *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
     Polar *basemodule = new Polar( name,  label,  profile,  availableModuleLibs);
