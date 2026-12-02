@@ -522,7 +522,17 @@ void Polar::SMCompute()
 
     _itt++;
     if (_itt < 3) emit ComputeDone();
-    else emit PolarDone();
+    else
+    {
+        // Tell the mount where it actually is now that the 3-point
+        // measurement is done - its own pointing model otherwise stays
+        // exactly as inaccurate as it was before this alignment run,
+        // since nothing else in this procedure ever syncs it. _ra2/_de2
+        // is this last (3rd) capture's own solve, the mount's current
+        // actual position.
+        syncMount(_ra2, _de2);
+        emit PolarDone();
+    }
 
 }
 void Polar::syncMount(double ra_j2000_deg, double dec_j2000_deg)
