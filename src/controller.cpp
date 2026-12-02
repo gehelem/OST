@@ -1787,6 +1787,7 @@ void Controller::startIndiDriver(const QString &pDriver)
         return;
     }
     _pendingMdpdBinaries.insert(pDriver);
+    _pendingMdpdSince = QDateTime::currentDateTime();
     _pendingAutoConnectBinaries.insert(pDriver);
 }
 void Controller::stopIndiDriver(const QString &pDriver)
@@ -1983,6 +1984,18 @@ void Controller::onIndiBusRetryTimer()
 {
     if (!_indiBus->isServerConnected())
         _indiBus->connectServer();
+
+    // A pending mdpd binary that crashes/hangs before registering any
+    // device would otherwise block every future mdpd start forever,
+    // since startIndiDriver() refuses a second one while this set is
+    // non-empty - give up on it after a generous timeout instead.
+    if (!_pendingMdpdBinaries.isEmpty() && _pendingMdpdSince.isValid()
+            && _pendingMdpdSince.secsTo(QDateTime::currentDateTime()) > 30)
+    {
+        mLogger->warning("Giving up waiting to resolve mdpd binary "
+                          + *_pendingMdpdBinaries.begin() + " after 30s - it may have crashed or hung");
+        _pendingMdpdBinaries.clear();
+    }
 }
 
 void Controller::onIndiBusConnected()

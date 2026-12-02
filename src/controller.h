@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QDateTime>
 #include <QtSql/QSql>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
@@ -105,6 +106,11 @@ class Controller : public QObject
         // instant a matching device registers - see
         // onIndiBusDeviceRegistered().
         QSet<QString> _pendingMdpdBinaries;
+        // When the (single, serialized) entry above went pending - a
+        // binary that crashes/hangs before registering anything would
+        // otherwise block every future mdpd start forever; checked
+        // against a timeout in onIndiBusRetryTimer()'s own 2s tick.
+        QDateTime _pendingMdpdSince;
         // Binaries whose next-registered device should be auto-connected
         // as soon as it appears (issue #273's auto-connect-after-start,
         // now itself event-driven instead of a fixed-delay guess).

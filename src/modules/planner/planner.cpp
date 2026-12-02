@@ -36,6 +36,10 @@ Planner::Planner(QString name, QString label, QString profile, QVariantMap avail
     // Initialize properties and request INDI devices
     initProperties();
 
+    mDurationTimeoutTimer = new QTimer(this);
+    mDurationTimeoutTimer->setSingleShot(true);
+    connect(mDurationTimeoutTimer, &QTimer::timeout, this, &Planner::onDurationTimeout);
+
     logInfo("Planner module initialized");
 }
 
@@ -353,6 +357,7 @@ void Planner::abortPlanner()
     mWaitingSequence = false;
     mWaitingNavigator = false;
     mWaitingDuration = false;
+    mDurationTimeoutTimer->stop();
 
     logInfo("Operation aborted");
 
@@ -493,6 +498,7 @@ void Planner::startLine()
     mWaitingSequence  = false;
     mWaitingNavigator = false;
     mWaitingDuration   = true;
+    mDurationTimeoutTimer->start(30000);
 
     // Ask the sequencer how long the requested profile would theoretically take,
     // so the visibility check covers the whole sequence, not just this instant.
@@ -556,6 +562,14 @@ void Planner::skipLine(const QString &reason)
     }
 
     advanceToNextLine();
+}
+
+void Planner::onDurationTimeout()
+{
+    if (!mWaitingDuration)
+        return;
+    mWaitingDuration = false;
+    skipLine("sequencer did not answer the profile duration query in time");
 }
 
 void Planner::advanceToNextLine()
@@ -643,6 +657,7 @@ void Planner::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QStri
         if (q["query"].toString() == "profileduration")
         {
             mWaitingDuration = false;
+            mDurationTimeoutTimer->stop();
             double seconds = q["result"].toObject()["seconds"].toDouble();
 
             QString reason;

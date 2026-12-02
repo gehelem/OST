@@ -130,6 +130,14 @@ class Planner : public IndiModule
         // Waiting for the sequencer's profileduration query answer
         bool mWaitingDuration = false ;
 
+        // Safety net for mWaitingDuration only: a quick metadata query,
+        // unlike mWaitingNavigator (already indirectly bounded - Navigator
+        // has its own slew timeout, and a slave Error signal is already
+        // handled below) or mWaitingSequence (can legitimately run for
+        // hours - no safe fixed cutoff exists for an entire sequence).
+        QTimer *mDurationTimeoutTimer = nullptr;
+        void onDurationTimeout();
+
         // Current line
         int mCurrentLine;
 
