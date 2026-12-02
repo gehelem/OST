@@ -1266,64 +1266,82 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     }
     setBLOBMode(B_ALSO, deviceName.toStdString().c_str(), nullptr);
     setCaptureFormat(deviceName);
+    // Element names depend on the driver: check they exist before use
     if(dp.getProperty("CCD_CONTROLS"))
     {
         INDI::PropertyNumber prop = dp.getNumber("CCD_CONTROLS");
-        if (wgain < prop.findWidgetByName("Gain")->min)
+        auto *gainWidget = prop.findWidgetByName("Gain");
+        auto *offsetWidget = prop.findWidgetByName("Offset");
+        if (gainWidget)
         {
-            logWarning("%1 - %2 gain requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, prop.findWidgetByName("Gain")->min});
-            wgain = prop.findWidgetByName("Gain")->min;
+            if (wgain < gainWidget->min)
+            {
+                logWarning("%1 - %2 gain requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, gainWidget->min});
+                wgain = gainWidget->min;
+            }
+            if (wgain > gainWidget->max)
+            {
+                logWarning("%1 - %2 gain requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, gainWidget->max});
+                wgain = gainWidget->max;
+            }
+            gainWidget->value = wgain;
         }
-        if (wgain > prop.findWidgetByName("Gain")->max)
+        if (offsetWidget)
         {
-            logWarning("%1 - %2 gain requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, prop.findWidgetByName("Gain")->max});
-            wgain = prop.findWidgetByName("Gain")->max;
+            if (woffset < offsetWidget->min)
+            {
+                logWarning("%1 - %2 offset requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, woffset, offsetWidget->min});
+                woffset = offsetWidget->min;
+            }
+            if (woffset > offsetWidget->max)
+            {
+                logWarning("%1 - %2 offset requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, woffset, offsetWidget->max});
+                woffset = offsetWidget->max;
+            }
+            offsetWidget->value = woffset;
         }
-        if (woffset < prop.findWidgetByName("Offset")->min)
-        {
-            logWarning("%1 - %2 offset requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, prop.findWidgetByName("Offset")->min});
-            woffset = prop.findWidgetByName("Offset")->min;
-        }
-        if (woffset > prop.findWidgetByName("Offset")->max)
-        {
-            logWarning("%1 - %2 offset requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, prop.findWidgetByName("Offset")->max});
-            woffset = prop.findWidgetByName("Offset")->max;
-        }
-        prop.findWidgetByName("Gain")->value = wgain;
-        prop.findWidgetByName("Offset")->value = woffset;
-        sendNewNumber(prop);
+        if (gainWidget || offsetWidget)
+            sendNewNumber(prop);
     }
     if(dp.getProperty("CCD_GAIN"))
     {
         INDI::PropertyNumber prop = dp.getNumber("CCD_GAIN");
-        if (wgain < prop.findWidgetByName("GAIN")->min)
+        auto *gainWidget = prop.findWidgetByName("GAIN");
+        if (gainWidget)
         {
-            logWarning("%1 - %2 gain requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, prop.findWidgetByName("GAIN")->min});
-            wgain = prop.findWidgetByName("GAIN")->min;
+            if (wgain < gainWidget->min)
+            {
+                logWarning("%1 - %2 gain requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, gainWidget->min});
+                wgain = gainWidget->min;
+            }
+            if (wgain > gainWidget->max)
+            {
+                logWarning("%1 - %2 gain requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, gainWidget->max});
+                wgain = gainWidget->max;
+            }
+            gainWidget->value = wgain;
+            sendNewNumber(prop);
         }
-        if (wgain > prop.findWidgetByName("GAIN")->max)
-        {
-            logWarning("%1 - %2 gain requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, prop.findWidgetByName("GAIN")->max});
-            wgain = prop.findWidgetByName("GAIN")->max;
-        }
-        prop.findWidgetByName("GAIN")->value = wgain;
-        sendNewNumber(prop);
     }
     if(dp.getProperty("CCD_OFFSET"))
     {
         INDI::PropertyNumber prop = dp.getNumber("CCD_OFFSET");
-        if (woffset < prop.findWidgetByName("OFFSET")->min)
+        auto *offsetWidget = prop.findWidgetByName("OFFSET");
+        if (offsetWidget)
         {
-            logWarning("%1 - %2 offset requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, prop.findWidgetByName("OFFSET")->min});
-            woffset = prop.findWidgetByName("OFFSET")->min;
+            if (woffset < offsetWidget->min)
+            {
+                logWarning("%1 - %2 offset requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, woffset, offsetWidget->min});
+                woffset = offsetWidget->min;
+            }
+            if (woffset > offsetWidget->max)
+            {
+                logWarning("%1 - %2 offset requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, woffset, offsetWidget->max});
+                woffset = offsetWidget->max;
+            }
+            offsetWidget->value = woffset;
+            sendNewNumber(prop);
         }
-        if (woffset > prop.findWidgetByName("OFFSET")->max)
-        {
-            logWarning("%1 - %2 offset requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, prop.findWidgetByName("OFFSET")->max});
-            woffset = prop.findWidgetByName("OFFSET")->max;
-        }
-        prop.findWidgetByName("OFFSET")->value = woffset;
-        sendNewNumber(prop);
     }
 
     if (!sendModNewNumber(deviceName, "CCD_EXPOSURE", "CCD_EXPOSURE_VALUE", wexpose))
