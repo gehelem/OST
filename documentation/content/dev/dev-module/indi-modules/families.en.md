@@ -42,8 +42,8 @@ void HelloIndiFamily::onExternalEvent(OST::ExtEvent event)
 {
     if (event.ev != OST::ExtEvType::SV || event.prpkey != "actions") return;
 
-    // abortfocus/autofocus/loop sont déjà mutuellement exclusifs
-    // (AtMostOne, posé par defineMeAsFocuser()) - rien à gérer pour ça.
+    // abortfocus/autofocus/loop are already mutually exclusive
+    // (AtMostOne, set by defineMeAsFocuser()) - nothing to handle for that.
     if (event.eltkey == "autofocus")
     {
         setStateEvent(OST::Busy, "focusing", "autofocus", "");

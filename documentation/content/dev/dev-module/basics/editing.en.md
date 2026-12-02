@@ -40,7 +40,7 @@ For `manualname` (both element and property `autoupdate:false`), nothing is appl
 ```cpp
 void HelloEdit::onExternalEvent(OST::ExtEvent event)
 {
-    // autoname : rien à faire, déjà appliqué par le framework.
+    // autoname: nothing to do, already applied by the framework.
 
     if (event.ev == OST::ExtEvType::SV && event.prpkey == "hello" && event.eltkey == "manualname")
     {

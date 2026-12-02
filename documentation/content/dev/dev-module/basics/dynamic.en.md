@@ -53,7 +53,7 @@ void HelloDyn::onExternalEvent(OST::ExtEvent event)
                     OST::Permission::ReadOnly, "", "", "2", false, false);
             createProperty(pm);
             OST::ElementString *message = new OST::ElementString("message", "Message", "1", "");
-            message->setValue("Hello, world! (créé à la demande)");
+            message->setValue("Hello, world! (created on demand)");
             pm->addElt(message);
         }
         getEltBool("actions", "create")->setValue(false, true);

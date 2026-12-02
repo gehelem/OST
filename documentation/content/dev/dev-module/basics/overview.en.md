@@ -77,11 +77,11 @@ setMetadata("thisGithash", QString::fromStdString(Version::GIT_SHA1));
 When a client writes a value (or triggers an action), the server calls, in this order, three virtual methods — never directly, always through a final entry point that a module developer never touches or overrides:
 
 ```
-onExternalEventRoot()     (final — jamais surchargé)
-  → onExternalEventBase()   (validation commune : propriété/élément existe,
-                              permission, directedit, mise à jour automatique)
-  → onExternalEventIndi()   (hook IndiModule — vide pour un Basemodule)
-  → onExternalEvent()        (le module répond ici, s'il a besoin de réagir)
+onExternalEventRoot()     (final — never overridden)
+  → onExternalEventBase()   (common validation: property/element exists,
+                              permission, directedit, automatic update)
+  → onExternalEventIndi()   (IndiModule hook — empty for a Basemodule)
+  → onExternalEvent()        (the module reacts here, if it needs to)
 ```
 
 `onExternalEventBase()` already applies the written value to the datastore by itself if the element (or its property) has `autoupdate:true` — in that case, `onExternalEvent()` often has nothing to do at all, or just needs to re-read the applied value in order to react. See [Reacting to a write]({{% relref "editing.en.md" %}}) for the details and a common pitfall.
