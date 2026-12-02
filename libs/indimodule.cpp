@@ -2002,8 +2002,12 @@ QProcess *IndiModule::ensureSolverProcess()
         // must not keep pointing at an already-dead process, or the next
         // ensureSolverProcess() call would hand callers a QProcess that
         // can never respond again instead of spawning a fresh one.
-        mSolverProc->deleteLater();
-        mSolverProc = nullptr;
+        // cb() may call releaseSolver(), which already deletes the process
+        if (mSolverProc)
+        {
+            mSolverProc->deleteLater();
+            mSolverProc = nullptr;
+        }
     });
     QString logPath = getWebroot() + "/" + getModuleName() + "_solver.log";
     mSolverProc->start(QCoreApplication::applicationDirPath() + "/ostsolverhost",
