@@ -86,6 +86,12 @@
                 <onentry><!--log label="SequenceCtrl entry"/--></onentry>
                 <onexit><!--log label="SequenceCtrl exit"/--></onexit>
 
+                <!-- Catch-all: mGuiderActive is tracked module-wide, not scoped
+                     to a given state, so GuiderLost can surface in any state once
+                     guiding has started - WaitDither/Exposing below handle it
+                     explicitly (same target), this covers every other one. -->
+                <transition event="GuiderLost" target="Error"/>
+
                 <state id="InitLine">
                     <qt:editorinfo geometry="0;-710;-110;-40;220;80" scenegeometry="-300;-710;-520;-750;220;80"/>
                     <onentry><!--log label="InitLine entry"/--></onentry>
