@@ -7,7 +7,7 @@ description: "Procedura manuale completa, ogni opzione spiegata, per il pieno co
 {{% notice style="info" title="Pagina in fase di riscrittura" %}}
 Questa pagina è in fase di riscrittura in un'unica procedura manuale
 dettagliata che copre ogni sistema supportato e ogni scelta che
-`ostserver-setup.sh` fa automaticamente al posto vostro (origine del
+`ostserver.sh` fa automaticamente al posto vostro (origine del
 pacchetto, driver INDI, collegamento di nginx e systemd...), per chi
 vuole personalizzare la propria configurazione invece di usare lo
 script. Nel frattempo, vedere le procedure manuali esistenti,

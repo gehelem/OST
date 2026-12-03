@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# DEPRECATED - replaced by ostserver-setup.sh (interactive, covers
+# DEPRECATED - replaced by ostserver.sh (interactive, covers
 # Ubuntu/Fedora/Arch and updates in one script). Kept only so an
 # existing bookmark/curl command does not 404; do not link to this one
 # from new docs.

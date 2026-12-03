@@ -9,7 +9,7 @@ description: "Instalar o actualizar OST en cualquier sistema compatible con un �
 para usted. Simplemente siga los tres pasos siguientes, en orden.
 {{% /notice %}}
 
-Este único script, `ostserver-setup.sh`, instala todo lo necesario en
+Este único script, `ostserver.sh`, instala todo lo necesario en
 una sola máquina: el back-end de OST, la interfaz web, nginx, INDI,
 `astrometry.net` y la documentación que está leyendo ahora mismo.
 Cubre todos los sistemas compatibles, y el mismo script también se
@@ -51,11 +51,11 @@ por SSH desde otro ordenador — con una cuenta que pueda usar `sudo`.
 Copie el siguiente comando, péguelo en la terminal y pulse Enter:
 
 ```bash
-wget https://gitlab.ostserver.fr/ost/ostserver/-/raw/main/ostserver-setup.sh
+wget https://documentation.ostserver.fr/ostserver.sh
 ```
 
 No ocurre nada en pantalla si funciona correctamente — es normal. Un
-nuevo archivo, `ostserver-setup.sh`, existe ahora en su carpeta
+nuevo archivo, `ostserver.sh`, existe ahora en su carpeta
 actual.
 
 ---
@@ -63,8 +63,8 @@ actual.
 ## 3. Ejecute el script
 
 ```bash
-chmod +x ostserver-setup.sh
-./ostserver-setup.sh
+chmod +x ostserver.sh
+./ostserver.sh
 ```
 
 El script se encarga entonces de todo por sí mismo. Algunas cosas que
@@ -136,7 +136,7 @@ preguntar es si desea añadir más archivos de índice de
 `astrometry.net`.
 
 ```bash
-./ostserver-setup.sh
+./ostserver.sh
 ```
 
 Si ya no tiene el archivo, descárguelo de nuevo del mismo modo que en

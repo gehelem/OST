@@ -9,7 +9,7 @@ Never used a Linux command line before? This is the page for you. Just
 follow the three steps below, in order.
 {{% /notice %}}
 
-This single script, `ostserver-setup.sh`, installs everything needed
+This single script, `ostserver.sh`, installs everything needed
 on one machine: the OST backend, the web interface, nginx, INDI,
 `astrometry.net` and the documentation you are reading right now. It
 covers every supported system, and the same script handles updates
@@ -48,19 +48,19 @@ over SSH from another computer — with an account that can use `sudo`.
 Copy the command below, paste it into the terminal, and press Enter:
 
 ```bash
-wget https://gitlab.ostserver.fr/ost/ostserver/-/raw/main/ostserver-setup.sh
+wget https://documentation.ostserver.fr/ostserver.sh
 ```
 
 Nothing happens on screen if it works — that is normal. A new file,
-`ostserver-setup.sh`, now exists in your current folder.
+`ostserver.sh`, now exists in your current folder.
 
 ---
 
 ## 3. Run the script
 
 ```bash
-chmod +x ostserver-setup.sh
-./ostserver-setup.sh
+chmod +x ostserver.sh
+./ostserver.sh
 ```
 
 The script then does everything by itself. A few things to expect:
@@ -126,7 +126,7 @@ of asking every question again — the only thing it asks again is
 whether you want to add more `astrometry.net` index files.
 
 ```bash
-./ostserver-setup.sh
+./ostserver.sh
 ```
 
 If you no longer have the file, download it again the same way as in

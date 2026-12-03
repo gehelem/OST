@@ -7,7 +7,7 @@ description: "Vollständige manuelle Vorgehensweise, jede Option erklärt, für 
 {{% notice style="info" title="Seite wird überarbeitet" %}}
 Diese Seite wird gerade zu einer einzigen, ausführlichen manuellen
 Vorgehensweise überarbeitet, die jedes unterstützte System und jede
-Entscheidung abdeckt, die `ostserver-setup.sh` sonst automatisch für
+Entscheidung abdeckt, die `ostserver.sh` sonst automatisch für
 Sie trifft (Paketquelle, INDI-Treiber, nginx- und systemd-Anbindung...)
 - für alle, die ihr Setup selbst anpassen möchten, statt das Skript zu
 verwenden. In der Zwischenzeit siehe die bestehenden manuellen

@@ -9,7 +9,7 @@ Non hai mai usato una riga di comando Linux? Questa pagina è per te.
 Segui semplicemente i tre passaggi sotto, in ordine.
 {{% /notice %}}
 
-Questo unico script, `ostserver-setup.sh`, installa tutto il
+Questo unico script, `ostserver.sh`, installa tutto il
 necessario su una sola macchina: il back-end OST, l'interfaccia web,
 nginx, INDI, `astrometry.net` e la documentazione che stai leggendo in
 questo momento. Copre ogni sistema supportato, e lo stesso script
@@ -52,19 +52,19 @@ oppure via SSH da un altro computer — con un account che possa usare
 Copia il comando sotto, incollalo nel terminale, e premi Invio:
 
 ```bash
-wget https://gitlab.ostserver.fr/ost/ostserver/-/raw/main/ostserver-setup.sh
+wget https://documentation.ostserver.fr/ostserver.sh
 ```
 
 Se funziona, sullo schermo non succede nulla — è normale. Un nuovo
-file, `ostserver-setup.sh`, è ora presente nella tua cartella corrente.
+file, `ostserver.sh`, è ora presente nella tua cartella corrente.
 
 ---
 
 ## 3. Esegui lo script
 
 ```bash
-chmod +x ostserver-setup.sh
-./ostserver-setup.sh
+chmod +x ostserver.sh
+./ostserver.sh
 ```
 
 Lo script farà poi tutto da solo. Ecco alcune cose da aspettarsi:
@@ -133,7 +133,7 @@ l'unica cosa che chiede di nuovo è se vuoi aggiungere altri file
 indice `astrometry.net`.
 
 ```bash
-./ostserver-setup.sh
+./ostserver.sh
 ```
 
 Se non hai più il file, scaricalo di nuovo nello stesso modo del
