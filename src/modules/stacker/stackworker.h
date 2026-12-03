@@ -33,7 +33,11 @@ class StackWorker : public QueueWorker
     public:
         enum class AlignmentBackend { Sep, OpenCv };
 
-        StackWorker(QString name, StackQueue *input, StackQueue *output, QObject *parent = nullptr);
+        // epoch: Stacker's own session counter, read live in process()
+        // to drop a stale frame (see Stacker::mEpoch) - never written
+        // here, only compared against StackerFrame::epoch.
+        StackWorker(QString name, StackQueue *input, StackQueue *output,
+                    const std::atomic<quint64> *epoch, QObject *parent = nullptr);
 
         void setAlignmentEnabled(bool enabled);
         void setAlignmentBackend(AlignmentBackend backend);
@@ -68,6 +72,8 @@ class StackWorker : public QueueWorker
 
         std::unique_ptr<FrameAligner> mSepAligner;
         std::unique_ptr<FrameAligner> mOpenCvAligner;
+
+        const std::atomic<quint64> *mEpoch;
 };
 
 #endif

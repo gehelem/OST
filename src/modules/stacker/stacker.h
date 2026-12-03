@@ -5,6 +5,7 @@
 
 #include <QFileSystemWatcher>
 #include <QSet>
+#include <atomic>
 
 #if defined(STACKER_MODULE)
 #  define MODULE_INIT Q_DECL_EXPORT
@@ -104,6 +105,15 @@ class MODULE_INIT Stacker : public IndiModule
         void ingestPath(const QString &path);
 
         bool mRunning = false;
+
+        // Bumped on every Stop (not Pause - that keeps accumulating).
+        // Each frame entering the pipeline is tagged with the epoch in
+        // effect at that time (see ingestPath()/IngestItem); the
+        // align+stack worker compares that tag against this counter's
+        // current value to drop a frame whose pre-processing outlived
+        // the Stop that reset the accumulator it would otherwise land
+        // in - see notes/NOTES-backend-stacker-module.md.
+        std::atomic<quint64> mEpoch { 0 };
         QFileSystemWatcher mFolderWatcher;
         QSet<QString> mKnownFiles;
         QString mBlobSubscribedCamera;

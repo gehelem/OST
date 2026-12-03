@@ -633,6 +633,7 @@ add_library(oststacker SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/passthroughworker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestitem.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackerframe.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackresetsentinel.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.h

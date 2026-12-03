@@ -1,4 +1,5 @@
 #include "ingestworker.h"
+#include "ingestitem.h"
 #include "stackerframe.h"
 #include <fileio.h>
 #include <opencv2/imgproc.hpp>
@@ -190,7 +191,8 @@ bool IngestWorker::ensureMasterDarkLoaded(const QString &path, QString &error)
 
 QVariant IngestWorker::process(const QVariant &item)
 {
-    QString path = item.toString();
+    IngestItem ingestItem = item.value<IngestItem>();
+    QString path = ingestItem.path;
 
     if (!waitUntilFileIsStable(path))
     {
@@ -226,6 +228,7 @@ QVariant IngestWorker::process(const QVariant &item)
     QString error;
     StackerFrame frame;
     frame.origin = path;
+    frame.epoch = ingestItem.epoch;
 
     // BLOB input's own newBLOB() loads with a normal, full loadBlob()
     // call (same as every other module's newBLOB(), e.g. inspector.cpp/

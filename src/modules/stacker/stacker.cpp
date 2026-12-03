@@ -2,6 +2,7 @@
 #include "stackqueue.h"
 #include "queueworker.h"
 #include "passthroughworker.h"
+#include "ingestitem.h"
 #include "ingestworker.h"
 #include "stackworker.h"
 #include "saveworker.h"
@@ -72,7 +73,7 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     // once auto-stretch/levels/color balance land (display-only, see
     // notes/NOTES-backend-stacker-module.md).
     mPreProcessWorker = new IngestWorker("pre-process", mPreProcessQueue, mAlignStackQueue, this);
-    mAlignStackWorker = new StackWorker("align+stack", mAlignStackQueue, mPostProcessQueue, this);
+    mAlignStackWorker = new StackWorker("align+stack", mAlignStackQueue, mPostProcessQueue, &mEpoch, this);
     mPostProcessWorker = new PassthroughWorker("post-process", mPostProcessQueue, mSaveQueue, this);
     mSaveWorker = new SaveWorker("save", mSaveQueue, nullptr, this);
 
@@ -235,6 +236,11 @@ void Stacker::stop()
 {
     mRunning = false;
     stopFolderWatch();
+    // Bumped before clearing anything - any frame already mid-flight
+    // inside the pre-process worker was tagged with the epoch about to
+    // become stale, so it gets dropped by the align+stack worker once
+    // it finally arrives (see Stacker::mEpoch).
+    mEpoch.fetch_add(1);
     mPreProcessQueue->clear();
     mAlignStackQueue->clear();
     mPostProcessQueue->clear();
@@ -333,7 +339,7 @@ void Stacker::newBLOB(INDI::PropertyBlob pblob)
 void Stacker::ingestPath(const QString &path)
 {
     logInfo("New frame detected: %1", {path});
-    mPreProcessQueue->push(QVariant(path));
+    mPreProcessQueue->push(QVariant::fromValue(IngestItem{path, mEpoch.load()}));
 }
 
 QStringList Stacker::listFitsFiles(const QString &path) const
