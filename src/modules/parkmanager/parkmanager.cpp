@@ -111,6 +111,14 @@ void Parkmanager::goIdle(void)
     if (mMode != Mode::Auto)
     {
         mMode = Mode::Idle;
+        // Unlike a click (applied through setElt()'s OneOfMany handling,
+        // which clears the other 3 on its own), this is a direct element
+        // write and doesn't - clear them explicitly so whichever one
+        // started the sequence doesn't stay pressed alongside idle.
+        getEltBool("actions", "open")->setValue(false, true);
+        getEltBool("actions", "close")->setValue(false, true);
+        getEltBool("actions", "auto")->setValue(false, true);
+        getEltBool("actions", "abort")->setValue(false, true);
         getEltBool("actions", "idle")->setValue(true, true);
     }
 }
