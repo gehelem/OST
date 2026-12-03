@@ -46,6 +46,10 @@ import { showToast } from "../toast.js";
 import { buildMountControlsPanel } from "../mountcontrolpanel.js";
 import { openFileSelectDialog } from "../fileselectdialog.js";
 
+// Themes with a light background (sky canvas needs a matching light fill,
+// see SkyEngine's own lightUI handling) - keep in sync with app.js's THEMES.
+function isLightTheme(t) { return t === "light" || t === "unicorn" || t === "psychedelic"; }
+
 function fmtDeg(v) { return v.toFixed(3) + "°"; }
 function fmtHours(raDeg) {
   const h = ((raDeg / 15) % 24 + 24) % 24;
@@ -944,7 +948,7 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
     onNeedsRender: () => engine.render(),
     onSelect,
     getTime,
-    lightUI: document.documentElement.getAttribute("data-theme") === "light",
+    lightUI: isLightTheme(document.documentElement.getAttribute("data-theme")),
     uiZoom: readUiZoom(),
   });
   engine.onViewChange = (view) => hipsBg.sync(view);
@@ -1000,7 +1004,7 @@ function buildSkyDome(client, moduleName, onSelect, getTime, onMountUpdate) {
   // attribute's own serialised value, which "style" in attributeFilter
   // does catch).
   const themeObserver = new MutationObserver(() => {
-    engine.lightUI = document.documentElement.getAttribute("data-theme") === "light";
+    engine.lightUI = isLightTheme(document.documentElement.getAttribute("data-theme"));
     engine.uiZoom = readUiZoom();
     engine.render();
   });
