@@ -209,6 +209,25 @@ void Parkmanager::startCloseSequence(void)
     }
 }
 
+// Issue #237 - unguarded findWidgetByName() crash risk: DOME_SHUTTER being
+// configured doesn't guarantee these two switches are actually there right
+// now. Shared by Phase::OpeningDome/Phase::ClosingDome below.
+void Parkmanager::setDomeShutter(bool open)
+{
+    QString dome = getString("devices", "dome");
+    INDI::BaseDevice dp = getDevice(dome.toStdString().c_str());
+    INDI::PropertySwitch prop = dp.getSwitch("DOME_SHUTTER");
+    auto *closeW = prop.isValid() ? prop.findWidgetByName("SHUTTER_CLOSE") : nullptr;
+    auto *openW = prop.isValid() ? prop.findWidgetByName("SHUTTER_OPEN") : nullptr;
+    if (closeW && openW)
+    {
+        closeW->setState(open ? ISS_OFF : ISS_ON);
+        openW->setState(open ? ISS_ON : ISS_OFF);
+        sendNewSwitch(prop);
+    }
+    else logError("Dome device missing DOME_SHUTTER widgets, can't %1", {open ? QString("open") : QString("close")});
+}
+
 // ---------------------------------------------------------------------------
 // State machine — driven by the 2s timer
 // ---------------------------------------------------------------------------
@@ -233,24 +252,7 @@ void Parkmanager::processPhase(void)
 
         case Phase::OpeningDome:
             logInfo("Opening dome shutter");
-            {
-                // Issue #237 - same unguarded findWidgetByName() crash
-                // risk already fixed elsewhere in this file
-                // (refreshDriversData(), below): DOME_SHUTTER being
-                // configured doesn't guarantee these two switches are
-                // actually there right now.
-                INDI::BaseDevice dp = getDevice(dome.toStdString().c_str());
-                INDI::PropertySwitch prop = dp.getSwitch("DOME_SHUTTER");
-                auto *closeW = prop.isValid() ? prop.findWidgetByName("SHUTTER_CLOSE") : nullptr;
-                auto *openW = prop.isValid() ? prop.findWidgetByName("SHUTTER_OPEN") : nullptr;
-                if (closeW && openW)
-                {
-                    closeW->setState(ISS_OFF);
-                    openW->setState(ISS_ON);
-                    sendNewSwitch(prop);
-                }
-                else logError("Dome device missing DOME_SHUTTER widgets, can't open");
-            }
+            setDomeShutter(true);
             mPhase = Phase::WaitingDomeOpen;
             break;
 
@@ -340,20 +342,7 @@ void Parkmanager::processPhase(void)
 
         case Phase::ClosingDome:
             logInfo("Closing dome shutter");
-            {
-                // Issue #237 - same fix as Phase::OpeningDome above.
-                INDI::BaseDevice dp = getDevice(dome.toStdString().c_str());
-                INDI::PropertySwitch prop = dp.getSwitch("DOME_SHUTTER");
-                auto *closeW = prop.isValid() ? prop.findWidgetByName("SHUTTER_CLOSE") : nullptr;
-                auto *openW = prop.isValid() ? prop.findWidgetByName("SHUTTER_OPEN") : nullptr;
-                if (closeW && openW)
-                {
-                    closeW->setState(ISS_ON);
-                    openW->setState(ISS_OFF);
-                    sendNewSwitch(prop);
-                }
-                else logError("Dome device missing DOME_SHUTTER widgets, can't close");
-            }
+            setDomeShutter(false);
             mPhase = Phase::WaitingDomeClose;
             break;
 

@@ -1583,6 +1583,7 @@ void Guider::SMComputeGuide()
         if (_consecutiveMatchFail >= maxFail)
         {
             logError("Lost star correlation for %1 consecutive frames - Abort", {QString::number(_consecutiveMatchFail)});
+            setStateEvent(OST::Error, "error", "nostars", "no correlation");
             emit Abort();
             return;
         }
@@ -1884,15 +1885,24 @@ void Guider::SMRequestPulses()
         //qDebug() << "********* Pulse  N " << _pulseN;
         _pulseDECfinished = false;
         INDI::PropertyNumber prop = dp.getNumber("TELESCOPE_TIMED_GUIDE_NS");
-        for (std::size_t i = 0; i < prop.size(); i++)
+        if (!prop.isValid())
         {
-            if (strcmp(prop[i].name, "TIMED_GUIDE_N") == 0)
-            {
-                prop[i].value = _pulseN;
-            }
-            else prop[i].value = 0;
+            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_NS - DEC pulse (N) never sent, _pulseDECfinished would never clear",
+                       {getString("devices", "guider")});
+            _pulseDECfinished = true;
         }
-        sendNewNumber(prop);
+        else
+        {
+            for (std::size_t i = 0; i < prop.size(); i++)
+            {
+                if (strcmp(prop[i].name, "TIMED_GUIDE_N") == 0)
+                {
+                    prop[i].value = _pulseN;
+                }
+                else prop[i].value = 0;
+            }
+            sendNewNumber(prop);
+        }
     }
 
     if (_pulseS > 0)
@@ -1900,15 +1910,24 @@ void Guider::SMRequestPulses()
         _pulseDECfinished = false;
         //qDebug()  << "********* Pulse  S " << _pulseS;
         INDI::PropertyNumber prop = dp.getNumber("TELESCOPE_TIMED_GUIDE_NS");
-        for (std::size_t i = 0; i < prop.size(); i++)
+        if (!prop.isValid())
         {
-            if (strcmp(prop[i].name, "TIMED_GUIDE_S") == 0)
-            {
-                prop[i].value = _pulseS;
-            }
-            else prop[i].value = 0;
+            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_NS - DEC pulse (S) never sent, _pulseDECfinished would never clear",
+                       {getString("devices", "guider")});
+            _pulseDECfinished = true;
         }
-        sendNewNumber(prop);
+        else
+        {
+            for (std::size_t i = 0; i < prop.size(); i++)
+            {
+                if (strcmp(prop[i].name, "TIMED_GUIDE_S") == 0)
+                {
+                    prop[i].value = _pulseS;
+                }
+                else prop[i].value = 0;
+            }
+            sendNewNumber(prop);
+        }
     }
 
     if (_pulseE > 0)
@@ -1916,15 +1935,24 @@ void Guider::SMRequestPulses()
         _pulseRAfinished = false;
         //qDebug()  << "********* Pulse  E " << _pulseE;
         INDI::PropertyNumber prop = dp.getNumber("TELESCOPE_TIMED_GUIDE_WE");
-        for (std::size_t i = 0; i < prop.size(); i++)
+        if (!prop.isValid())
         {
-            if (strcmp(prop[i].name, "TIMED_GUIDE_E") == 0)
-            {
-                prop[i].value = _pulseE;
-            }
-            else prop[i].value = 0;
+            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_WE - RA pulse (E) never sent, _pulseRAfinished would never clear",
+                       {getString("devices", "guider")});
+            _pulseRAfinished = true;
         }
-        sendNewNumber(prop);
+        else
+        {
+            for (std::size_t i = 0; i < prop.size(); i++)
+            {
+                if (strcmp(prop[i].name, "TIMED_GUIDE_E") == 0)
+                {
+                    prop[i].value = _pulseE;
+                }
+                else prop[i].value = 0;
+            }
+            sendNewNumber(prop);
+        }
     }
 
     if (_pulseW > 0)
@@ -1932,15 +1960,24 @@ void Guider::SMRequestPulses()
         _pulseRAfinished = false;
         //qDebug()  << "********* Pulse  W " << _pulseW;
         INDI::PropertyNumber prop = dp.getNumber("TELESCOPE_TIMED_GUIDE_WE");
-        for (std::size_t i = 0; i < prop.size(); i++)
+        if (!prop.isValid())
         {
-            if (strcmp(prop[i].name, "TIMED_GUIDE_W") == 0)
-            {
-                prop[i].value = _pulseW;
-            }
-            else prop[i].value = 0;
+            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_WE - RA pulse (W) never sent, _pulseRAfinished would never clear",
+                       {getString("devices", "guider")});
+            _pulseRAfinished = true;
         }
-        sendNewNumber(prop);
+        else
+        {
+            for (std::size_t i = 0; i < prop.size(); i++)
+            {
+                if (strcmp(prop[i].name, "TIMED_GUIDE_W") == 0)
+                {
+                    prop[i].value = _pulseW;
+                }
+                else prop[i].value = 0;
+            }
+            sendNewNumber(prop);
+        }
     }
 
     emit RequestPulsesDone();
@@ -2035,7 +2072,12 @@ void Guider::SMAbort()
     getEltBool("actions", "guide")->setValue(false, false);
     getEltBool("actions", "resetcalibration")->setValue(false, false);
     getEltBool("actions", "abortguider")->setValue(true, true);
-    getProperty("actions")->setState(OST::Ok, true);
+    // Whatever triggered this abort (lost star correlation, calibration
+    // failure...) may have just set Error moments ago - don't stamp over
+    // it, the sequencer/planner still need to see that it failed.
+    bool wasError = getProperty("actions")->state() == OST::Error;
+    if (!wasError)
+        getProperty("actions")->setState(OST::Ok, true);
 
 
     disconnect(&_SMInit,        &QStateMachine::finished, nullptr, nullptr);
@@ -2047,9 +2089,10 @@ void Guider::SMAbort()
     emit AbortDone();
     // Defer the "ready" notification so the queued Abort→End transition
     // is fully processed before the sequencer can call guide/start again.
-    QTimer::singleShot(0, this, [this]()
+    QTimer::singleShot(0, this, [this, wasError]()
     {
-        setStateEvent(OST::Ok, "ready", "abortguide", "Abort guide");
+        if (!wasError)
+            setStateEvent(OST::Ok, "ready", "abortguide", "Abort guide");
         logInfo("Guiding aborted");
     });
 

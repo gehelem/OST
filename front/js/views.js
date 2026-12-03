@@ -1344,6 +1344,7 @@ export function buildModulesConfPanel(client, scope, { includeConfigurations = t
   const profileSelect = el("select", { class: "field-input" });
   confBody.appendChild(el("div", { class: "form-row" }, [libSelect, labelInput, profileSelect,
     el("button", { class: "btn btn-primary btn-sm", onclick: () => { if (labelInput.value) client.loadModule(libSelect.value, labelInput.value, profileSelect.value || undefined); } }, t("views.load")),
+    iconButton("refresh", t("views.rescanLibraries"), () => client.rescanModuleLibraries()),
   ]));
 
   // Rebuilds profileSelect's options for whichever library is currently

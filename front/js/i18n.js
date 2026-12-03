@@ -78,6 +78,7 @@ const STRINGS = {
   "status.connecting": { en: "Connecting", fr: "Connexion en cours", de: "Verbinde", it: "Connessione in corso", es: "Conectando" },
   "status.connected": { en: "Connected", fr: "Connecté", de: "Verbunden", it: "Connesso", es: "Conectado" },
   "status.disconnected": { en: "Disconnected", fr: "Déconnecté", de: "Getrennt", it: "Disconnesso", es: "Desconectado" },
+  "status.actionNotSent": { en: "Not connected - action not sent", fr: "Non connecté - action non envoyée", de: "Nicht verbunden - Aktion nicht gesendet", it: "Non connesso - azione non inviata", es: "No conectado - acción no enviada" },
 
   // ---- app chrome: connect bar, top-right icon buttons (app.js/index.html) -
   "chrome.parameters": { en: "Parameters", fr: "Paramètres", de: "Parameter", it: "Parametri", es: "Parámetros" },
@@ -171,6 +172,7 @@ const STRINGS = {
   "views.configurations": { en: "Configurations", fr: "Configurations", de: "Konfigurationen", it: "Configurazioni", es: "Configuraciones" },
   "views.loadedModules": { en: "Loaded modules", fr: "Modules chargés", de: "Geladene Module", it: "Moduli caricati", es: "Módulos cargados" },
   "views.loadAModule": { en: "Load a module", fr: "Charger un module", de: "Modul laden", it: "Carica un modulo", es: "Cargar un módulo" },
+  "views.rescanLibraries": { en: "Rescan installed module libraries", fr: "Rescanner les bibliothèques de modules installées", de: "Installierte Modulbibliotheken erneut einlesen", it: "Ripeti la scansione delle librerie di moduli installate", es: "Volver a escanear las bibliotecas de módulos instaladas" },
   "views.configNamePlaceholder": { en: "configuration name", fr: "nom de la configuration", de: "Konfigurationsname", it: "nome configurazione", es: "nombre de la configuración" },
   "views.instanceLabelPlaceholder": { en: "instance label", fr: "libellé de l'instance", de: "Instanzbezeichnung", it: "etichetta istanza", es: "etiqueta de instancia" },
   "views.profileOptionalPlaceholder": { en: "profile (optional)", fr: "profil (optionnel)", de: "Profil (optional)", it: "profilo (opzionale)", es: "perfil (opcional)" },

@@ -291,6 +291,11 @@ export class Datastore {
     p.elements = raw.e || raw.elements || {};
     delete p.e;
     p.rows = p.hasGrid ? this._rowsFromArrayGrid(p.gridheaders, p.grid) : [];
+    // .rows is the one live grid representation (renderGridSection()
+    // only ever reads that) - don't also keep the raw wire
+    // array-of-arrays around to go stale the moment an incremental
+    // gc/gu/gd/gr event updates .rows but not this copy.
+    delete p.grid;
     return p;
   }
 
@@ -496,19 +501,6 @@ export class Datastore {
       for (const propName of Object.keys(props)) {
         const prop = this._ensureProperty(modName, propName);
         prop.rows = [];
-        // `.grid`/`.gridheaders` (the raw wire array-of-arrays, only ever
-        // set by _normalizeProperty() on a dump/"ap" replace - see that
-        // function's own doc comment) were left stale here until found
-        // live, 2026-10-06: a search with zero matches sends "gr" (this
-        // handler), a non-empty one sends a full "ap" replace, so only
-        // the empty case ever hit this path. `.rows` is this datastore's
-        // one documented live-state field (render.js's own
-        // renderGridSection() already only ever reads `.rows`, never
-        // `.grid`) - cleared here too defensively, so a future caller
-        // reaching for the raw wire shape instead doesn't get burned by
-        // an empty result silently reading back as the PREVIOUS search's
-        // leftover rows.
-        prop.grid = [];
         this._emit(topics.property(modName, propName));
       }
     }
@@ -569,9 +561,14 @@ export class Datastore {
   _applyControllerUpdate(payload) {
     // A uc carries exactly one key (controller.en.md); loop defensively.
     for (const [k, val] of Object.entries(payload)) {
-      this.controllerdata[k] = val;
+      // "files"/"folders" live only in this.files (see _getByParts()'s
+      // "controllerdata" case, which synthesizes them back on read) -
+      // storing them under this.controllerdata too would duplicate state
+      // that af/df/ad/dd (single-item events, not uc) only ever update
+      // on this.files, letting the two copies silently diverge.
       if (k === "files" && Array.isArray(val)) this.files.files = val;
-      if (k === "folders" && Array.isArray(val)) this.files.folders = val;
+      else if (k === "folders" && Array.isArray(val)) this.files.folders = val;
+      else this.controllerdata[k] = val;
       this._emit(topics.controllerData(k));
       this._emit(topics.controllerData());
       if (k === "files" || k === "folders") this._emit(topics.files());
@@ -607,7 +604,11 @@ export class Datastore {
         if (parts.length === 4 && b === "properties") return (this.modules[a] && this.modules[a].properties[c]) || null;
         return null;
       case "lovs": return this.lovs;
-      case "controllerdata": return a ? this.controllerdata[a] : this.controllerdata;
+      case "controllerdata":
+        if (a === "files") return this.files.files;
+        if (a === "folders") return this.files.folders;
+        if (a) return this.controllerdata[a];
+        return Object.assign({}, this.controllerdata, { files: this.files.files, folders: this.files.folders });
       case "files": return this.files;
       case "logs": return this.logs;
       default: return null;

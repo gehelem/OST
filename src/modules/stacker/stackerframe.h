@@ -13,6 +13,11 @@ struct StackerFrame
 {
     cv::Mat data;
     QString origin;
+    // Session epoch this frame was captured under (copied through from
+    // IngestItem) - lets StackWorker drop a frame that finished
+    // pre-processing after a Stop already reset the accumulator, see
+    // Stacker::mEpoch.
+    quint64 epoch = 0;
 };
 
 Q_DECLARE_METATYPE(StackerFrame)

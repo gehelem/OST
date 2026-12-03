@@ -360,7 +360,7 @@
                 "directedit": true,
                 "value": false,
                 "order": 0,
-                "hint": "Enable guider integration (dithering, settle, RMS monitoring, focus suspension). The guider must be started manually before the sequence."
+                "hint": "Enable guider integration (dithering, settle, RMS monitoring, focus suspension). The sequencer starts the guider itself when needed - no need to start it manually first."
             },
             "guidingsettletime": {
                 "type": "int",

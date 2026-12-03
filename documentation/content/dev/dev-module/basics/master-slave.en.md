@@ -14,9 +14,9 @@ A module can command another one, chosen by instance (its name, not its class). 
 HelloSlave::HelloSlave(...)
     : Basemodule(...)
 {
-    giveMeAState();                       // propriété "signals" : état + description
+    giveMeAState();                       // "signals" property: state + description
     setStateEvent(OST::Idle, "idle", "", "");
-    declareFamily("hello");               // famille arbitraire pour cette paire
+    declareFamily("hello");               // arbitrary family name for this pair
 }
 ```
 

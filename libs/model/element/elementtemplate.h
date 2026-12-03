@@ -296,7 +296,7 @@ class ElementTemplateNumeric : public ElementTemplate<T>
          * @brief Get maximum allowed value
          * @return Maximum value
          */
-        int max()
+        T max()
         {
             return mMax;
         }

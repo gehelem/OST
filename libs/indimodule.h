@@ -489,6 +489,9 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // applies the incoming value before onExternalEventIndi() runs, so
         // the datastore itself no longer has the old one by then.
         QString mLastCameraDevice;
+        // Same idea as mLastCameraDevice above, for mount/focuser.
+        QString mLastMountDevice;
+        QString mLastFocuserDevice;
 
         // serveractions.conserv/disconserv only ever mean "is the server
         // actually connected right now" - set from this single place so

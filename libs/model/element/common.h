@@ -607,6 +607,17 @@ typedef struct PrgData
     QString dynlabel = "";   /*!< Dynamic status label text */
     double  value = 0;       /*!< Progress percentage (0.0-100.0) */
 } PrgData;
+// Lets ElementTemplateNotNumeric<PrgData>::setValue() (elementtemplate.h,
+// HasNotEqual<T>/valueActuallyChanged()) suppress a redundant push when
+// neither field actually changed, same as every other element type.
+inline bool operator==(const PrgData &a, const PrgData &b)
+{
+    return a.dynlabel == b.dynlabel && a.value == b.value;
+}
+inline bool operator!=(const PrgData &a, const PrgData &b)
+{
+    return !(a == b);
+}
 
 /**
  * @struct ImgData
@@ -658,6 +669,33 @@ typedef struct ImgData
                                               a camera+optic are configured, independent of any solve. */
     QVector<double> histogram[3];       /*!< Histogram data for R,G,B channels */
 } ImgData;
+// Same reasoning as PrgData's own operator==/!= above. The plain-array
+// fields (min/max/mean/stddev/median/histogram, all indexed 0..2) have
+// no built-in comparison, unlike QString/QVector/the scalar fields.
+inline bool operator==(const ImgData &a, const ImgData &b)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        if (a.min[i] != b.min[i] || a.max[i] != b.max[i] || a.mean[i] != b.mean[i]
+                || a.stddev[i] != b.stddev[i] || a.median[i] != b.median[i]
+                || a.histogram[i] != b.histogram[i])
+            return false;
+    }
+    return a.mUrlJpeg == b.mUrlJpeg && a.mUrlFits == b.mUrlFits && a.mUrlOverlay == b.mUrlOverlay
+           && a.mUrlThumbnail == b.mUrlThumbnail && a.mAlternates == b.mAlternates
+           && a.SNR == b.SNR && a.dataType == b.dataType && a.bytesPerPixel == b.bytesPerPixel
+           && a.ndim == b.ndim && a.size == b.size && a.samples_per_channel == b.samples_per_channel
+           && a.width == b.width && a.height == b.height && a.channels == b.channels
+           && a.HFRavg == b.HFRavg && a.HFRavgDev == b.HFRavgDev && a.starsCount == b.starsCount
+           && a.isSolved == b.isSolved && a.solverRA == b.solverRA && a.solverDE == b.solverDE
+           && a.solverOrientation == b.solverOrientation && a.solverPixscale == b.solverPixscale
+           && a.solverFieldWidth == b.solverFieldWidth && a.solverFieldHeight == b.solverFieldHeight
+           && a.solverFlipped == b.solverFlipped && a.sampling == b.sampling;
+}
+inline bool operator!=(const ImgData &a, const ImgData &b)
+{
+    return !(a == b);
+}
 
 /**
  * @brief Convert QVariantMap to ImgData structure
@@ -687,6 +725,15 @@ typedef struct VideoData
 {
     QString url = "";  /*!< URL path to video file or stream (e.g., MJPEG, MP4, WebM) */
 } VideoData;
+// Same reasoning as PrgData's own operator==/!= above.
+inline bool operator==(const VideoData &a, const VideoData &b)
+{
+    return a.url == b.url;
+}
+inline bool operator!=(const VideoData &a, const VideoData &b)
+{
+    return !(a == b);
+}
 
 /**
  * @brief Convert VideoData structure to QVariantMap

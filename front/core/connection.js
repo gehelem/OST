@@ -16,6 +16,7 @@ export class Connection {
     this.heartbeatTimer = null;
     this.heartbeatIntervalMs = 30000; // per client-pattern.en.md's "Heartbeat" (optional, but sent regardless — see README)
     this._statusListeners = new Set();
+    this._sendFailedListeners = new Set();
     this.status = "disconnected"; // "disconnected" | "connecting" | "connected"
     // Automatic reconnection (issue #256) - _manualClose tells the "close"
     // handler apart an intentional disconnect() from an unexpected drop;
@@ -31,6 +32,15 @@ export class Connection {
     this._statusListeners.add(fn);
     fn(this.status);
     return () => this._statusListeners.delete(fn);
+  }
+
+  /** Fires whenever send() below drops a command on a closed socket (e.g.
+   * the up-to-30s reconnect backoff window) - this file itself stays out
+   * of the DOM (see the header comment), so it only notifies; showing
+   * something about it is left to whoever calls this (app.js). */
+  onSendFailed(fn) {
+    this._sendFailedListeners.add(fn);
+    return () => this._sendFailedListeners.delete(fn);
   }
 
   _setStatus(s) {
@@ -155,6 +165,7 @@ export class Connection {
   send(command, payload) {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       console.warn("Cannot send, socket not open", command, payload);
+      for (const fn of this._sendFailedListeners) { try { fn(command, payload); } catch (e) { console.error(e); } }
       return false;
     }
     this.socket.send(JSON.stringify({ [command]: payload }));
@@ -225,6 +236,8 @@ export class Connection {
     this.send("ML", body);
   }
   killModule(name) { this.send("MK", { name }); }
+  /** Re-reads every installed module library's description and republishes controllerdata.libraries - for a library installed/replaced while the server is already running (client-messages.en.md#mr). */
+  rescanModuleLibraries() { this.send("MR", {}); }
 
   // ---- inter-module query (documented for completeness — see client-messages.en.md#qy) --
 

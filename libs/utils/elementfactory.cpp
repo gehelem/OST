@@ -27,6 +27,7 @@ ElementBase *ElementFactory::createElement(const QString &key, const QVariantMap
                                               pData["order"].toString(),
                                               pData["hint"].toString()
                                              );
+            if (pData.contains("value")) pElement->setValue(IntToState(pData["value"].toInt()), false);
             if (pData.contains("autoupdate")) pElement->setAutoUpdate(pData["autoupdate"].toBool());
             if (pData.contains("directedit")) pElement->setDirectEdit(pData["directedit"].toBool());
             if (pData.contains("preicon")) pElement->setPreIcon(pData["preicon"].toString());
@@ -147,31 +148,69 @@ ElementBase *ElementFactory::createElement(const QString &key, const QVariantMap
                                             pData["order"].toString(),
                                             pData["hint"].toString()
                                            );
+            // The dumper nests all of this under "value" (see
+            // ElementJsonDumper::visit(ElementImg*, ...)), unlike the
+            // scalar element types above where "value" is a direct field.
+            QVariantMap v = pData["value"].toMap();
             ImgData dta;
 
-            if (pData.contains("urljpeg")) dta.mUrlJpeg = pData["urljpeg"].toString();
-            if (pData.contains("urlfits")) dta.mUrlFits = pData["urlfits"].toString();
-            if (pData.contains("urloverlay")) dta.mUrlOverlay = pData["urloverlay"].toString();
-            if (pData.contains("height")) dta.height = pData["height"].toInt();
-            if (pData.contains("width")) dta.width = pData["width"].toInt();
-            if (pData.contains("min")) dta.min[0] = pData["min"].toList()[0].toInt();
-            if (pData.contains("max")) dta.max[0] = pData["max"].toList()[0].toInt();
-            if (pData.contains("mean")) dta.mean[0] = pData["mean"].toList()[0].toDouble();
-            if (pData.contains("stddev")) dta.stddev[0] = pData["stddev"].toList()[0].toDouble();
-            if (pData.contains("snr")) dta.SNR = pData["snr"].toDouble();
-            if (pData.contains("hfravg")) dta.HFRavg = pData["hfravg"].toDouble();
-            if (pData.contains("stars")) dta.starsCount = pData["stars"].toDouble();
-            if (pData.contains("issolved")) dta.isSolved = pData["issolved"].toBool();
-            if (pData.contains("solverra")) dta.solverRA = pData["solverra"].toDouble();
-            if (pData.contains("solverde")) dta.solverDE = pData["solverde"].toDouble();
-            if (pData.contains("solverorientation")) dta.solverOrientation = pData["solverorientation"].toDouble();
-            if (pData.contains("solverpixscale")) dta.solverPixscale = pData["solverpixscale"].toDouble();
-            if (pData.contains("solverfieldwidth")) dta.solverFieldWidth = pData["solverfieldwidth"].toDouble();
-            if (pData.contains("solverfieldheight")) dta.solverFieldHeight = pData["solverfieldheight"].toDouble();
-            if (pData.contains("sampling")) dta.sampling = pData["sampling"].toDouble();
+            if (v.contains("urljpeg")) dta.mUrlJpeg = v["urljpeg"].toString();
+            if (v.contains("urlfits")) dta.mUrlFits = v["urlfits"].toString();
+            if (v.contains("urloverlay")) dta.mUrlOverlay = v["urloverlay"].toString();
+            if (v.contains("urlthumbnail")) dta.mUrlThumbnail = v["urlthumbnail"].toString();
+            if (v.contains("height")) dta.height = v["height"].toInt();
+            if (v.contains("width")) dta.width = v["width"].toInt();
+            if (v.contains("channels")) dta.channels = v["channels"].toInt();
+
+            const QVariantList minList = v["min"].toList();
+            const QVariantList maxList = v["max"].toList();
+            const QVariantList meanList = v["mean"].toList();
+            const QVariantList medianList = v["median"].toList();
+            const QVariantList stddevList = v["stddev"].toList();
+            for (int i = 0; i < dta.channels && i < 3; i++)
+            {
+                if (i < minList.size()) dta.min[i] = minList[i].toDouble();
+                if (i < maxList.size()) dta.max[i] = maxList[i].toDouble();
+                if (i < meanList.size()) dta.mean[i] = meanList[i].toDouble();
+                if (i < medianList.size()) dta.median[i] = medianList[i].toDouble();
+                if (i < stddevList.size()) dta.stddev[i] = stddevList[i].toDouble();
+            }
+
+            if (v.contains("snr")) dta.SNR = v["snr"].toDouble();
+            if (v.contains("hfravg")) dta.HFRavg = v["hfravg"].toDouble();
+            if (v.contains("hfravgdev")) dta.HFRavgDev = v["hfravgdev"].toDouble();
+            if (v.contains("stars")) dta.starsCount = v["stars"].toDouble();
+            if (v.contains("issolved")) dta.isSolved = v["issolved"].toBool();
+            if (v.contains("solverra")) dta.solverRA = v["solverra"].toDouble();
+            if (v.contains("solverde")) dta.solverDE = v["solverde"].toDouble();
+            if (v.contains("solverorientation")) dta.solverOrientation = v["solverorientation"].toDouble();
+            if (v.contains("solverpixscale")) dta.solverPixscale = v["solverpixscale"].toDouble();
+            if (v.contains("solverfieldwidth")) dta.solverFieldWidth = v["solverfieldwidth"].toDouble();
+            if (v.contains("solverfieldheight")) dta.solverFieldHeight = v["solverfieldheight"].toDouble();
+            if (v.contains("solverflipped")) dta.solverFlipped = v["solverflipped"].toBool();
+            if (v.contains("sampling")) dta.sampling = v["sampling"].toDouble();
+
+            if (v.contains("alternates"))
+            {
+                for (const QVariant &a : v["alternates"].toList())
+                    dta.mAlternates.append(a.toString());
+            }
+
+            if (v.contains("histogram"))
+            {
+                const QVariantList hist = v["histogram"].toList();
+                for (int i = 0; i < dta.channels && i < 3 && i < hist.size(); i++)
+                {
+                    for (const QVariant &bucket : hist[i].toList())
+                    {
+                        const QVariantList b = bucket.toList();
+                        dta.histogram[i].append(b.isEmpty() ? 0.0 : b[0].toDouble());
+                    }
+                }
+            }
 
             pElement->setValue(dta, false);
-            if (pData.contains("showstats")) pElement->setShowStats( pData["showstats"].toBool());
+            if (v.contains("showstats")) pElement->setShowStats(v["showstats"].toBool());
 
             return pElement;
         }

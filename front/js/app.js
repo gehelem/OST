@@ -1132,6 +1132,12 @@ function addBackend(host, ssl) {
       // modules() subscription right below sees an empty list and its own
       // bounce-to-Home guard handles the rest.
     }),
+    // A command issued during the reconnect backoff window (up to 30s)
+    // used to be silently swallowed - connection.js's own send() now
+    // notifies this instead of staying fire-and-forget.
+    client.onSendFailed(() => {
+      if (id === activeBackendId) showToast(t("status.actionNotSent"), 3);
+    }),
     client.subscribe(client.topics.modules(), (names) => {
       if (id !== activeBackendId) return;
       renderModbarNow();

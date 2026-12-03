@@ -220,8 +220,9 @@ void Solver::sslogOutput(QString text)
 }
 void Solver::sendMessage(const QString &pMessage)
 {
+    // Same solverLog signal as sslogOutput() right above - already wired
+    // up by navigator.cpp/polar.cpp - instead of a raw qDebug() that only
+    // ever reached server stdout, invisible to any connected client.
     QString messageWithDateTime = "[" + QDateTime::currentDateTime().toString(Qt::ISODateWithMs) + "]-" + pMessage;
-    QDebug debug = qDebug();
-    debug.noquote();
-    debug << messageWithDateTime;
+    emit solverLog(messageWithDateTime);
 }

@@ -13,23 +13,23 @@ A graph is not a separate mechanism: it's a visualization of an existing grid. E
 A grid is only a repeated snapshot of its own property's base elements — there is no API to "add a row with these values" directly:
 
 ```cpp
-getEltInt("mesures", "t")->setValue(t, false);
-getEltFloat("mesures", "valeur")->setValue(v, false);
-getProperty("mesures")->push();   // copie l'état courant des éléments en nouvelle ligne
+getEltInt("measurements", "t")->setValue(t, false);
+getEltFloat("measurements", "value")->setValue(v, false);
+getProperty("measurements")->push();   // copies the elements' current state into a new row
 ```
 
 - **`clearGrid()`** resets the grid.
 - **`gridLimit`** (JSON key) caps the number of rows: beyond it, the oldest one is silently removed (FIFO).
 
 ```json
-"mesures": {
+"measurements": {
   "hasGrid": true,
   "showGrid": true,
   "showElts": false,
   "gridLimit": 30,
   "e": {
     "t": { "type": "int" },
-    "valeur": { "type": "float" }
+    "value": { "type": "float" }
   }
 }
 ```
@@ -43,8 +43,8 @@ With `permission:2` (read/write) on a grid-backed property, the client gets, for
 
 | Event | `PropertyMulti` method called | Effect |
 |---|---|---|
-| `GC` | `newLine(valeurs)` | Adds a row |
-| `GU` | `updateLine(index, valeurs)` | Modifies an existing row |
+| `GC` | `newLine(values)` | Adds a row |
+| `GU` | `updateLine(index, values)` | Modifies an existing row |
 | `GD` | `deleteLine(index)` | Deletes a row |
 | `GF` | `fetchLine(index)` | Copies the row's values into the base elements — "load for editing" |
 | `GH` | `swapLines(index, index-1)` | Moves a row up one rank |
@@ -72,11 +72,11 @@ These two settings are stored and read back, but nothing in the framework actual
 ### XY: a curve, or a scatter plot
 
 ```json
-"courbe": {
+"curve": {
   "hasGrid": true, "showGrid": false, "showElts": false,
   "gridLimit": 30,
   "graphType": "XY",
-  "graphParams": { "X": "t", "Y": "valeur" }
+  "graphParams": { "X": "t", "Y": "value" }
 }
 ```
 
@@ -87,31 +87,31 @@ These two settings are stored and read back, but nothing in the framework actual
 ```json
 "graphType": "SDY",
 "graphParams": {
-  "S": "serie", "D": "date", "Y": "valeur",
+  "S": "series", "D": "date", "Y": "value",
   "graphColors": {
     "temp": { "R": 255, "G": 0, "B": 0 },
     "hum":  { "R": 0, "G": 0, "B": 255 }
   },
   "axis": {
-    "gauche": { "pos": "left", "text": "Température" },
-    "droite": { "pos": "right", "text": "Humidité" }
+    "left":  { "pos": "left", "text": "Temperature" },
+    "right": { "pos": "right", "text": "Humidity" }
   },
-  "mapping": { "temp": "gauche", "hum": "droite" }
+  "mapping": { "temp": "left", "hum": "right" }
 }
 ```
 
 A single grid, several named series interleaved — each row has its own series value (`S`), a timestamp (`D`) and a value (`Y`). To feed two series at each sample, push one row per series:
 
 ```cpp
-getEltString("historique", "serie")->setValue("temp");
-getEltDateTime("historique", "date")->setValue(maintenant, false);
-getEltFloat("historique", "valeur")->setValue(temperature, false);
-getProperty("historique")->push();
+getEltString("history", "series")->setValue("temp");
+getEltDateTime("history", "date")->setValue(now, false);
+getEltFloat("history", "value")->setValue(temperature, false);
+getProperty("history")->push();
 
-getEltString("historique", "serie")->setValue("hum");
-getEltDateTime("historique", "date")->setValue(maintenant, false);
-getEltFloat("historique", "valeur")->setValue(humidite, false);
-getProperty("historique")->push();
+getEltString("history", "series")->setValue("hum");
+getEltDateTime("history", "date")->setValue(now, false);
+getEltFloat("history", "value")->setValue(humidity, false);
+getProperty("history")->push();
 ```
 
 `graphColors`/`axis`/`mapping` let two series with very different scales avoid visually crushing each other, each on its own axis.

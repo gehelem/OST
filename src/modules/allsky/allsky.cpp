@@ -124,7 +124,7 @@ void Allsky::onExternalEvent(OST::ExtEvent event)
             enableParms(false);
             getProperty("actions")->setState(OST::Busy, true);
             setStateEvent(OST::Busy, "looping", "loop", "allsky capture loop started");
-            //startLoop();
+            startLoop();
         }
         if (event.eltkey == "abort")
         {
@@ -286,6 +286,17 @@ void Allsky::stopLoop()
 
     mIsLooping = false;
     firstStack = true;
+
+    // A previous timelapse render left running (startTimelapseBatch()
+    // below would otherwise just skip starting a new one and leave this
+    // one as an orphaned subprocess if the module gets torn down first).
+    if (_process->state() != QProcess::NotRunning)
+    {
+        logWarning("Stopping loop while a previous timelapse render is still in progress - killing it");
+        _process->kill();
+        _process->waitForFinished(3000);
+    }
+
     startTimelapseBatch();
     getProperty("actions")->setState(OST::Ok, true);
 }

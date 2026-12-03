@@ -68,6 +68,9 @@ El secuenciador interactúa con otros módulos para el enfoque y el guiado.
 | **Tiempo de estabilización tras reanudar el guiado (s)** | Tiempo de espera en segundos tras reanudar el guiado, antes de continuar las adquisiciones |
 | **Dithering cada N tomas (0=desactivado)** | Solicita un dithering cada N imágenes capturadas |
 | **Umbral de recalibración RMS (0=desactivado)** | Interrumpe la exposición en curso y desencadena una recalibración del guiador cuando el RMS máximo durante esta exposición supera este valor |
+| **Perfil de guiado a cargar** | Perfil a cargar en el módulo guiador antes de iniciar el guiado; dejar vacío para mantener el perfil actualmente cargado |
+| **Suspender el guiado tras finalizar la secuencia** | Interrumpe el guiado en el módulo guiador una vez que la secuencia finaliza normalmente; dejar desactivado para mantener el guiado activo |
+| **Suspender el guiado en caso de error de secuencia** | Interrumpe el guiado en el módulo guiador si la secuencia se detiene por un error; dejar desactivado para mantener el guiado activo |
 
 ### Parámetros de enfoque
 
@@ -160,3 +163,29 @@ El progreso se sigue tanto en directo (actualizado durante la adquisición) como
 |---|---|
 | **Iniciar la secuencia** | Inicia la ejecución de la secuencia desde la primera línea |
 | **Interrumpir** | Detiene inmediatamente la secuencia en curso, y también propaga una solicitud de interrupción a las instancias Guider y Focuser configuradas en *Módulos esclavos*, para detener también el guiado y un posible enfoque en curso |
+
+## Consejos y resolución de problemas
+
+### Organización de la secuencia
+
+- Agrupar las exposiciones similares (todas las de un filtro, luego las del siguiente) en lugar de alternarlas, salvo que se alterne por una razón específica (rotación de campo, condiciones cambiantes)
+- Adquirir las tramas Dark al final de la sesión, una vez que la cámara ha estado a una temperatura estable durante un tiempo
+
+### Tiempo de estabilización del guiado
+
+Un punto de partida para *Tiempo de estabilización tras reanudar el guiado*, a refinar observando las primeras exposiciones tras la reanudación del guiado:
+
+- **5-10 s**: una montura típica
+- **15-20 s**: una montura con mucha inercia, o correcciones de guiado agresivas
+- **3-5 s**: una montura muy estable con un guiado suave
+
+### Presupuesto de tiempo
+
+La duración total de la secuencia es más que la suma de los tiempos de exposición: también incluye la lectura de la cámara, los posibles cambios de filtro, los posibles enfoques automáticos y el tiempo de estabilización del guiado tras cada uno. Minimizar el número de cambios de filtro (agrupando las exposiciones por filtro) reduce el total.
+
+### Problemas comunes
+
+- **La secuencia no se inicia**: comprobar que la cámara está conectada, y que el módulo de enfoque está cargado si el enfoque automático está activado
+- **El enfoque automático falla**: la secuencia se pausa en caso de error — corregir el problema en el módulo de enfoque, luego reiniciar la secuencia
+- **El guiado no se reanuda**: comprobar que el módulo guiador sigue activo y que la estrella guía sigue siendo visible; ajustar el tiempo de estabilización o recalibrar si es necesario
+- **Los archivos no se guardan**: comprobar los permisos de la carpeta de destino y el espacio en disco disponible

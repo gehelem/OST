@@ -135,6 +135,7 @@ export function createClient() {
     deleteConfiguration: (...a) => connection.deleteConfiguration(...a),
     loadModule: (...a) => connection.loadModule(...a),
     killModule: (...a) => connection.killModule(...a),
+    rescanModuleLibraries: (...a) => connection.rescanModuleLibraries(...a),
     query: (...a) => connection.query(...a),
     selectFolder: (...a) => connection.selectFolder(...a),
     toggleSelectedItem: (...a) => connection.toggleSelectedItem(...a),

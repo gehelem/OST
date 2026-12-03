@@ -92,8 +92,12 @@ posición_óptima = −k1 / (2 × k2)    [para k0 + k1·x + k2·x²]
 3. Se adquiere una imagen final para medir el HFR resultante
 
 {{% notice style="tip" title="Valor de retorno" %}}
-La posición óptima retenida es la del **ajuste polinómico** (`bestposfit`). Si el ajuste no pudo calcularse (menos de 3 puntos), se utiliza la mejor posición medida directamente (`bestpos`).
+La posición óptima retenida es la del **ajuste polinómico** (`bestposfit`). Se utiliza en su lugar la mejor posición medida directamente (`bestpos`) en cuanto el ajuste no es confiable: menos de 3 puntos, un R² inferior a 0,95 (mal ajuste parabólico), o un vértice ajustado que cae fuera del rango de posiciones realmente medidas (extrapolación, no interpolación).
 {{% /notice %}}
+
+## Estimación del backlash
+
+Una acción de diagnóstico independiente repite el mismo barrido de exploración dos veces sobre el mismo rango de posiciones - una vez ascendiendo, otra descendiendo - y compara las dos posiciones óptimas ajustadas. La diferencia entre ambas es el backlash mecánico real, medido directamente en lugar de tomado del parámetro **Backlash** configurado arriba. Repetirlo en varias pasadas y comparar las diferencias medidas permite distinguir un backlash constante (misma diferencia cada vez) de un juego mecánico que varía de una pasada a otra ("backlash esponjoso") - el informe da la media y la desviación estándar de la diferencia a lo largo de todas las pasadas.
 
 ## Curva HFR
 

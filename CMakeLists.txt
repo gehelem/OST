@@ -225,8 +225,6 @@ add_library(ostbasemodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementfactory.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovfactory.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovfactory.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertytextdumper.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertytextdumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyjsondumper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/valuejsondumper.cpp
@@ -237,8 +235,6 @@ add_library(ostbasemodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/modulejsondumper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/modulejsondumper.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyupdate.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyupdate.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.cpp
@@ -303,13 +299,11 @@ set(BASE_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementfactory.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovfactory.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovvisitor.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertytextdumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/valuejsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/lovjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementjsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/modulejsondumper.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/propertyupdate.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.h
 )
 set_target_properties(ostbasemodule PROPERTIES PUBLIC_HEADER "${BASE_PUBLIC_HEADERS}")
@@ -525,7 +519,7 @@ target_link_libraries(ostnavigator PRIVATE
     Threads::Threads
     z
 )
-target_compile_definitions(ostnavigator PRIVATE INSPECTOR_MODULE)
+target_compile_definitions(ostnavigator PRIVATE NAVIGATOR_MODULE)
 
 # Allsky module
 add_library(ostallsky SHARED
@@ -541,7 +535,7 @@ target_link_libraries(ostallsky PRIVATE
     Threads::Threads
     z
 )
-target_compile_definitions(ostallsky PRIVATE INSPECTOR_MODULE)
+target_compile_definitions(ostallsky PRIVATE ALLSKY_MODULE)
 
 # Planner module
 add_library(ostplanner SHARED
@@ -639,6 +633,7 @@ add_library(oststacker SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/passthroughworker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestworker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/ingestitem.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackerframe.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackresetsentinel.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stacker/stackworker.h

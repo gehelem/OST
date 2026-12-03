@@ -112,12 +112,21 @@ Die Parameter sind über das Menü **Parameter** des Moduls erreichbar, und ein 
 | **Integralverstärkung RA** | Verstärkung auf das akkumulierte RA-Residuum — hebt die dauerhafte Abweichung bei einer konstanten Drift auf. 0 = rein proportional |
 | **Integralverstärkung DEC** | Dasselbe für die DEC-Achse |
 | **Integralgrenze (px)** | Anti-Windup: Amplitude, auf die der Integralakkumulator begrenzt wird. 0 zum Deaktivieren der Grenze |
-| **RMS-Schwellenwert** | Multiplikator des aktuellen RMS, über dem eine Korrektur verworfen wird |
 | **RMS berechnet über x** | Anzahl der Bilder, über die das RMS berechnet wird |
 | **Umkehr je nach Meridianseite** | RA/DEC-Korrekturen automatisch umkehren, wenn die Meridianseite von der bei der Kalibrierung abweicht |
 | **Dither-Amplitude (px)** | Maximale zufällige Verschiebung bei einem Dither |
 | **Max. aufeinanderfolgende verlorene Bilder** | Ein Guiding-Bild bei Korrelationsverlust überspringen; erst nach dieser Anzahl in Folge abbrechen |
 | **Hardware-Zeitlimit (s)** | Abbrechen, wenn Kamera oder Montierung für diese Dauer nicht mehr antworten. 0 zum Deaktivieren des Watchdogs |
+
+### DEC-Nachführalgorithmus
+
+Die DEC-Korrektur kann entweder ein PI-Integral (dasselbe Verfahren wie bei RA) oder eine Hysterese verwenden — ein Tiefpassfilter auf den rohen Fehler statt eines Akkumulators. Ein PI-Integral summiert bei jedem Bild weiterhin dasselbe Residuum, während das mechanische Spiel der DEC-Achse bei einer Richtungsumkehr Impulse aufnimmt (der Stern hat sich noch nicht bewegt), und löst diese aufgestaute Korrektur dann auf einen Schlag aus, sobald die Zahnräder wieder eingreifen — mit Überkorrektur als Folge. Die Hysterese besitzt keinen Akkumulator, der sich auf diese Weise aufstauen könnte, dafür reagiert sie langsamer auf eine echte, dauerhafte Driftänderung.
+
+| Parameter | Beschreibung |
+|---|---|
+| **PI (Integral)** | Die obige Integralverstärkung DEC verwenden, wie bei RA |
+| **Hysterese** | Stattdessen einen Tiefpassfilter verwenden |
+| **Hysteresefaktor** | Anteil des gefilterten Fehlers des vorherigen Bildes, der beibehalten wird (PHD2-Standard: 0,1). Höher bedeutet glatter, aber langsamere Reaktion auf eine echte Driftänderung; 0 deaktiviert die Glättung |
 
 ### Sternabgleich
 
@@ -154,6 +163,14 @@ Die Parameter sind über das Menü **Parameter** des Moduls erreichbar, und ein 
 | Parameter | Beschreibung |
 |---|---|
 | **SIM: simulierter Meridianschwenk** | Fügt beim Start des Guidings 180° zum Kalibrierwinkel hinzu (der Effekt, den ein echter Meridianschwenk auf die Zuordnung Drift → RA/DEC hat), um die Behandlung von Korrekturumkehrungen mit dem CCD-Simulator zu testen, der sein eigenes Feld niemals dreht. Im realen Einsatz deaktiviert lassen |
+
+### Sitzungsprotokoll
+
+| Parameter | Beschreibung |
+|---|---|
+| **Aktivieren** | Schreibt zusätzlich zum Standard-GuideLog im PHD2-Format ein ausführlicheres, OST-eigenes Sitzungsprotokoll (JSON Lines): den vollständigen Parametersatz beim Sitzungsstart, jede während der Sitzung vorgenommene Parameteränderung, detaillierte Kalibrierdaten pro Impuls sowie zusätzlichen internen Zustand zu jedem Guiding-Bild. Standardmäßig deaktiviert, um das Webroot nicht für Nutzer zu überladen, die es nicht benötigen |
+
+Dieses Protokoll ist es, das die weiter unten beschriebene *Sitzungsanalyse* für ihre Hinweise zu Spiel, Integral-Windup und Kalibrierung auswertet — das Protokoll im PHD2-Format allein enthält dafür nicht genug Detail.
 
 ## Kalibrierwerte
 
@@ -200,3 +217,19 @@ Graph im PHD2-Stil, der pro Korrektur zeigt:
 | **Abbrechen** | Die laufende Sequenz sofort abbrechen |
 | **Kalibrierung zurücksetzen** | Gespeicherte Kalibrierdaten löschen |
 | **Dither** | Die Guiding-Position bis zur *Dither-Amplitude* zufällig verschieben |
+
+## Sitzungsanalyse
+
+Ein auf Anfrage aus dem Standard-GuideLog im PHD2-Format berechnetes Spektrum und eine Zusammenfassung des periodischen Fehlers — dieselbe Analyse, die PHD2 selbst anbietet, unabhängig vom obigen Sitzungsprotokoll.
+
+| Parameter | Beschreibung |
+|---|---|
+| **Max. Periode (Anteil des Fensters)** | Perioden, die länger als dieser Anteil der Gesamtdauer der Sitzung sind, werden aus dem Spektrum/den Top-Perioden entfernt — zu wenige Zyklen passen in das Fenster, um der Schätzung zu vertrauen |
+
+| Aktion | Beschreibung |
+|---|---|
+| **Analysieren** | Führt die Analyse anhand des Protokolls der letzten Guiding-Sitzung aus |
+
+Ergebnisse: Bildanzahl, Dauer, RMS (RA/DEC/gesamt, in Pixel und Bogensekunden), Spitzenfehler (RA/DEC), Elongation, Drift (RA/DEC, px/min), ein geschätzter Aufstellungsfehler (Bogenminuten, wenn die Drift sauber genug ist, um ihn abzuleiten), sowie eine Tabelle der wichtigsten gefundenen periodischen Fehlerperioden (Periode in Sekunden, Amplitude in Bogensekunden) — ein periodischer RA-Fehler deutet in der Regel auf den Schneckenradeingriff hin.
+
+Wurde das Sitzungsprotokoll (oben) für diesen Lauf aktiviert, werden zusätzliche Hinweise zu häufigen Guiding-Problemen (Spiel, Integral-Windup, Kalibrierungsprobleme) als eine Reihe von Warnungen protokolliert, abgeleitet aus diesem ausführlicheren Protokoll statt aus dem im PHD2-Format.

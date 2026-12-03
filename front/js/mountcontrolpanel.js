@@ -131,7 +131,13 @@ function buildPierSideRow(client, moduleName) {
 export function buildMountControlsPanel(client, moduleName) {
   const wrap = el("div", { class: "mount-controls-panel" });
   let innerDispose = null;
-  let currentMountDevice = undefined; // unset, not null - a real first build always runs once
+  // Own sentinel object, not undefined/null: "devices"'s mount element
+  // can itself legitimately be undefined (no mount configured, or this
+  // module never registered a "mount" slot at all) - using undefined as
+  // "not initialized yet" too meant that exact first real update was
+  // silently mistaken for "nothing changed" and never rendered anything.
+  const UNINITIALIZED = {};
+  let currentMountDevice = UNINITIALIZED;
 
   function buildInner(mountDevice) {
     if (mountDevice === currentMountDevice) return; // "devices" re-emits on any of its elements changing, not just mount

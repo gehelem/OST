@@ -44,8 +44,8 @@ QTimer::singleShot(0, this, [this]() {
 
 ```cpp
 getEltPrg("display", "progress")->setPrgValue(42.0, true);
-getEltPrg("display", "spinner")->setPrgValue(42.0, true);   // oui, le spinner aussi
-getEltPrg("display", "spinner")->setDynLabel("En cours...", true);
+getEltPrg("display", "spinner")->setPrgValue(42.0, true);   // yes, the spinner too
+getEltPrg("display", "spinner")->setDynLabel("In progress...", true);
 ```
 
 ## Normally editable types

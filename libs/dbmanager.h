@@ -40,6 +40,11 @@ class DBManager : public Datastore
         bool searchCatalog(const QString &pArgument, QList<catalogResult> &pResult);
         bool populateCatalog(const QString &pFileName, const QString &pName);
         QString getGrants(const QString &pUser, const QString &pPW);
+        // Salted PBKDF2, format "<salt-hex>$<derived-key-hex>" - static so
+        // Controller::forceAdminPassword() can use the exact same scheme
+        // without needing a DBManager instance.
+        static QString hashPassword(const QString &plain);
+        static bool checkPassword(const QString &plain, const QString &stored);
         bool getIndiConfiguration(const QString &pConfigName, QStringList &drivers);
         bool getIndiConfigurations(QVariantMap &result);
         bool saveIndiConfiguration(const QString &pConfigName, const QStringList &drivers);
@@ -53,6 +58,14 @@ class DBManager : public Datastore
         void CreateDatabaseStructure();
         void UpdateDatabaseStructure();
         QString mDbPath;
+        // Qt requires a QSqlDatabase connection to stay on the thread that
+        // created it, or be externally synchronized. No mutex here because
+        // that's not actually a risk today: DBManager is only ever created
+        // by and called from Controller (src/controller.cpp) and WShandler
+        // (src/wshandler.cpp), and neither is ever moved to another thread
+        // or has any of its calls into here made from a QThread/
+        // QtConcurrent context - this process is single-threaded as far as
+        // the database is concerned. Revisit this if that ever changes.
         QSqlDatabase mDb;
         QSqlQuery mQuery;
     signals:

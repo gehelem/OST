@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-static const QSet<QString> kChartKeys = { "guideRMS", "guideSNR", "imagehfr", "focusdone" };
-
 Monitor *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
     Monitor *basemodule = new Monitor(name, label, profile, availableModuleLibs);
@@ -91,7 +89,6 @@ void Monitor::loadArchive(int line)
     {
         QJsonArray arr = jRow.toArray();
         if (arr.size() < 18) continue;
-        if (!kChartKeys.contains(arr[3].toString())) continue;
         QVariantMap row;
         row["ts"]       = arr[0].toObject().toVariantMap();
         row["module"]   = arr[1].toString();
@@ -155,7 +152,6 @@ void Monitor::appendEvent(const QString &module, const QString &type, const QStr
                           int valInt1, int valInt2, int valInt3,
                           const QString &valStr1, const QString &valStr2, const QString &valStr3)
 {
-    if (!kChartKeys.contains(key)) return;
     if (!mSessionActive) return;
 
     QDateTime now = QDateTime::currentDateTime();
@@ -358,8 +354,19 @@ void Monitor::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QStri
         }
         else
         {
-            bufMod  = mod;
-            bufType = e["statedescription"].toString();
+            QString newMod  = mod;
+            QString newType = e["statedescription"].toString();
+            // A still-accumulating buffer belongs to whatever
+            // module/state started it - if a different source's samples
+            // interleave in before this buffer reaches its own sampling
+            // threshold, overwriting bufMod/bufType here would mislabel
+            // every sample already buffered under the old source as
+            // belonging to the new one. Flush what's there first, under
+            // its own correct label, before starting a fresh buffer.
+            if (!buf.isEmpty() && (bufMod != newMod || bufType != newType))
+                flushBuf(buf, bufMod, bufType, key);
+            bufMod  = newMod;
+            bufType = newType;
             buf.append(num);
             if (buf.size() >= sampling)
                 flushBuf(buf, bufMod, bufType, key);

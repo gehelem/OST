@@ -4,10 +4,12 @@
 #include <sepframealigner.h>
 #include <opencvframealigner.h>
 
-StackWorker::StackWorker(QString name, StackQueue *input, StackQueue *output, QObject *parent)
+StackWorker::StackWorker(QString name, StackQueue *input, StackQueue *output,
+                          const std::atomic<quint64> *epoch, QObject *parent)
     : QueueWorker(name, input, output, parent)
     , mSepAligner(std::make_unique<SepFrameAligner>())
     , mOpenCvAligner(std::make_unique<OpenCvFrameAligner>())
+    , mEpoch(epoch)
 {
 }
 
@@ -33,10 +35,24 @@ QVariant StackWorker::process(const QVariant &item)
 
     if (!item.canConvert<StackerFrame>())
     {
+        emit frameRejected("<unknown>", "item is neither a StackResetSentinel nor a StackerFrame - dropped");
         return QVariant();
     }
 
     StackerFrame frame = item.value<StackerFrame>();
+
+    if (frame.epoch != mEpoch->load())
+    {
+        // Finished pre-processing after the session it was captured
+        // under was already Stopped (and the accumulator reset) -
+        // dropping it here, rather than letting it fall through to
+        // mReferenceFrame.empty() below, is what actually closes the
+        // race: it would otherwise silently become the next session's
+        // alignment reference.
+        emit frameRejected(frame.origin, "frame belongs to a session already stopped - dropped");
+        return QVariant();
+    }
+
     cv::Mat toStack = frame.data;
 
     if (mReferenceFrame.empty())

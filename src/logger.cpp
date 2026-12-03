@@ -23,6 +23,9 @@ Logger::Logger()
 
 Logger::~Logger()
 {
+    delete pLogStream;
+    if (pLogFile && pLogFile->isOpen()) pLogFile->close();
+    delete pLogFile;
 }
 
 void Logger::debug(const QString &message, const QString &context)
@@ -174,24 +177,14 @@ QString Logger::getLevelPrefix(LogLevel level) const
 
 void Logger::writeToFile(const QString &formattedMessage)
 {
-    if (mFileLoggingEnabled)
+    // Reuse the persistent pLogFile/pLogStream pair setFileLogging()
+    // already opened once, rather than allocating (and leaking) a fresh
+    // QFile+QTextStream pair on every single log line.
+    if (mFileLoggingEnabled && pLogStream)
     {
-        pLogFile = new QFile(mLogFilePath);
-        if (pLogFile->open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
-        {
-            pLogStream = new QTextStream(pLogFile);
-            (*pLogStream) << formattedMessage << Qt::endl;
-            pLogFile->close();
-        }
-        else
-        {
-            qCritical() << "Can't open logfile" << mLogFilePath;
-            delete pLogFile;
-            pLogFile = nullptr;
-            mFileLoggingEnabled = false;
-        }
+        (*pLogStream) << formattedMessage << Qt::endl;
+        pLogStream->flush();
     }
-
 }
 QJsonArray Logger::getJsonHistory(void)
 {

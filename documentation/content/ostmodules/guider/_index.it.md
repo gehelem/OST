@@ -112,12 +112,21 @@ I parametri sono accessibili dal menu **Parametri** del modulo e un set può ess
 | **Guadagno integrale RA** | Guadagno sul residuo RA accumulato — annulla lo scostamento permanente di fronte a una deriva costante. 0 = puramente proporzionale |
 | **Guadagno integrale DEC** | Idem, per l'asse DEC |
 | **Limite dell'integrale (px)** | Anti-saturazione: ampiezza a cui l'accumulatore integrale è limitato. 0 per disattivare il limite |
-| **Soglia RMS** | Moltiplicatore dell'RMS corrente oltre il quale una correzione viene scartata |
 | **RMS calcolato su x** | Numero di immagini su cui viene calcolato l'RMS |
 | **Inversione secondo lato forcella** | Invertire automaticamente le correzioni RA/DEC quando il lato della forcella differisce da quello della calibrazione |
 | **Ampiezza di dither (px)** | Spostamento casuale massimo applicato durante un dither |
 | **Immagini perse consecutive max** | Saltare un'immagine di guida in caso di perdita di correlazione; abbandonare solo dopo questo numero di fila |
 | **Timeout hardware (s)** | Abbandonare se la camera o la montatura non risponde più per questa durata. 0 per disattivare il watchdog |
+
+### Algoritmo di guida DEC
+
+La correzione DEC può utilizzare un integrale PI (lo stesso schema di RA) oppure l'isteresi — un filtro passa-basso sull'errore grezzo invece di un accumulatore. Un integrale PI continua a sommare lo stesso residuo a ogni immagine mentre il gioco meccanico DEC assorbe gli impulsi durante un'inversione di direzione (la stella non si è ancora mossa), poi scarica tutta in una volta la correzione così accumulata non appena gli ingranaggi si inseriscono, provocando una sovra-correzione; l'isteresi non ha un accumulatore che possa caricarsi in questo modo, al prezzo di una risposta più lenta a un vero cambiamento di deriva duraturo.
+
+| Parametro | Descrizione |
+|---|---|
+| **PI (integrale)** | Usa il guadagno integrale DEC indicato sopra, come per RA |
+| **Isteresi** | Usa invece un filtro passa-basso |
+| **Fattore di isteresi** | Peso conservato dall'errore filtrato dell'immagine precedente (default PHD2: 0.1). Più è alto, più il risultato è uniforme ma lento a reagire a un vero cambiamento di deriva; 0 disattiva il livellamento |
 
 ### Corrispondenza stelle
 
@@ -154,6 +163,14 @@ I parametri sono accessibili dal menu **Parametri** del modulo e un set può ess
 | Parametro | Descrizione |
 |---|---|
 | **SIM: falso meridian flip** | Aggiunge 180° all'angolo di calibrazione all'avvio della guida (l'effetto che un vero meridian flip ha sulla corrispondenza deriva → RA/DEC), per verificare la gestione delle inversioni di correzione con il simulatore CCD, che non fa mai ruotare il proprio campo. Da lasciare disattivato in uso reale |
+
+### Registro di sessione
+
+| Parametro | Descrizione |
+|---|---|
+| **Attivare** | Scrive un registro di sessione più ricco, nativo OST (JSON Lines), in aggiunta al GuideLog standard in formato PHD2: l'insieme completo dei parametri all'avvio della sessione, ogni modifica di parametro avvenuta durante la sessione, dati di calibrazione dettagliati per impulso, e stato interno supplementare a ogni immagine di guida. Disattivato di default per non sovraccaricare la webroot per chi non ne ha bisogno |
+
+Questo registro è quello letto dall'*Analisi di sessione* più sotto per i suoi consigli su gioco meccanico, saturazione dell'integrale e problemi di calibrazione — il registro in formato PHD2 da solo non porta dettagli sufficienti per questo.
 
 ## Valori di calibrazione
 
@@ -200,3 +217,19 @@ Grafico in stile PHD2 che mostra, per ogni correzione:
 | **Annulla** | Fermare immediatamente la sequenza in corso |
 | **Reset calibrazione** | Eliminare i dati di calibrazione salvati |
 | **Dither** | Spostare casualmente la posizione di guida fino a *Ampiezza di dither* |
+
+## Analisi di sessione
+
+Uno spettro dell'errore periodico e un riepilogo calcolati su richiesta a partire dal GuideLog standard in formato PHD2, la stessa analisi offerta da PHD2 stesso, indipendente dal registro di sessione descritto sopra.
+
+| Parametro | Descrizione |
+|---|---|
+| **Periodo massimo (frazione della finestra)** | I periodi più lunghi di questa frazione della durata totale della sessione vengono scartati dallo spettro/dai periodi principali — troppi pochi cicli entrano nella finestra per fidarsi della stima |
+
+| Azione | Descrizione |
+|---|---|
+| **Analizzare** | Esegue l'analisi sul registro della sessione di guida più recente |
+
+Risultati: numero di immagini, durata, RMS (RA/DEC/totale, in pixel e in arcsec), errore di picco (RA/DEC), elongazione, deriva (RA/DEC, px/min), una stima dell'errore di messa in stazione polare (in arcmin, quando la deriva è sufficientemente pulita da poterne dedurre una), e una tabella dei principali periodi di errore periodico trovati (periodo in secondi, ampiezza in arcsec) — un errore periodico su RA punta in genere a un problema di ingranamento della vite senza fine.
+
+Se il registro di sessione (sopra) era attivato per quella sessione, consigli aggiuntivi sui problemi di guida più comuni (gioco meccanico, saturazione dell'integrale, problemi di calibrazione) vengono registrati come una serie di avvisi, derivati da questo registro più ricco piuttosto che da quello in formato PHD2.

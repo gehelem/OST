@@ -28,23 +28,23 @@ For the module to be visible and maintained alongside the others, it joins `ost/
 2. Add your own block in `CMakeLists.txt`, modeled on a simple existing module (`osthello`, for instance):
 
 ```cmake
-add_library(ostmonmodule SHARED
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/monmodule/monmodule.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/monmodule/monmodule.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/monmodule/monmodule.qrc
+add_library(ostmymodule SHARED
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/mymodule/mymodule.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/mymodule/mymodule.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/mymodule/mymodule.qrc
 )
-target_link_libraries(ostmonmodule PRIVATE
-    ${OST_LIBRARY_BASE}        # ou ${OST_LIBRARIES} (base + indi) pour un IndiModule
+target_link_libraries(ostmymodule PRIVATE
+    ${OST_LIBRARY_BASE}        # or ${OST_LIBRARIES} (base + indi) for an IndiModule
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Concurrent
     Qt${QT_VERSION_MAJOR}::Widgets
     Threads::Threads
     z
 )
-target_compile_definitions(ostmonmodule PRIVATE MONMODULE_MODULE)
+target_compile_definitions(ostmymodule PRIVATE MYMODULE_MODULE)
 ```
 
-3. Add `ostmonmodule` to the `install(TARGETS ...)` list, a little further down in the same file.
+3. Add `ostmymodule` to the `install(TARGETS ...)` list, a little further down in the same file.
 4. Open a merge request.
 
 {{% notice style="info" title="No shared function/macro between the blocks" %}}

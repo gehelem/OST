@@ -1,4 +1,5 @@
 #include "controller.h"
+#include "dbmanager.h"
 #include <QNetworkInterface>
 #include <QAbstractSocket>
 #include <QDirIterator>
@@ -645,7 +646,9 @@ void Controller::onModuleEvent(OST::EvType evt, QVariant data, OST::ElementBase*
     if (mod) m = mod->getModuleName();
     if (prp) p = prp->key();
     if (elt) e = elt->key();
-    if (evt == OST::EvType::gu || evt == OST::EvType::gu  )
+    // gc/gu/gd all carry a real line index in data (propertymulti.cpp);
+    // gr (grid reset) doesn't - it emits an invalid QVariant, not a line.
+    if (evt == OST::EvType::gc || evt == OST::EvType::gu || evt == OST::EvType::gd)
     {
         line = data.toInt();
     }
@@ -1772,8 +1775,21 @@ void Controller::startIndiDriver(const QString &pDriver)
     // several different catalog device entries - confirmed live:
     // indi_qhy.xml lists both "QHY CCD" and "Orion SSAG" for
     // indi_qhy_ccd. Which one it actually became is only known once it
-    // shows up on the bus - see onIndiBusDeviceRegistered().
+    // shows up on the bus - see onIndiBusDeviceRegistered(). That
+    // resolution has no correlation id to go on when the live name
+    // doesn't match the catalog at all (onIndiBusDeviceRegistered()'s own
+    // "genuinely ambiguous" fallback) - two mdpd binaries pending at once
+    // would leave that case unable to tell them apart. Refuse a second
+    // one rather than start a race it can't resolve; it's a short window
+    // in practice (resolved the instant the first one's device appears).
+    if (!_pendingMdpdBinaries.isEmpty())
+    {
+        mLogger->warning("Not starting " + pDriver + ": still waiting to resolve which device "
+                          + *_pendingMdpdBinaries.begin() + " became - retry once that settles");
+        return;
+    }
     _pendingMdpdBinaries.insert(pDriver);
+    _pendingMdpdSince = QDateTime::currentDateTime();
     _pendingAutoConnectBinaries.insert(pDriver);
 }
 void Controller::stopIndiDriver(const QString &pDriver)
@@ -1970,6 +1986,18 @@ void Controller::onIndiBusRetryTimer()
 {
     if (!_indiBus->isServerConnected())
         _indiBus->connectServer();
+
+    // A pending mdpd binary that crashes/hangs before registering any
+    // device would otherwise block every future mdpd start forever,
+    // since startIndiDriver() refuses a second one while this set is
+    // non-empty - give up on it after a generous timeout instead.
+    if (!_pendingMdpdBinaries.isEmpty() && _pendingMdpdSince.isValid()
+            && _pendingMdpdSince.secsTo(QDateTime::currentDateTime()) > 30)
+    {
+        mLogger->warning("Giving up waiting to resolve mdpd binary "
+                          + *_pendingMdpdBinaries.begin() + " after 30s - it may have crashed or hung");
+        _pendingMdpdBinaries.clear();
+    }
 }
 
 void Controller::onIndiBusConnected()
@@ -2015,7 +2043,10 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
         // no textual relation to match against). If exactly one mdpd
         // binary is currently pending, this device can only be the one
         // OST itself just started - attribute it directly instead of
-        // guessing from the name.
+        // guessing from the name. startIndiDriver() refuses to let a
+        // second mdpd binary start while one is still pending, so size()
+        // can never legitimately exceed 1 here any more - size()==1 is
+        // enough to tell "ours" apart from "nothing of ours is pending".
         if (_pendingMdpdBinaries.size() == 1)
         {
             const QString binary = *_pendingMdpdBinaries.begin();
@@ -2026,11 +2057,11 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
         else
         {
             // Nothing of ours is pending (already running before this
-            // connection, e.g. orphan reattach) or several mdpd binaries
-            // are pending at once - genuinely ambiguous. Surface it
-            // anyway rather than dropping it silently (issue #274): a
-            // device with no known binary/family still beats one that's
-            // invisible everywhere with only a log line to show for it.
+            // connection, e.g. orphan reattach) - genuinely ambiguous.
+            // Surface it anyway rather than dropping it silently (issue
+            // #274): a device with no known binary/family still beats
+            // one that's invisible everywhere with only a log line to
+            // show for it.
             fallback.label = deviceName;
             mLogger->warning("Live device not in XML registry, shown without a known driver: " + deviceName);
         }
@@ -2605,9 +2636,14 @@ void Controller::onSystemWatch()
                     // else - iw talks to the kernel's nl80211 state, not to
                     // whichever connection manager set it up. Silently empty
                     // if iw isn't installed or the interface isn't connected.
+                    // 200ms, not the original 1000ms: iw talks to the
+                    // local kernel (nl80211), a real connected interface
+                    // answers in a few ms - this still blocks the main
+                    // thread (onSystemWatch() runs on it), just for a much
+                    // shorter worst case than before.
                     QProcess iw;
                     iw.start("iw", {"dev", iface, "link"});
-                    if (iw.waitForFinished(1000) && iw.exitCode() == 0)
+                    if (iw.waitForFinished(200) && iw.exitCode() == 0)
                     {
                         const QString out = QString(iw.readAllStandardOutput());
                         QRegularExpressionMatch m;
@@ -2752,8 +2788,10 @@ void Controller::forceAdminPassword(const QString &pw)
         logError("forceAdminPassword - ERROR: %1 - %2", {db.databaseName(), db.lastError().text()});
         return ;
     }
-    QString sql = "UPDATE USERS SET PW='" + pw + "' WHERE LOGIN='ADMIN';";
-    if (!query.exec(sql))
+    QString sql = "UPDATE USERS SET PW=? WHERE LOGIN='ADMIN'";
+    query.prepare(sql);
+    query.addBindValue(DBManager::hashPassword(pw));
+    if (!query.exec())
     {
         logError("forceAdminPassword - ERROR SQL = %1", {sql});
         logError("forceAdminPassword - ERROR : %1", {query.lastError().text()});

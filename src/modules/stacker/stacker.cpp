@@ -2,6 +2,7 @@
 #include "stackqueue.h"
 #include "queueworker.h"
 #include "passthroughworker.h"
+#include "ingestitem.h"
 #include "ingestworker.h"
 #include "stackworker.h"
 #include "saveworker.h"
@@ -10,6 +11,7 @@
 #include <QDir>
 #include <QDateTime>
 #include <QFileInfo>
+#include <memory>
 
 Stacker *initialize(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
 {
@@ -71,7 +73,7 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     // once auto-stretch/levels/color balance land (display-only, see
     // notes/NOTES-backend-stacker-module.md).
     mPreProcessWorker = new IngestWorker("pre-process", mPreProcessQueue, mAlignStackQueue, this);
-    mAlignStackWorker = new StackWorker("align+stack", mAlignStackQueue, mPostProcessQueue, this);
+    mAlignStackWorker = new StackWorker("align+stack", mAlignStackQueue, mPostProcessQueue, &mEpoch, this);
     mPostProcessWorker = new PassthroughWorker("post-process", mPostProcessQueue, mSaveQueue, this);
     mSaveWorker = new SaveWorker("save", mSaveQueue, nullptr, this);
 
@@ -110,14 +112,25 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
 
 Stacker::~Stacker()
 {
+    // Stop/wait one stage at a time, source to sink - StackQueue::stop()
+    // doesn't block push(), so stopping every queue up front (the
+    // previous order) let a result an upstream worker was mid-way
+    // through producing land in a downstream queue *after* that queue's
+    // own thread had already seen "empty and stopping" and exited,
+    // silently losing it (e.g. the session's last frame, on save). A
+    // stage can only push once it's done, so waiting for it to fully
+    // exit before stopping the next queue guarantees nothing more
+    // arrives there once it's told to stop.
     mPreProcessWorker->stopWorker();
-    mAlignStackWorker->stopWorker();
-    mPostProcessWorker->stopWorker();
-    mSaveWorker->stopWorker();
-
     mPreProcessWorker->wait();
+
+    mAlignStackWorker->stopWorker();
     mAlignStackWorker->wait();
+
+    mPostProcessWorker->stopWorker();
     mPostProcessWorker->wait();
+
+    mSaveWorker->stopWorker();
     mSaveWorker->wait();
 }
 
@@ -221,10 +234,13 @@ void Stacker::pause()
 
 void Stacker::stop()
 {
-    logInfo("Stacker stopped");
     mRunning = false;
-    getEltString("status", "state")->setValue("idle", true);
     stopFolderWatch();
+    // Bumped before clearing anything - any frame already mid-flight
+    // inside the pre-process worker was tagged with the epoch about to
+    // become stale, so it gets dropped by the align+stack worker once
+    // it finally arrives (see Stacker::mEpoch).
+    mEpoch.fetch_add(1);
     mPreProcessQueue->clear();
     mAlignStackQueue->clear();
     mPostProcessQueue->clear();
@@ -239,6 +255,27 @@ void Stacker::stop()
     // switching input source/resolution). Reset is done in order, on
     // the align+stack worker's own thread, not here.
     mAlignStackQueue->push(QVariant::fromValue(StackResetSentinel()));
+
+    if (mSaveQueue->size() == 0)
+    {
+        logInfo("Stacker stopped");
+        getEltString("status", "state")->setValue("idle", true);
+        return;
+    }
+
+    logInfo("Stacker stopping - waiting for the save queue to drain before going idle");
+    getEltString("status", "state")->setValue("stopping", true);
+    // Self-disconnecting: fires once the drain reaches zero, then
+    // removes itself so it doesn't also fire on every later play/stop
+    // cycle's own queue activity.
+    auto connection = std::make_shared<QMetaObject::Connection>();
+    *connection = connect(mSaveQueue, &StackQueue::sizeChanged, this, [this, connection](int size)
+    {
+        if (size > 0) return;
+        logInfo("Stacker stopped - save queue drained");
+        getEltString("status", "state")->setValue("idle", true);
+        disconnect(*connection);
+    });
 }
 
 void Stacker::updateProperty(INDI::Property property)
@@ -302,7 +339,7 @@ void Stacker::newBLOB(INDI::PropertyBlob pblob)
 void Stacker::ingestPath(const QString &path)
 {
     logInfo("New frame detected: %1", {path});
-    mPreProcessQueue->push(QVariant(path));
+    mPreProcessQueue->push(QVariant::fromValue(IngestItem{path, mEpoch.load()}));
 }
 
 QStringList Stacker::listFitsFiles(const QString &path) const

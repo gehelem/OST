@@ -68,6 +68,9 @@ Il sequencer interagisce con altri moduli per la messa a fuoco e la guida.
 | **Tempo di stabilizzazione dopo la ripresa della guida (s)** | Ritardo di attesa in secondi dopo la ripresa della guida, prima di continuare le acquisizioni |
 | **Dithering ogni N pose (0=disattivato)** | Richiede un dithering ogni N immagini acquisite |
 | **Soglia di ricalibrazione RMS (0=disattivato)** | Interrompe l'esposizione in corso e avvia una ricalibrazione del guider quando l'RMS massimo durante questa esposizione supera questo valore |
+| **Profilo di guida da caricare** | Profilo da caricare sul modulo guider prima di avviare la guida; lasciare vuoto per mantenere il profilo attualmente caricato |
+| **Sospendere la guida al termine della sequenza** | Interrompe la guida sul modulo guider una volta terminata normalmente la sequenza; lasciare disattivato per mantenere la guida attiva |
+| **Sospendere la guida in caso di errore della sequenza** | Interrompe la guida sul modulo guider se la sequenza si arresta per un errore; lasciare disattivato per mantenere la guida attiva |
 
 ### Parametri di messa a fuoco
 
@@ -160,3 +163,29 @@ L'avanzamento è seguito sia in diretta (aggiornamento durante l'acquisizione) c
 |---|---|
 | **Avvia la sequenza** | Avvia l'esecuzione della sequenza dalla prima riga |
 | **Interrompi** | Arresta immediatamente la sequenza in corso, e propaga anche una richiesta di interruzione alle istanze Guider e Focuser configurate in *Moduli slave*, per arrestare anche la guida e un'eventuale messa a fuoco in corso |
+
+## Suggerimenti e risoluzione dei problemi
+
+### Organizzazione della sequenza
+
+- Raggruppare le esposizioni simili (tutte di un filtro, poi il filtro successivo) invece di alternarle, a meno che l'alternanza non sia necessaria per un motivo specifico (rotazione di campo, condizioni variabili)
+- Acquisire i dark alla fine della sessione, una volta che la camera è stata a una temperatura stabile per un po'
+
+### Tempo di stabilizzazione della guida
+
+Un punto di partenza per *Tempo di stabilizzazione dopo la ripresa della guida*, da affinare osservando le prime pose dopo la ripresa della guida:
+
+- **5-10 s**: una montatura tipica
+- **15-20 s**: una montatura con inerzia elevata, o correzioni di guida aggressive
+- **3-5 s**: una montatura molto stabile con una guida delicata
+
+### Bilancio del tempo
+
+La durata totale della sequenza è superiore alla somma dei tempi di esposizione - comprende anche la lettura della camera, gli eventuali cambi di filtro, le eventuali sessioni di messa a fuoco automatica e il tempo di stabilizzazione della guida dopo ciascuna di esse. Minimizzare il numero di cambi di filtro (raggruppando le esposizioni per filtro) riduce il totale.
+
+### Problemi comuni
+
+- **La sequenza non si avvia**: verificare che la camera sia connessa, e che il modulo di messa a fuoco sia caricato se l'autofocus è attivato
+- **La messa a fuoco automatica fallisce**: la sequenza si interrompe in caso di errore — risolvere il problema sul modulo di messa a fuoco, poi riavviare la sequenza
+- **La guida non riprende**: verificare che il modulo guider sia ancora attivo e che la stella guida sia ancora visibile; modificare il tempo di stabilizzazione o ricalibrare se necessario
+- **I file non vengono salvati**: verificare i permessi della cartella di destinazione e lo spazio su disco disponibile

@@ -68,6 +68,9 @@ Der Sequencer interagiert mit anderen Modulen für Fokussierung und Guiding.
 | **Stabilisierungszeit nach Wiederaufnahme des Guidings (s)** | Wartezeit in Sekunden nach der Wiederaufnahme des Guidings, bevor die Aufnahmen fortgesetzt werden |
 | **Dithering alle N Belichtungen (0=deaktiviert)** | Fordert alle N aufgenommenen Bilder ein Dithering an |
 | **RMS-Rekalibrierungsschwelle (0=deaktiviert)** | Bricht die laufende Belichtung ab und löst eine Rekalibrierung des Guiders aus, wenn das maximale RMS während dieser Belichtung diesen Wert überschreitet |
+| **Zu ladendes Guiding-Profil** | Profil, das vor dem Start des Guidings auf dem Guider-Modul geladen wird; leer lassen, um das aktuell geladene Profil zu behalten |
+| **Guiding nach Sequenzabschluss pausieren** | Bricht das Guiding auf dem Guider-Modul ab, sobald die Sequenz normal abgeschlossen ist; deaktiviert lassen, um das Guiding weiterlaufen zu lassen |
+| **Guiding bei Sequenzfehler pausieren** | Bricht das Guiding auf dem Guider-Modul ab, wenn die Sequenz mit einem Fehler abbricht; deaktiviert lassen, um das Guiding weiterlaufen zu lassen |
 
 ### Fokussierparameter
 
@@ -160,3 +163,29 @@ Der Fortschritt wird sowohl live (Aktualisierung während der Aufnahme) als auch
 |---|---|
 | **Sequenz starten** | Startet die Ausführung der Sequenz ab der ersten Zeile |
 | **Unterbrechen** | Bricht die laufende Sequenz sofort ab und leitet auch eine Unterbrechungsanforderung an die in *Slave-Module* konfigurierten Guider- und Focuser-Instanzen weiter, um auch das Guiding und eine eventuell laufende Fokussierung zu stoppen |
+
+## Tipps und Fehlerbehebung
+
+### Sequenzorganisation
+
+- Ähnliche Belichtungen gruppieren (alle für einen Filter, dann die nächsten), statt sie abzuwechseln, außer wenn ein bestimmter Grund für das Abwechseln vorliegt (Feldrotation, sich ändernde Bedingungen)
+- Darks am Ende der Sitzung aufnehmen, nachdem die Kamera eine Zeit lang eine stabile Temperatur gehalten hat
+
+### Stabilisierungszeit beim Guiding
+
+Ein Ausgangspunkt für die *Stabilisierungszeit nach Wiederaufnahme des Guidings*, der durch Beobachtung der ersten Belichtungen nach der Wiederaufnahme des Guidings verfeinert werden sollte:
+
+- **5-10 s**: eine typische Montierung
+- **15-20 s**: eine Montierung mit hoher Trägheit oder aggressiven Guiding-Korrekturen
+- **3-5 s**: eine sehr stabile Montierung mit sanftem Guiding
+
+### Zeitbudget
+
+Die Gesamtdauer der Sequenz ist mehr als die Summe der Belichtungszeiten - sie umfasst auch das Auslesen der Kamera, eventuelle Filterwechsel, eventuelle Autofokus-Durchläufe sowie die jeweils anschließende Stabilisierungszeit beim Guiding. Eine Minimierung der Anzahl der Filterwechsel (Gruppierung der Belichtungen nach Filter) verringert die Gesamtdauer.
+
+### Häufige Probleme
+
+- **Die Sequenz startet nicht**: prüfen, ob die Kamera verbunden ist und ob das Fokussierungsmodul geladen ist, falls Autofokus aktiviert ist
+- **Der Autofokus schlägt fehl**: die Sequenz pausiert bei einem Fehler — das Problem auf dem Fokussierungsmodul beheben und dann die Sequenz neu starten
+- **Das Guiding wird nicht wieder aufgenommen**: prüfen, ob das Guider-Modul noch aktiv ist und der Leitstern noch sichtbar ist; bei Bedarf die Stabilisierungszeit anpassen oder neu kalibrieren
+- **Dateien werden nicht gespeichert**: die Berechtigungen des Zielverzeichnisses und den verfügbaren Speicherplatz prüfen

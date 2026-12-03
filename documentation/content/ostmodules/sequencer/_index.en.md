@@ -68,6 +68,9 @@ The sequencer interacts with other modules for focusing and guiding.
 | **Resume guiding settle time (s)** | Wait time in seconds after guiding resumes, before continuing acquisitions |
 | **Dither every N shots (0=disabled)** | Requests a dither every N captured frames |
 | **RMS recalibration threshold (0=disabled)** | Aborts the current exposure and triggers a guider recalibration when the peak RMS during that exposure exceeds this value |
+| **Guide profile to load** | Profile to load on the guider module before starting guiding; leave empty to keep whatever profile is currently loaded there |
+| **Suspend guiding after sequence completion** | Abort guiding on the guider module once the sequence completes normally; leave off to keep guiding running |
+| **Suspend guiding on sequence error** | Abort guiding on the guider module if the sequence stops on an error; leave off to keep guiding running |
 
 ### Focus parameters
 
@@ -160,3 +163,29 @@ Progress is tracked both live (updated during acquisition) and as running averag
 |---|---|
 | **Start sequence** | Starts executing the sequence from the first line |
 | **Abort** | Immediately stops the current sequence, and also propagates an abort request to the Guider and the Focuser instances configured in *Slave modules*, so guiding and any in-progress focus run are stopped too |
+
+## Tips and troubleshooting
+
+### Sequence organization
+
+- Group similar exposures together (all of one filter, then the next) rather than alternating, unless alternating for a specific reason (field rotation, changing conditions)
+- Acquire darks at the end of the session, once the camera has been at a stable temperature for a while
+
+### Guiding settle time
+
+A starting point for *Resume guiding settle time*, to be refined by watching the first few exposures after guiding resumes:
+
+- **5-10 s**: a typical mount
+- **15-20 s**: a mount with high inertia, or aggressive guiding corrections
+- **3-5 s**: a very stable mount with gentle guiding
+
+### Time budget
+
+Total sequence duration is more than the sum of exposure times - it also includes camera readout, any filter changes, any autofocus runs, and the guiding settle time after each. Minimizing the number of filter changes (grouping exposures by filter) reduces the total.
+
+### Common problems
+
+- **Sequence won't start**: check the camera is connected, and that the focus module is loaded if autofocus is enabled
+- **Autofocus fails**: the sequence pauses on error — fix the problem on the focus module, then restart the sequence
+- **Guiding won't resume**: check the guider module is still active and the guide star is still visible; adjust the settle time or recalibrate if needed
+- **Files aren't saved**: check the destination directory's permissions and available disk space

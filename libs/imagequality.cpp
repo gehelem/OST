@@ -1,4 +1,5 @@
 #include "imagequality.h"
+#include <QDebug>
 #include <opencv2/opencv.hpp>
 
 namespace OST
@@ -9,7 +10,11 @@ double laplacianVarianceSharpness(const uint8_t *buffer, int width, int height,
                                   double roiPercent)
 {
     if (!buffer || width <= 0 || height <= 0)
+    {
+        qWarning() << "laplacianVarianceSharpness - invalid input (buffer null:" << !buffer
+                   << ", width:" << width << ", height:" << height << ") - returning 0";
         return 0;
+    }
 
     cv::Mat raw;
     if (bytesPerPixel == 2)

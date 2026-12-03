@@ -104,6 +104,14 @@ static QJsonObject runFindStars(const QJsonObject &req)
     solver.FindStars(params);
     loop.exec();
 
+    // Neither signal fired - the safety-net QTimer did, meaning the job
+    // may still be running in the background. abortAndWait() blocks
+    // until it's actually safe to let `solver` (and the buffer its job
+    // reads from) be destroyed on return, instead of risking a
+    // use-after-free on whatever thread StellarSolver is still using.
+    if (!ok && !failed)
+        solver.stellarSolver.abortAndWait();
+
     QJsonObject resp;
     if (!ok || failed)
     {
@@ -216,6 +224,11 @@ static QJsonObject runSolveField(const QJsonObject &req)
 
     solver.SolveStars(params);
     loop.exec();
+
+    // See runFindStars()'s own comment - same use-after-free risk on a
+    // timeout, same fix.
+    if (!ok && !failed)
+        solver.stellarSolver.abortAndWait();
 
     QJsonObject resp;
     if (!ok || failed)

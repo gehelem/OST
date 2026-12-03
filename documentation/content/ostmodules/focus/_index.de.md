@@ -92,8 +92,12 @@ optimale_position = −k1 / (2 × k2)    [für k0 + k1·x + k2·x²]
 3. Ein letztes Bild wird aufgenommen, um die resultierende HFR zu messen
 
 {{% notice style="tip" title="Rückgabewert" %}}
-Die verwendete optimale Position ist die des **Polynom-Fits** (`bestposfit`). Konnte der Fit nicht berechnet werden (weniger als 3 Punkte), wird die direkt gemessene beste Position (`bestpos`) verwendet.
+Die verwendete optimale Position ist die des **Polynom-Fits** (`bestposfit`). Die direkt gemessene beste Position (`bestpos`) wird stattdessen verwendet, sobald der Fit nicht vertrauenswürdig ist: weniger als 3 Punkte, ein R² unter 0,95 (schlechter parabolischer Fit), oder ein Scheitelpunkt, der außerhalb des tatsächlich gemessenen Positionsbereichs liegt (Extrapolation statt Interpolation).
 {{% /notice %}}
+
+## Backlash-Schätzung
+
+Eine separate Diagnoseaktion führt denselben Explorations-Sweep zweimal über denselben Positionsbereich aus - einmal aufsteigend, einmal absteigend - und vergleicht die beiden ermittelten optimalen Positionen. Die Differenz zwischen beiden ist das tatsächliche mechanische Backlash, direkt gemessen statt aus dem oben konfigurierten **Backlash**-Parameter übernommen. Die Wiederholung über mehrere Durchläufe und der Vergleich der gemessenen Differenzen zeigt, ob das Backlash konstant ist (gleiche Differenz jedes Mal) oder mechanisches Spiel, das von Durchlauf zu Durchlauf schwankt ("weiches" Backlash) - der Bericht gibt Mittelwert und Standardabweichung der Differenz über alle Durchläufe an.
 
 ## HFR-Kurve
 

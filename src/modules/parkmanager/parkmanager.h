@@ -7,9 +7,7 @@
 #include <libastro.h>
 #include <libnova/julian_day.h>
 
-#define PI 3.14159265
-
-#if defined(NAVIGATOR_MODULE)
+#if defined(PARKMANAGER_MODULE)
 #  define MODULE_INIT Q_DECL_EXPORT
 #else
 #  define MODULE_INIT Q_DECL_IMPORT
@@ -63,6 +61,7 @@ class MODULE_INIT Parkmanager : public IndiModule
 
         void startOpenSequence(void);
         void startCloseSequence(void);
+        void setDomeShutter(bool open);
         void disableAllCooling(void);
         void processPhase(void);
         void checkAutoMode(void);

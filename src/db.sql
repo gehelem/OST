@@ -87,9 +87,10 @@ CREATE TABLE IF NOT EXISTS MODULELIBS (
 );
 CREATE TABLE IF NOT EXISTS USERS (
         LOGIN     TEXT NOT NULL,
-        PW     TEXT NOT NULL,
+        PW     TEXT NOT NULL, -- salt$pbkdf2hash, see DBManager::hashPassword()
         GRANT     TEXT NOT NULL, -- 0 : readOnly / 1 : read/write
         PRIMARY KEY("LOGIN")
 );
-INSERT INTO USERS VALUES ('GUEST','guest','0');
-INSERT INTO USERS VALUES ('ADMIN','admin','1');
+-- Default GUEST/ADMIN rows are seeded by DBManager::CreateDatabaseStructure()
+-- itself, not here - they need a per-row random salt, which plain SQL can't
+-- generate.

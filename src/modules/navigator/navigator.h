@@ -37,6 +37,7 @@ class MODULE_INIT Navigator : public IndiModule
         void OnFailSolve();
         void OnSolverLog(QString text);
         void OnNewImage();
+        void OnSlewTimeout();
     protected:
         void onExternalEvent(OST::ExtEvent event) override;
 
@@ -118,6 +119,19 @@ class MODULE_INIT Navigator : public IndiModule
         double mTargetDECnow;
         bool mWaitingSlew;
         bool mWaitingFilter;
+
+        // Bounded retry on a failed solve (capture/solve hiccup - clouds,
+        // plane, too few stars) rather than aborting the whole operation
+        // on the very first one. Reset alongside mCurrentIteration at the
+        // start of a new goto/abort.
+        int mSolveRetryCount = 0;
+
+        // Safety net for a slew that never reports done (stuck mount,
+        // dropped connection) - mWaitingSlew otherwise only ever clears on
+        // a property state change from the mount, so it would hang
+        // forever. Started when a slew begins, stopped on normal
+        // completion.
+        QTimer *mSlewTimeoutTimer = nullptr;
 
         // Issue #297 - set while loadFileForCentering() is waiting on an
         // async solve of a loaded file (mState == "resolvingfile"); read

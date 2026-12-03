@@ -415,6 +415,30 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
         if (event.prpkey == "devices"  && event.eltkey == "equipments")
         {
             disconnectIndi();
+            // Switching the whole equipment set bypasses the single-device
+            // "devices"."camera"/"mount"/"focuser" external-event blocks
+            // above (this path sets those elements internally, which
+            // doesn't replay as a fresh external event) - drop the
+            // previous set's mirrored controls here too, the same way,
+            // so they don't linger under the new equipment set forever.
+            if (mWantCameraControls && !mLastCameraDevice.isEmpty())
+            {
+                for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+                    deleteOstProperty(name);
+                mLastCameraDevice.clear();
+            }
+            if (mWantMountControls && !mLastMountDevice.isEmpty())
+            {
+                for (const QString &name : MOUNT_CONTROL_PROPERTIES)
+                    deleteOstProperty(name);
+                mLastMountDevice.clear();
+            }
+            if (mWantFocuserControls && !mLastFocuserDevice.isEmpty())
+            {
+                for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
+                    deleteOstProperty(name);
+                mLastFocuserDevice.clear();
+            }
             if (mGlobalDatastore)
             {
                 QString equipmentName = eltval["value"].toString();
@@ -480,8 +504,12 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
             {
                 if (!mLastCameraDevice.isEmpty())
                 {
+                    // createCameraControlProperties() stores each mirrored
+                    // property under its bare INDI property name, not
+                    // prefixed by device name - delete by the same key it
+                    // was actually created under.
                     for (const QString &name : CAMERA_CONTROL_PROPERTIES)
-                        deleteOstProperty(mLastCameraDevice + name);
+                        deleteOstProperty(name);
                 }
                 INDI::BaseDevice dp = getDevice(newCamera.toStdString().c_str());
                 if (dp.isValid())
@@ -494,6 +522,59 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
                     }
                 }
                 mLastCameraDevice = newCamera;
+            }
+        }
+
+        // Same principle as the camera block above, for mount/focuser -
+        // previously missing entirely, so switching either one directly
+        // (not through "equipments") left the old device's mirrored
+        // controls stuck in the datastore forever and never mirrored the
+        // new device's.
+        if (mWantMountControls && event.prpkey == "devices" && event.eltkey == "mount")
+        {
+            QString newMount = eltval["value"].toString();
+            if (newMount != mLastMountDevice)
+            {
+                if (!mLastMountDevice.isEmpty())
+                {
+                    for (const QString &name : MOUNT_CONTROL_PROPERTIES)
+                        deleteOstProperty(name);
+                }
+                INDI::BaseDevice dp = getDevice(newMount.toStdString().c_str());
+                if (dp.isValid())
+                {
+                    for (const QString &name : MOUNT_CONTROL_PROPERTIES)
+                    {
+                        INDI::Property p = dp.getProperty(name.toStdString().c_str());
+                        if (p.isValid())
+                            createMountControlProperties(p, name);
+                    }
+                }
+                mLastMountDevice = newMount;
+            }
+        }
+
+        if (mWantFocuserControls && event.prpkey == "devices" && event.eltkey == "focuser")
+        {
+            QString newFocuser = eltval["value"].toString();
+            if (newFocuser != mLastFocuserDevice)
+            {
+                if (!mLastFocuserDevice.isEmpty())
+                {
+                    for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
+                        deleteOstProperty(name);
+                }
+                INDI::BaseDevice dp = getDevice(newFocuser.toStdString().c_str());
+                if (dp.isValid())
+                {
+                    for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
+                    {
+                        INDI::Property p = dp.getProperty(name.toStdString().c_str());
+                        if (p.isValid())
+                            createFocusControlProperties(p, name);
+                    }
+                }
+                mLastFocuserDevice = newFocuser;
             }
         }
 
@@ -2451,10 +2532,18 @@ double IndiModule::getPixelSize(const QString &deviceName)
         if (!connectDevice(deviceName)) return 0;
     }
     INDI::PropertyNumber prop = dp.getNumber("CCD_INFO");
-    float f = prop.findWidgetByName("CCD_PIXEL_SIZE")->getValue();
-    //logDebug("getPixelSize result : %1 %2",{deviceName,f});
-    return f;
-
+    if (!prop.isValid())
+    {
+        logWarning("%1 - %2 has no CCD_INFO yet", {QString("getPixelSize"), deviceName});
+        return 0;
+    }
+    auto *w = prop.findWidgetByName("CCD_PIXEL_SIZE");
+    if (!w)
+    {
+        logWarning("%1 - %2's CCD_INFO has no CCD_PIXEL_SIZE widget", {QString("getPixelSize"), deviceName});
+        return 0;
+    }
+    return w->getValue();
 }
 double IndiModule::getSampling()
 {

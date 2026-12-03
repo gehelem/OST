@@ -112,12 +112,21 @@ Parameters are reached from the module **Parameters** menu and a set can be save
 | **RA integral gain** | Gain on the accumulated RA residual — nulls the steady-state lag against a constant drift. 0 = pure proportional |
 | **DEC integral gain** | Same, for the DEC axis |
 | **Integral clamp (px)** | Anti-windup: magnitude the integral accumulator is clamped to. 0 disables the clamp |
-| **RMS threshold** | Multiplier of the current RMS beyond which a correction is discarded |
 | **RMS drift over x** | Number of frames the RMS is computed over |
 | **Enable pier side reverse** | Automatically reverse the RA/DEC corrections when the pier side differs from calibration |
 | **Dither amplitude (px)** | Maximum random offset applied on a dither |
 | **Max consecutive lost frames** | Skip a guide frame on lost star correlation; abort only after this many in a row |
 | **Hardware timeout (s)** | Abort if the camera or mount stops responding for this long. 0 disables the watchdog |
+
+### DEC guide algorithm
+
+DEC correction can use either a PI integral (the same scheme as RA) or Hysteresis — a low-pass filter on the raw error instead of an accumulator. A PI integral keeps summing the same residual every frame while mechanical DEC backlash is absorbing pulses on a direction reversal (the star hasn't moved yet), then fires that pent-up correction all at once once the gears engage, overshooting; Hysteresis has no accumulator to wind up that way, at the cost of a slower response to a real, lasting drift change.
+
+| Parameter | Description |
+|---|---|
+| **PI (integral)** | Use the DEC integral gain above, same as RA |
+| **Hysteresis** | Use a low-pass filter instead |
+| **Hysteresis factor** | Weight kept from the previous frame's filtered error (PHD2 default: 0.1). Higher is smoother but slower to react to a real drift change; 0 disables the smoothing |
 
 ### Star matching
 
@@ -154,6 +163,14 @@ Parameters are reached from the module **Parameters** menu and a set can be save
 | Parameter | Description |
 |---|---|
 | **SIM: fake meridian flip** | Adds 180° to the calibration angle at guide start (the effect a real flip has on the drift → RA/DEC mapping), so reverse-correction handling can be exercised against the CCD Simulator, which never rotates its own field. Leave OFF in real use |
+
+### Session log
+
+| Parameter | Description |
+|---|---|
+| **Enable** | Write a richer, OST-native session log (JSON Lines) alongside the standard PHD2-format GuideLog: the full parameter set at session start, every mid-session parameter change, detailed per-pulse calibration data, and extra internal state on each guiding frame. Off by default to avoid cluttering the webroot for users who don't need it |
+
+This log is what *Session analysis* below reads for its backlash/integral-windup/calibration advice — the PHD2-format log alone doesn't carry enough detail for that.
 
 ## Calibration values
 
@@ -200,3 +217,19 @@ PHD2-style graph showing, per correction:
 | **Abort** | Immediately stop the current sequence |
 | **Reset calibration** | Clear the saved calibration data |
 | **Dither** | Randomly offset the guiding position by up to *Dither amplitude* |
+
+## Session analysis
+
+A periodic-error spectrum and summary computed on demand from the standard PHD2-format GuideLog, same analysis PHD2 itself offers, independent of the session log above.
+
+| Parameter | Description |
+|---|---|
+| **Max period (fraction of window)** | Periods longer than this fraction of the session's total duration are dropped from the spectrum/top periods — too few cycles fit in the window to trust the estimate |
+
+| Action | Description |
+|---|---|
+| **Analyse** | Runs the analysis on the most recent guide session's log |
+
+Results: frame count, duration, RMS (RA/DEC/total, pixels and arcsec), peak error (RA/DEC), elongation, drift (RA/DEC, px/min), an estimated polar alignment error (arcmin, when the drift is clean enough to derive one), and a table of the top periodic-error periods found (period in seconds, amplitude in arcsec) — a periodic RA error usually points at worm-gear mesh.
+
+If the session log (above) was enabled for that run, additional advice on common guiding problems (backlash, integral windup, calibration issues) is logged as a series of warnings, derived from that richer log rather than the PHD2-format one.

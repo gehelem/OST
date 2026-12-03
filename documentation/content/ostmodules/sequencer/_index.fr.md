@@ -68,6 +68,9 @@ Le séquenceur interagit avec d'autres modules pour la mise au point et le guida
 | **Temps de stabilisation après reprise du guidage (s)** | Délai d'attente en secondes après la reprise du guidage, avant de poursuivre les acquisitions |
 | **Dithering toutes les N poses (0=désactivé)** | Demande un dithering toutes les N images capturées |
 | **Seuil de recalibration RMS (0=désactivé)** | Interrompt l'exposition en cours et déclenche une recalibration du guideur lorsque le RMS maximal pendant cette exposition dépasse cette valeur |
+| **Profil de guidage à charger** | Profil à charger sur le module guideur avant de démarrer le guidage ; laisser vide pour conserver le profil actuellement chargé |
+| **Suspendre le guidage après la fin de la séquence** | Interrompt le guidage sur le module guideur une fois la séquence terminée normalement ; laisser désactivé pour garder le guidage actif |
+| **Suspendre le guidage en cas d'erreur de séquence** | Interrompt le guidage sur le module guideur si la séquence s'arrête sur une erreur ; laisser désactivé pour garder le guidage actif |
 
 ### Paramètres de mise au point
 
@@ -160,3 +163,29 @@ La progression est suivie à la fois en direct (mise à jour pendant l'acquisiti
 |---|---|
 | **Démarrer la séquence** | Démarre l'exécution de la séquence depuis la première ligne |
 | **Interrompre** | Arrête immédiatement la séquence en cours, et propage aussi une demande d'interruption aux instances Guider et Focuser configurées dans *Modules esclaves*, afin d'arrêter également le guidage et une éventuelle mise au point en cours |
+
+## Astuces et dépannage
+
+### Organisation de la séquence
+
+- Regrouper les expositions similaires (toutes celles d'un même filtre, puis le filtre suivant) plutôt que de les alterner, sauf raison particulière de les alterner (rotation de champ, conditions changeantes)
+- Acquérir les darks en fin de session, une fois que la caméra est à une température stable depuis un moment
+
+### Temps de stabilisation du guidage
+
+Un point de départ pour le *Temps de stabilisation après reprise du guidage*, à affiner en observant les premières expositions suivant la reprise du guidage :
+
+- **5-10 s** : une monture typique
+- **15-20 s** : une monture à forte inertie, ou des corrections de guidage agressives
+- **3-5 s** : une monture très stable avec un guidage doux
+
+### Budget temps
+
+La durée totale de la séquence est supérieure à la somme des temps d'exposition — elle inclut aussi le temps de lecture de la caméra, les éventuels changements de filtre, les éventuelles mises au point automatiques, et le temps de stabilisation du guidage après chacune. Minimiser le nombre de changements de filtre (en regroupant les expositions par filtre) réduit cette durée totale.
+
+### Problèmes courants
+
+- **La séquence ne démarre pas** : vérifier que la caméra est connectée, et que le module de mise au point est chargé si la mise au point automatique est activée
+- **La mise au point automatique échoue** : la séquence se met en pause sur erreur — corriger le problème sur le module de mise au point, puis relancer la séquence
+- **Le guidage ne reprend pas** : vérifier que le module de guidage est toujours actif et que l'étoile guide est toujours visible ; ajuster le temps de stabilisation ou recalibrer si nécessaire
+- **Les fichiers ne sont pas enregistrés** : vérifier les permissions du dossier de destination et l'espace disque disponible

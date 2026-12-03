@@ -76,6 +76,19 @@ class Planner : public IndiModule
         void navigatorComplete();
 
         /**
+         * @brief Navigator reported an error (solve/slew failure, alert) while
+         * this line was waiting on it - give up on it like a failed visibility
+         * check, rather than waiting forever
+         */
+        void navigatorFailed(const QString &reason);
+
+        /**
+         * @brief Sequencer reported an error while this line was waiting on
+         * it - same idea as navigatorFailed()
+         */
+        void sequenceFailed(const QString &reason);
+
+        /**
          * @brief Start current planning line: kicks off the visibility check
          */
         void startLine();
@@ -116,6 +129,14 @@ class Planner : public IndiModule
 
         // Waiting for the sequencer's profileduration query answer
         bool mWaitingDuration = false ;
+
+        // Safety net for mWaitingDuration only: a quick metadata query,
+        // unlike mWaitingNavigator (already indirectly bounded - Navigator
+        // has its own slew timeout, and a slave Error signal is already
+        // handled below) or mWaitingSequence (can legitimately run for
+        // hours - no safe fixed cutoff exists for an entire sequence).
+        QTimer *mDurationTimeoutTimer = nullptr;
+        void onDurationTimeout();
 
         // Current line
         int mCurrentLine;

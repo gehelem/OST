@@ -22,6 +22,19 @@
                 "slider":2,
                 "hint":"Maximum number of centering iterations"
             },
+            "maxsolveretries": {
+                "autoupdate":true,
+                "directedit":true,
+                "type": "int",
+                "label": "Max solve retries",
+                "order": "1b",
+                "value":2,
+                "min":0,
+                "max":5,
+                "step":1,
+                "slider":2,
+                "hint":"Number of times to retry capture+solve after a failed solve before giving up (0 = give up immediately, same as before)"
+            },
             "tolerance": {
                 "autoupdate":true,
                 "directedit":true,

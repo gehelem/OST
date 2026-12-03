@@ -6,9 +6,7 @@
 #include <QtSql/QSqlError>
 #include <QMutex>
 #include <QMutexLocker>
-#include <propertytextdumper.h>
 #include <propertyjsondumper.h>
-#include <propertyupdate.h>
 #include <propertyfactory.h>
 #include <lovfactory.h>
 #include <elementupdate.h>
@@ -135,8 +133,6 @@ class Datastore : public QObject
         void saveOstPropertiesToFile(const QString &pFileName);
 
         void deleteOstProperty(const QString &pPropertyName);
-
-        QVariantMap getProfile(void);
 
 
     private slots:

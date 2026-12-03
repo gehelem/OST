@@ -1,5 +1,7 @@
 #include <QtCore>
 #include <cstdio>
+#include <cerrno>
+#include <cstring>
 #include "basemodule.h"
 #include "version.cc"
 #include "model/element/common.h"
@@ -910,6 +912,14 @@ bool Basemodule::giveMeAParms(const QString &level1)
 void Basemodule::atomicSaveJpeg(const QImage &img, const QString &finalPath, int quality)
 {
     const QString tmp = finalPath + ".tmp";
-    if (img.save(tmp, "JPG", quality))
-        ::rename(tmp.toLocal8Bit().constData(), finalPath.toLocal8Bit().constData());
+    if (!img.save(tmp, "JPG", quality))
+    {
+        logError("Basemodule::atomicSaveJpeg - failed to write %1", {tmp});
+        return;
+    }
+    if (::rename(tmp.toLocal8Bit().constData(), finalPath.toLocal8Bit().constData()) != 0)
+    {
+        logError("Basemodule::atomicSaveJpeg - rename to %1 failed (%2)", {finalPath, QString(strerror(errno))});
+        QFile::remove(tmp);
+    }
 }

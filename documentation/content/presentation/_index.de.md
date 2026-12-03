@@ -45,6 +45,11 @@ OST ist in unabhängige Module gegliedert, jedes für eine bestimmte Funktion:
 | **Inspector** | Analyse der optischen Qualität: HFR-Karte, Aberrationskarte, Eckenmosaik |
 | **IndiPanel** | Rohes Kontrollfeld für alle verbundenen INDI-Geräte |
 | **Allsky** | Weitwinkelkamera: Keogramm, Stack, Timelapse und Wetterüberlagerung |
+| **Park Manager** | Automatisierung des Öffnens und Schließens der Sternwarte |
+| **Monitor** | Überwachung und Protokollierung der Sitzungsereignisse |
+| **Stacker** | Stapelt eingehende Bilder live zu einem laufenden akkumulierten Bild |
+| **Dof Assistant** | Erzeugt und führt Dark-/Offset- und Flat-Kalibrierbild-Bibliotheken aus |
+| **Meteo** | Überwacht und stellt beliebige INDI-Geräteeigenschaften über die Zeit dar (typischerweise eine Wetterstation) |
 
 ## Inspirationen
 

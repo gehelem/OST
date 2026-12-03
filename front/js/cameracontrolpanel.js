@@ -42,7 +42,13 @@ const CAMERA_PROPS = [
 export function buildCameraControlsPanel(client, moduleName) {
   const wrap = el("div", { class: "camera-controls-panel" });
   let innerDispose = null;
-  let currentCameraDevice = undefined; // unset, not null - a real first build always runs once
+  // Own sentinel object, not undefined/null: "devices"'s camera element
+  // can itself legitimately be undefined (no camera configured, or this
+  // module never registered a "camera" slot at all) - using undefined
+  // as "not initialized yet" too meant that exact first real update was
+  // silently mistaken for "nothing changed" and never rendered anything.
+  const UNINITIALIZED = {};
+  let currentCameraDevice = UNINITIALIZED;
 
   function buildInner(cameraDevice) {
     if (cameraDevice === currentCameraDevice) return; // "devices" re-emits on any of its elements changing, not just camera

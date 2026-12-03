@@ -210,7 +210,7 @@ PropertyMulti *PropertyFactory::createProperty(const QString &pKey, const QVaria
     }
     if (pData.contains("freevalue"))
     {
-        pProperty->setPostIcon2(pData["freevalue"].toString());
+        pProperty->setFreeValue(pData["freevalue"].toString());
     }
     if (pData.contains("autoupdate"))
     {

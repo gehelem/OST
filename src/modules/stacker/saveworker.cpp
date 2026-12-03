@@ -13,11 +13,13 @@ QVariant SaveWorker::process(const QVariant &item)
 {
     if (mDestinationPath.isEmpty())
     {
+        emit saveFailed(mDestinationPath);
         return QVariant();
     }
 
     if (!item.canConvert<StackerFrame>())
     {
+        emit saveFailed(mDestinationPath);
         return QVariant();
     }
 
@@ -74,7 +76,11 @@ QVariant SaveWorker::process(const QVariant &item)
         emit saveFailed(mDestinationPath);
         return item;
     }
-    ::rename(tempPath.toLocal8Bit().constData(), mDestinationPath.toLocal8Bit().constData());
+    if (::rename(tempPath.toLocal8Bit().constData(), mDestinationPath.toLocal8Bit().constData()) != 0)
+    {
+        emit saveFailed(mDestinationPath);
+        return item;
+    }
 
     emit saveComplete(mDestinationPath);
     return item;
