@@ -135,9 +135,19 @@
 
                 <state id="WaitGuide">
                     <qt:editorinfo geometry="0;-210;-110;-40;220;80" scenegeometry="-300;-210;-520;-250;220;80"/>
-                    <onentry><!--log label="WaitGuide entry"/--></onentry>
-                    <onexit><!--log label="WaitGuide exit"/--></onexit>
-                    <transition event="GuideDone" target="WaitSettle"/>
+                    <onentry>
+                        <!--log label="WaitGuide entry"/-->
+                        <!-- Reached via RMSAlert (not the shared StartGuide event), so
+                             GuideCtrl's own GuiderTimeout (armed in GuideStarting) never
+                             runs alongside it here - this state needs its own. -->
+                        <send id="t_waitguide" event="GuiderTimeout" delay="120s"/>
+                    </onentry>
+                    <onexit>
+                        <!--log label="WaitGuide exit"/-->
+                        <cancel sendid="t_waitguide"/>
+                    </onexit>
+                    <transition event="GuideDone"     target="WaitSettle"/>
+                    <transition event="GuiderTimeout" target="Error"/>
                 </state>
 
                 <!-- WaitSettle: timer-based, 0s → immediate SettleDone.
