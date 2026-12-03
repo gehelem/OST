@@ -1860,6 +1860,7 @@ bool IndiModule::defineMeAsPlanner()
     giveMeAState();
 
     OST::PropertyMulti* pm = getProperty("actions");
+    pm->setRule(OST::SwitchsRule::AtMostOne);
     OST::ElementBool* b = new  OST::ElementBool("start", "Start", "010", "");
     b->setValue(false, false);
     b->setDirectEdit(true);
