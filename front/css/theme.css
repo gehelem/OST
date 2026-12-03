@@ -3,14 +3,16 @@
  * Design language: adapted from ostnoctua's themes.css (glass panels, a
  * cyan "night-vision-friendly" accent, generous use of translucent
  * surfaces) — but re-tuned for a conventional sidebar+content app instead
- * of floating panels over a sky canvas. Three themes: dark (default,
- * cyan accent), light, and "red" (Gilles, 2026-10-05: "identique au
- * sombre, mais avec nuances rouges plutot que vertes" — a real
- * astronomer's night-vision screen, same dark structure as the default
- * theme with every accent-ish color shifted into the red family instead
- * of green/cyan, so as little non-red light as possible reaches the eye
- * during an observing session). Every color used anywhere in UI3 must be
- * one of these variables — no hardcoded colors in component CSS.
+ * of floating panels over a sky canvas. Dark (default, cyan accent) and
+ * light are the two base structures; "red"/"orange"/"yellow"/"blue" are
+ * all the same dark structure as the default theme, only the accent-ish
+ * tokens shifted into their own hue family - "red" started as a real
+ * astronomer's night-vision screen (Gilles, 2026-10-05: "identique au
+ * sombre, mais avec nuances rouges plutot que vertes", so as little
+ * non-red light as possible reaches the eye during an observing
+ * session), the other three just extend the same single-button cycle
+ * with more accent choices. Every color used anywhere in UI3 must be one
+ * of these variables — no hardcoded colors in component CSS.
  */
 
 :root {
@@ -186,4 +188,64 @@
   --border-subtle: rgba(255, 69, 58, 0.08);
   --border-strong: rgba(255, 69, 58, 0.32);
   --border-active: #ff453a;
+}
+
+/* Same dark structure, orange accent instead of red/cyan. */
+[data-theme="orange"] {
+  color-scheme: dark;
+
+  --bg-hover: rgba(255, 138, 61, 0.07);
+  --bg-active: rgba(255, 138, 61, 0.14);
+
+  --accent: #ff8a3d;
+  --accent-rgb: 255, 138, 61;
+  --accent-strong: #ffab73;
+  --accent-dim: rgba(255, 138, 61, 0.45);
+  --accent-subtle: rgba(255, 138, 61, 0.16);
+  --accent-faint: rgba(255, 138, 61, 0.08);
+  --on-accent: #2a1505;
+
+  --border-subtle: rgba(255, 138, 61, 0.08);
+  --border-strong: rgba(255, 138, 61, 0.32);
+  --border-active: #ff8a3d;
+}
+
+/* Same dark structure, yellow accent. */
+[data-theme="yellow"] {
+  color-scheme: dark;
+
+  --bg-hover: rgba(245, 197, 24, 0.07);
+  --bg-active: rgba(245, 197, 24, 0.14);
+
+  --accent: #f5c518;
+  --accent-rgb: 245, 197, 24;
+  --accent-strong: #ffe066;
+  --accent-dim: rgba(245, 197, 24, 0.45);
+  --accent-subtle: rgba(245, 197, 24, 0.16);
+  --accent-faint: rgba(245, 197, 24, 0.08);
+  --on-accent: #2a2305;
+
+  --border-subtle: rgba(245, 197, 24, 0.08);
+  --border-strong: rgba(245, 197, 24, 0.32);
+  --border-active: #f5c518;
+}
+
+/* Same dark structure, blue accent. */
+[data-theme="blue"] {
+  color-scheme: dark;
+
+  --bg-hover: rgba(59, 130, 246, 0.07);
+  --bg-active: rgba(59, 130, 246, 0.14);
+
+  --accent: #3b82f6;
+  --accent-rgb: 59, 130, 246;
+  --accent-strong: #60a5fa;
+  --accent-dim: rgba(59, 130, 246, 0.45);
+  --accent-subtle: rgba(59, 130, 246, 0.16);
+  --accent-faint: rgba(59, 130, 246, 0.08);
+  --on-accent: #071a33;
+
+  --border-subtle: rgba(59, 130, 246, 0.08);
+  --border-strong: rgba(59, 130, 246, 0.32);
+  --border-active: #3b82f6;
 }
