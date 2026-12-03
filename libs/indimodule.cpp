@@ -2489,11 +2489,19 @@ bool IndiModule::defineMeAsNavigator()
     b->setDirectEdit(true);
     b->setValue(false, false);
     pm->addElt(b);
+
+    // Its own group: adding a target to the planner doesn't exclude a
+    // goto the way gototarget/gotosimple/abortnavigator do with each
+    // other, so it can't share their AtMostOne group - same level1
+    // ("Actions") keeps it in the same frontend panel regardless.
+    giveMeAnActionsGroup("planneractions", "Planner", "0001");
+    OST::PropertyMulti* pmPlanner = getProperty("planneractions");
+    pmPlanner->setRule(OST::SwitchsRule::AtMostOne);
     b = new  OST::ElementBool("addtoplanner", "Add to planner", "nav20", "");
     b->setPreIcon("event_upcoming");
     b->setDirectEdit(true);
     b->setValue(false, false);
-    pm->addElt(b);
+    pmPlanner->addElt(b);
 
     OST::PropertyMulti* pmtarget  = getProperty("target");
     OST::ElementString* s = new  OST::ElementString("targetname", "Target name", "nav50", "");

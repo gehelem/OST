@@ -63,6 +63,10 @@ class MODULE_INIT Navigator : public IndiModule
         void SMAlert();
         void updateSearchList(void);
         void slewToSelection(void);
+        // Resets every action button (actions' gototarget/gotosimple/
+        // abortnavigator and planneractions' addtoplanner) regardless of
+        // which one was actually pressed.
+        void resetGotoButtons(void);
         void convertSelection(void);
         void correctOffset(double solvedRA, double solvedDEC);
         bool checkCentering(double solvedRA, double solvedDEC, double targetRA, double targetDEC);
