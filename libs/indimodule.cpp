@@ -2746,9 +2746,17 @@ bool IndiModule::giveMeALocation()
 
 bool IndiModule::giveMeAnActions()
 {
-    if (!getStore().contains("actions"))
+    return giveMeAnActionsGroup("actions", "Actions");
+}
+bool IndiModule::giveMeAnActionsGroup(const QString &key, const QString &label, const QString &order)
+{
+    // Same level1 ("Actions") as giveMeAnActions()'s own "actions" property -
+    // the frontend groups every property sharing a level1 into the same
+    // panel (issue #300), so a module can add further button groups here
+    // under a distinct key without a second bespoke panel.
+    if (!getStore().contains(key))
     {
-        OST::PropertyMulti* pm = new OST::PropertyMulti("actions", "Actions", OST::ReadWrite, "Actions", "", "0000",
+        OST::PropertyMulti* pm = new OST::PropertyMulti(key, label, OST::ReadWrite, "Actions", "", order,
                 false,
                 false);
         createProperty(pm);

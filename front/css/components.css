@@ -367,6 +367,14 @@ input[type="range"]::-moz-range-thumb {
 .property.property-bare { border: 0; background: none; margin: 0; padding: 0; }
 .prop-header { display: flex; align-items: center; gap: 8px; margin-bottom: var(--space-2); }
 .prop-label { font-weight: 600; }
+/* render.js's renderActionsPanel() - issue #300: a module can expose more
+ * than one bool-only "actions"-level1 property (e.g. inspector's capture
+ * buttons vs. its secondary-focuser buttons); this labels each one's own
+ * block inside the single shared panel, same text style as .gds-nav-
+ * group-label but kept separate since it lives in panel content, not the
+ * sidebar, and must stay visible at every viewport width. */
+.actions-group-label { margin: var(--space-2) 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); }
+.actions-group-label:first-child { margin-top: 0; }
 .icon-slots { display: inline-flex; gap: 2px; }
 
 /* Chart.js canvases (templates/guider.js's own drift/guiding charts —
