@@ -312,7 +312,11 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
         }
         if (event.eltkey == "stop" && getBool(event.prpkey, event.eltkey))
         {
-            getEltBool("actions", "loop")->setValue(false, false);
+            // "stop" is guaranteed true->false here (the guard above
+            // requires it currently true), but notify both anyway - a
+            // future 3rd element here shouldn't depend on which one
+            // happens to be the one guaranteed to change.
+            getEltBool("actions", "loop")->setValue(false, true);
             getEltBool("actions", "stop")->setValue(false, true);
             emit Abort();
             mState = "idle";
