@@ -30,8 +30,8 @@
 // / libs/indimodule.cpp's defineMeAsNavigator()/giveMeALocation(): search,
 // results, selectnow, target (targetname/targetra/targetde),
 // gpslocation, gpstime, location, actions (abortnavigator/gototarget/
-// addtoplanner), centeringparams, slaves - plus image/optic/parms, generic
-// to any imager.
+// gotosimple), planneractions (addtoplanner), centeringparams, slaves -
+// plus image/optic/parms, generic to any imager.
 
 import { renderProperty, updateQuickNav, moduleLifecycle, renderActionsPanel, getQuickNavButton } from "../render.js";
 import { el, iconButton } from "../dom.js";
@@ -103,7 +103,8 @@ function drawDayNightBackground(ctx, w, h, sunSamples) {
  * client.subscribe() here), plus two buttons that actually talk to the
  * server: setting target.targetname/targetra/targetde (SV, immediately on
  * selection, so the module's own idea of "the current pick" stays in sync
- * with what's shown here) and firing actions.gototarget/addtoplanner.
+ * with what's shown here) and firing actions.gototarget/
+ * planneractions.addtoplanner.
  *
  * targetra is sent in HOURS (0-24), not degrees — INDI::IEquatorialCoordinates
  * ("Right Ascension in Hours (0 to 24)", libastro.h) is what navigator.cpp's
@@ -230,8 +231,9 @@ function buildSelectionPanel(client, moduleName, getEngine, getSimTime, setSimTi
   // One "add to planner" per mosaic tile (Gilles, 2026-10-21: "pour chacun
   // de ces centres il faut envoyer un ordre 'add to planner' avec le nom
   // de l'objet avec un suffixe, et les bonnes coordonnees") - same
-  // target.targetname/targetra/targetde + actions.addtoplanner round trip
-  // the generic "Add to planner" button uses for a single object, just
+  // target.targetname/targetra/targetde + planneractions.addtoplanner
+  // round trip the generic "Add to planner" button uses for a single
+  // object, just
   // repeated once per (row,col) with that tile's own centre
   // (mosaicTileCenterRaDec(), pure RA/Dec tangent-plane geometry - no
   // observer/date/live view involved, unlike the dome's own preview
@@ -262,7 +264,7 @@ function buildSelectionPanel(client, moduleName, getEngine, getSimTime, setSimTi
           client.setValue(moduleName, "target", "targetname", tileName);
           client.setValue(moduleName, "target", "targetra", ra / 15); // degrees -> hours, see onSelect()'s own comment
           client.setValue(moduleName, "target", "targetde", dec);
-          client.setValue(moduleName, "actions", "addtoplanner", true);
+          client.setValue(moduleName, "planneractions", "addtoplanner", true);
         }
       }
     });

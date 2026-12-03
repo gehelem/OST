@@ -2067,10 +2067,10 @@ void Guider::SMAbort()
     closeSessionLog();
     disarmWatchdog();
     _expectingFrame = false;
-    getEltBool("actions", "calibrate")->setValue(false, false);
-    getEltBool("actions", "abortguider")->setValue(false, false);
-    getEltBool("actions", "guide")->setValue(false, false);
-    getEltBool("actions", "resetcalibration")->setValue(false, false);
+    getEltBool("actions", "calibrate")->setValue(false, true);
+    getEltBool("actions", "abortguider")->setValue(false, true);
+    getEltBool("actions", "guide")->setValue(false, true);
+    getEltBool("actions", "resetcalibration")->setValue(false, true);
     getEltBool("actions", "abortguider")->setValue(true, true);
     // Whatever triggered this abort (lost star correlation, calibration
     // failure...) may have just set Error moments ago - don't stamp over

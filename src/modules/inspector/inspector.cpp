@@ -74,7 +74,7 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     defineMeAsImager();
 
     OST::PropertyMulti *pm = getProperty("actions");
-    pm->setRule(OST::SwitchsRule::Any);
+    pm->setRule(OST::SwitchsRule::AtMostOne);
 
     // Capture drivers.
     OST::ElementBool *b = new OST::ElementBool("shoot", "Shoot", "10", "");
@@ -103,22 +103,31 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     // The non-exclusive "inspector" / "collimator" analysis selectors live in
     // their own persistent "analysistype" property (see inspector.json), not here.
 
-    // Focuser helpers -- manual defocus for the collimation workflow.
-    b = new OST::ElementBool("sethome", "Set home", "65", "");
-    b->setDirectEdit(true);
-    pm->addElt(b);
+    // Focuser helpers -- manual defocus for the collimation workflow. A
+    // separate property (issue #300): these buttons are driven independently
+    // from the capture ones above (a focuser move can run while a capture
+    // loop is active, and vice versa), so they can't share one AtMostOne
+    // group with them - same level1 ("Actions") keeps them in the same
+    // frontend panel regardless.
+    giveMeAnActionsGroup("focuseractions", "Focuser", "0001");
+    OST::PropertyMulti *pmFocuser = getProperty("focuseractions");
+    pmFocuser->setRule(OST::SwitchsRule::AtMostOne);
 
-    b = new OST::ElementBool("gohome", "Go home", "70", "");
+    b = new OST::ElementBool("sethome", "Set home", "10", "");
     b->setDirectEdit(true);
-    pm->addElt(b);
+    pmFocuser->addElt(b);
 
-    b = new OST::ElementBool("gointra", "Go intra", "80", "");
+    b = new OST::ElementBool("gohome", "Go home", "20", "");
     b->setDirectEdit(true);
-    pm->addElt(b);
+    pmFocuser->addElt(b);
 
-    b = new OST::ElementBool("goextra", "Go extra", "90", "");
+    b = new OST::ElementBool("gointra", "Go intra", "30", "");
     b->setDirectEdit(true);
-    pm->addElt(b);
+    pmFocuser->addElt(b);
+
+    b = new OST::ElementBool("goextra", "Go extra", "40", "");
+    b->setDirectEdit(true);
+    pmFocuser->addElt(b);
 
     // "analysis" (HFR corner diagram display, OnSucessSEP()'s SEP/star
     // path) and "collimanalysis" (analyzeFrame()'s OpenCV donut pipeline)
@@ -303,7 +312,11 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
         }
         if (event.eltkey == "stop" && getBool(event.prpkey, event.eltkey))
         {
-            getEltBool("actions", "loop")->setValue(false, false);
+            // "stop" is guaranteed true->false here (the guard above
+            // requires it currently true), but notify both anyway - a
+            // future 3rd element here shouldn't depend on which one
+            // happens to be the one guaranteed to change.
+            getEltBool("actions", "loop")->setValue(false, true);
             getEltBool("actions", "stop")->setValue(false, true);
             emit Abort();
             mState = "idle";
@@ -317,6 +330,10 @@ void Inspector::onExternalEvent(OST::ExtEvent event)
             // (see IndiModule::releaseSolver()).
             releaseSolver();
         }
+    }
+
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "focuseractions")
+    {
         if (event.eltkey == "sethome" && getBool(event.prpkey, event.eltkey))
         {
             getEltBool(event.prpkey, event.eltkey)->setValue(true, true);
@@ -396,8 +413,8 @@ void Inspector::onUpdateProperty(INDI::Property property)
             {
                 if (mFocuserButton.isEmpty())
                     return;
-                getEltBool("actions", mFocuserButton)->setValue(false, true);
-                getProperty("actions")->setState(st == IPS_OK ? OST::Ok : OST::Error, true);
+                getEltBool("focuseractions", mFocuserButton)->setValue(false, true);
+                getProperty("focuseractions")->setState(st == IPS_OK ? OST::Ok : OST::Error, true);
                 mFocuserButton.clear();
             });
         }

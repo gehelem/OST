@@ -1860,6 +1860,7 @@ bool IndiModule::defineMeAsPlanner()
     giveMeAState();
 
     OST::PropertyMulti* pm = getProperty("actions");
+    pm->setRule(OST::SwitchsRule::AtMostOne);
     OST::ElementBool* b = new  OST::ElementBool("start", "Start", "010", "");
     b->setValue(false, false);
     b->setDirectEdit(true);
@@ -2489,11 +2490,19 @@ bool IndiModule::defineMeAsNavigator()
     b->setDirectEdit(true);
     b->setValue(false, false);
     pm->addElt(b);
+
+    // Its own group: adding a target to the planner doesn't exclude a
+    // goto the way gototarget/gotosimple/abortnavigator do with each
+    // other, so it can't share their AtMostOne group - same level1
+    // ("Actions") keeps it in the same frontend panel regardless.
+    giveMeAnActionsGroup("planneractions", "Planner", "0001");
+    OST::PropertyMulti* pmPlanner = getProperty("planneractions");
+    pmPlanner->setRule(OST::SwitchsRule::AtMostOne);
     b = new  OST::ElementBool("addtoplanner", "Add to planner", "nav20", "");
     b->setPreIcon("event_upcoming");
     b->setDirectEdit(true);
     b->setValue(false, false);
-    pm->addElt(b);
+    pmPlanner->addElt(b);
 
     OST::PropertyMulti* pmtarget  = getProperty("target");
     OST::ElementString* s = new  OST::ElementString("targetname", "Target name", "nav50", "");
@@ -2746,9 +2755,17 @@ bool IndiModule::giveMeALocation()
 
 bool IndiModule::giveMeAnActions()
 {
-    if (!getStore().contains("actions"))
+    return giveMeAnActionsGroup("actions", "Actions");
+}
+bool IndiModule::giveMeAnActionsGroup(const QString &key, const QString &label, const QString &order)
+{
+    // Same level1 ("Actions") as giveMeAnActions()'s own "actions" property -
+    // the frontend groups every property sharing a level1 into the same
+    // panel (issue #300), so a module can add further button groups here
+    // under a distinct key without a second bespoke panel.
+    if (!getStore().contains(key))
     {
-        OST::PropertyMulti* pm = new OST::PropertyMulti("actions", "Actions", OST::ReadWrite, "Actions", "", "0000",
+        OST::PropertyMulti* pm = new OST::PropertyMulti(key, label, OST::ReadWrite, "Actions", "", order,
                 false,
                 false);
         createProperty(pm);

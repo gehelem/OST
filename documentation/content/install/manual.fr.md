@@ -7,7 +7,7 @@ description: "Procédure manuelle complète, chaque option expliquée, pour gard
 {{% notice style="info" title="Page en cours de réécriture" %}}
 Cette page est en cours de réécriture en une procédure manuelle
 unique et détaillée, couvrant tous les systèmes supportés et chaque
-choix qu'`ostserver-setup.sh` fait automatiquement à votre place
+choix qu'`ostserver.sh` fait automatiquement à votre place
 (source du paquet, drivers INDI, câblage nginx et systemd...), pour
 qui veut personnaliser sa configuration plutôt que d'utiliser le
 script. En attendant, voir les procédures manuelles existantes,

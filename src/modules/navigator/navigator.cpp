@@ -170,15 +170,15 @@ void Navigator::onExternalEvent(OST::ExtEvent event)
                 mWaitingSlew = false;
                 mSlewTimeoutTimer->stop();
                 getProperty(event.prpkey)->setState(OST::Ok, true);
-                // Momentary action, and cancels any in-flight goto too -
-                // same reset-both-buttons pattern as OnSucessSolve()'s own
-                // completion handling further down.
-                getEltBool("actions", "gototarget")->setValue(false, false);
-                getEltBool("actions", "gotosimple")->setValue(false, false);
+                // Momentary action, and cancels any in-flight goto too.
+                resetGotoButtons();
                 enableMountControls();
-                getEltBool("actions", "abortnavigator")->setValue(false, true);
             }
         }
+    }
+
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "planneractions")
+    {
         if (event.eltkey == "addtoplanner" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
@@ -546,9 +546,8 @@ void Navigator::onUpdateProperty(INDI::Property property)
                 logError("Slew failed - mount reported an error");
                 getProperty("actions")->setState(OST::Error, true);
                 setStateEvent(OST::Error, "error", "slewfailed", "Slew failed");
-                getEltBool("actions", simple ? "gotosimple" : "gototarget")->setValue(false, false);
+                resetGotoButtons();
                 enableMountControls();
-                getEltBool("actions", "abortnavigator")->setValue(false, true);
                 mState = "idle";
             }
             else if (simple)
@@ -556,9 +555,8 @@ void Navigator::onUpdateProperty(INDI::Property property)
                 logInfo("Slew finished (no centering requested)");
                 getProperty("actions")->setState(OST::Ok, true);
                 setStateEvent(OST::Ok, "ready", "navigatordone", "Navigator done");
-                getEltBool("actions", "gotosimple")->setValue(false, false);
+                resetGotoButtons();
                 enableMountControls();
-                getEltBool("actions", "abortnavigator")->setValue(false, false);
                 mState = "idle";
             }
             else
@@ -614,17 +612,15 @@ void Navigator::doCapture()
     // Issue #287 - `emit abort()` here resolved to the global C abort()
     // (<cstdlib>, not a Qt signal - neither Navigator nor IndiModule
     // declares one), killing the whole ostserver process on a plain
-    // capture failure. Replaced with the same error-state + gototarget/
-    // abortnavigator reset pattern every other failure path in this file
-    // uses (OnFailSolve()'s own comment).
+    // capture failure. Replaced with the same error-state + button-reset
+    // pattern every other failure path in this file uses.
     if (!setFocalLengthAndDiameter())
     {
         logError("Invalid optic focal length/diameter - capture aborted");
         getProperty("actions")->setState(OST::Error, true);
         setStateEvent(OST::Error, "error", "badopticparams", "Invalid optic parameters");
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         mCurrentIteration = 0;
         return;
@@ -635,9 +631,8 @@ void Navigator::doCapture()
         logError("Capture request failed - centering aborted");
         getProperty("actions")->setState(OST::Error, true);
         setStateEvent(OST::Error, "error", "capturefailed", "Capture request failed");
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         mCurrentIteration = 0;
         return;
@@ -723,9 +718,8 @@ void Navigator::OnFailSolve()
     setStateEvent(OST::Error, "error", "solverfailed", "Solver failed");
     // Issue #237 - same reset OnSucessSolve()'s own success path does
     // further down: an error path left these buttons stuck instead.
-    getEltBool("actions", "gototarget")->setValue(false, false);
+    resetGotoButtons();
     enableMountControls();
-    getEltBool("actions", "abortnavigator")->setValue(false, true);
     mState = "idle";
     mCurrentIteration = 0;
     mSolveRetryCount = 0;
@@ -739,9 +733,8 @@ void Navigator::OnSlewTimeout()
     logError("Slew timed out after %1 ms - mount never reported it finished", {kSlewTimeoutMs});
     getProperty("actions")->setState(OST::Error, true);
     setStateEvent(OST::Error, "error", "slewtimeout", "Slew timed out");
-    getEltBool("actions", simple ? "gotosimple" : "gototarget")->setValue(false, false);
+    resetGotoButtons();
     enableMountControls();
-    getEltBool("actions", "abortnavigator")->setValue(false, true);
     mState = "idle";
     mCurrentIteration = 0;
     mSolveRetryCount = 0;
@@ -797,10 +790,8 @@ void Navigator::OnSucessSolve()
                 .arg(mCurrentIteration));
         getProperty("actions")->setState(OST::Ok, true);
         setStateEvent(OST::Ok, "ready", "navigatordone", "Navigator done");
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, false);
-        getEltBool("actions", "addtoplanner")->setValue(false, true);
         syncMountIfNeeded(solvedRA, solvedDEC);
         mState = "idle";
         mCurrentIteration = 0;
@@ -816,9 +807,8 @@ void Navigator::OnSucessSolve()
         setStateEvent(OST::Error, "error", "navigatorfailed", "Navigator failed");
         // Issue #237 - same reset as the success path and the solver-
         // failed path above.
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         mCurrentIteration = 0;
         return;
@@ -870,12 +860,18 @@ void Navigator::updateSearchList(void)
     }
 
 }
+void Navigator::resetGotoButtons(void)
+{
+    // setValue() only emits when the value actually changes - notify on
+    // every call here instead of a single designated one, so whichever
+    // button was really pressed still gets pushed to clients.
+    getEltBool("actions", "gototarget")->setValue(false, true);
+    getEltBool("actions", "gotosimple")->setValue(false, true);
+    getEltBool("actions", "abortnavigator")->setValue(false, true);
+    getEltBool("planneractions", "addtoplanner")->setValue(false, true);
+}
 void Navigator::slewToSelection(void)
 {
-    // Issue #297 - shared between gototarget (mState "running") and
-    // gotosimple (mState "slewing") - each error exit below resets
-    // whichever of the two was actually pressed.
-    QString goBtn = (mState == "slewing") ? "gotosimple" : "gototarget";
     QString mount = getString("devices", "mount");
     QString cam  = getString("devices", "camera");
     INDI::BaseDevice dp = getDevice(mount.toStdString().c_str());
@@ -886,9 +882,8 @@ void Navigator::slewToSelection(void)
         // Issue #237 - same reset as every other terminal path in this
         // file: without it, a goto that fails here before ever reaching
         // a solve leaves gototarget stuck true forever.
-        getEltBool("actions", goBtn)->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
@@ -897,9 +892,8 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - unable to find %1/EQUATORIAL_EOD_COORD property. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
-        getEltBool("actions", goBtn)->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
@@ -909,9 +903,8 @@ void Navigator::slewToSelection(void)
     {
         logError("Error - %1/EQUATORIAL_EOD_COORD missing RA/DEC widget. Aborting.", {mount});
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
-        getEltBool("actions", goBtn)->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
@@ -1109,9 +1102,8 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
         // Issue #237 - same reset as every other terminal path in this
         // file: without it, a correction that fails here mid-centering-loop
         // leaves gototarget stuck true forever.
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
@@ -1121,9 +1113,8 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
     {
         logError("Error - unable to find mount coordinates for correction.");
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }
@@ -1134,9 +1125,8 @@ void Navigator::correctOffset(double solvedRA, double solvedDEC)
     {
         logError("Error - mount EQUATORIAL_EOD_COORD missing RA/DEC widget for correction.");
         setStateEvent(OST::Error, "error", "devicefailed", "Device failed");
-        getEltBool("actions", "gototarget")->setValue(false, false);
+        resetGotoButtons();
         enableMountControls();
-        getEltBool("actions", "abortnavigator")->setValue(false, true);
         mState = "idle";
         return;
     }

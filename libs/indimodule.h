@@ -338,6 +338,7 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         bool giveMeAnEquipment();
         bool giveMeALocation();
         bool giveMeAnActions();
+        bool giveMeAnActionsGroup(const QString &key, const QString &label, const QString &order = "0000");
         bool giveMeATarget();
         // Opt-in (issue #284): mirrors a fixed list of mount-related INDI
         // switch properties (direction, park/unpark, go-home, slew rate,

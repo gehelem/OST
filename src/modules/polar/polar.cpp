@@ -28,13 +28,11 @@ Polar::Polar(QString name, QString label, QString profile, QVariantMap available
     giveMeAParms("exposure");
     defineMeAsImager();
 
+    getProperty("actions")->setRule(OST::SwitchsRule::AtMostOne);
     auto* b = new OST::ElementBool("start", "Start", "0", "");
     b->setDirectEdit(true);
     getProperty("actions")->addElt( b);
     b = new OST::ElementBool("abort", "Abort", "2", "");
-    b->setDirectEdit(true);
-    getProperty("actions")->addElt( b);
-    b = new OST::ElementBool("test", "Test", "4", "");
     b->setDirectEdit(true);
     getProperty("actions")->addElt( b);
 
@@ -86,14 +84,6 @@ void Polar::onExternalEvent(OST::ExtEvent event)
             {
                 setStateEvent(OST::Ok, "idle", "abort", "polar alignment aborted");
                 emit Abort();
-            }
-        }
-        if (event.eltkey == "test" && getBool(event.prpkey, event.eltkey))
-        {
-            if (getEltBool(event.prpkey, event.eltkey)->setValue(true, true))
-            {
-                setStateEvent(OST::Busy, "testing", "test", "polar alignment test started");
-                SMComputeFinal();
             }
         }
     }
@@ -938,5 +928,10 @@ void Polar::SMAbort()
     getEltLight("states", "shooting")->setValue(OST::Idle, false);
     getEltLight("states", "solving")->setValue(OST::Idle, false);
     getEltLight("states", "compute")->setValue(OST::Idle, true);
-
+    resetActionButtons();
+}
+void Polar::resetActionButtons()
+{
+    getEltBool("actions", "start")->setValue(false, true);
+    getEltBool("actions", "abort")->setValue(false, true);
 }

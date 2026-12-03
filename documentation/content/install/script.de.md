@@ -10,7 +10,7 @@ für Sie. Folgen Sie einfach den drei Schritten unten, in der angegebenen
 Reihenfolge.
 {{% /notice %}}
 
-Ein einziges Skript, `ostserver-setup.sh`, installiert alles Nötige auf
+Ein einziges Skript, `ostserver.sh`, installiert alles Nötige auf
 einer Maschine: das OST-Backend, die Weboberfläche, nginx, INDI,
 `astrometry.net` und die Dokumentation, die Sie gerade lesen. Es deckt
 jedes unterstützte System ab, und dasselbe Skript übernimmt später auch
@@ -54,11 +54,11 @@ Kopieren Sie den folgenden Befehl, fügen Sie ihn ins Terminal ein und
 drücken Sie Enter:
 
 ```bash
-wget https://gitlab.ostserver.fr/ost/ostserver/-/raw/main/ostserver-setup.sh
+wget https://documentation.ostserver.fr/ostserver.sh
 ```
 
 Wenn es funktioniert, passiert auf dem Bildschirm nichts — das ist
-normal. Eine neue Datei, `ostserver-setup.sh`, befindet sich jetzt in
+normal. Eine neue Datei, `ostserver.sh`, befindet sich jetzt in
 Ihrem aktuellen Ordner.
 
 ---
@@ -66,8 +66,8 @@ Ihrem aktuellen Ordner.
 ## 3. Skript ausführen
 
 ```bash
-chmod +x ostserver-setup.sh
-./ostserver-setup.sh
+chmod +x ostserver.sh
+./ostserver.sh
 ```
 
 Das Skript erledigt dann alles von selbst. Ein paar Dinge, mit denen
@@ -145,7 +145,7 @@ erneut jede Frage zu stellen — das Einzige, was es erneut fragt, ist,
 ob Sie weitere `astrometry.net`-Indexdateien hinzufügen möchten.
 
 ```bash
-./ostserver-setup.sh
+./ostserver.sh
 ```
 
 Wenn Sie die Datei nicht mehr haben, laden Sie sie erneut genauso wie

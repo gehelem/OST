@@ -128,9 +128,6 @@ void Allsky::onExternalEvent(OST::ExtEvent event)
         }
         if (event.eltkey == "abort")
         {
-            enableParms(true);
-            getProperty("actions")->setState(OST::Ok, true);
-            setStateEvent(OST::Ok, "idle", "abort", "allsky capture aborted");
             stopLoop();
         }
     }
@@ -255,6 +252,8 @@ void Allsky::startLoop()
     {
         getProperty("actions")->setState(OST::Error, true);
         mIsLooping = false;
+        enableParms(true);
+        getProperty("actions")->setElt("abort", true, true);
         return;
     }
 
@@ -263,6 +262,8 @@ void Allsky::startLoop()
     {
         getProperty("actions")->setState(OST::Error, true);
         mIsLooping = false;
+        enableParms(true);
+        getProperty("actions")->setElt("abort", true, true);
         return;
     }
 
@@ -298,7 +299,10 @@ void Allsky::stopLoop()
     }
 
     startTimelapseBatch();
+    enableParms(true);
+    getProperty("actions")->setElt("abort", true, true);
     getProperty("actions")->setState(OST::Ok, true);
+    setStateEvent(OST::Ok, "idle", "abort", "allsky capture aborted");
 }
 void Allsky::startTimelapseBatch()
 {

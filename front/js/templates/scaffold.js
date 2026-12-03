@@ -162,7 +162,10 @@ export function buildScaffoldTemplate(panelSpecs, imagePos, opts) {
       }
       renderActionsPanel(client, moduleName, mod, track, quickNavEntries, undefined, { node: foldedNodes });
 
-      const known = new Set(["actions", "image"]);
+      // "actions" plus any further level1="Actions" group (issue #300) -
+      // renderActionsPanel() above already surfaces every one of them, so
+      // none of them should also land in the "Other" catch-all below.
+      const known = new Set(["image", ...Object.keys(mod.properties).filter((n) => mod.properties[n].level1 === "Actions")]);
       for (const spec of panelSpecs) {
         known.add(spec.id);
         for (const extra of spec.extra || []) known.add(extra);

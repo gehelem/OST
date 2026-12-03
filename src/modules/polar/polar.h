@@ -139,6 +139,7 @@ class MODULE_INIT Polar : public IndiModule
         void SMRequestFrameReset();
         void SMRequestMove();
         void SMAbort();
+        void resetActionButtons();
 };
 
 extern "C" MODULE_INIT Polar *initialize(QString name, QString label, QString profile,

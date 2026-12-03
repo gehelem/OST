@@ -99,6 +99,7 @@ export function createClient() {
     connect: (url, opts) => connection.connect(url, opts),
     disconnect: () => connection.disconnect(),
     onStatus: (fn) => connection.onStatus(fn),
+    onSendFailed: (fn) => connection.onSendFailed(fn),
 
     // data access — the structural rule: subscribe to the narrowest topic
     // that covers what you render (see datastore.js's module doc comment).

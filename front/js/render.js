@@ -130,16 +130,25 @@ export function moduleLifecycle(client, moduleName, build, extraDispose) {
 
 /**
  * The "actions" panel (the module's own bool-only command buttons) + its
- * quicknav entry - a no-op if the module has no `actions` property. The
- * quicknav button itself is icon-only (views.js's renderQuickNav() own
- * `iconOnly` field) - Gilles, 2026-10-03: "Fenetre action (deja
- * existante): bouton = juste une icone 'dashboard_customize'", but after
- * seeing "dashboard" (tried first, for a since-fixed font-gap reason - see
- * base.css's header comment) he actually wanted something else regardless
- * of availability: "je veux un truc qui symbolise des boutons multiples" -
- * "apps" (the classic multi-square grid) is a deliberate choice, not a
- * stand-in for "dashboard_customize" (which does resolve fine now). The
- * panel's own title bar is unaffected, it keeps its normal text label.
+ * quicknav entry - a no-op if the module has no property with level1
+ * "Actions". The quicknav button itself is icon-only (views.js's
+ * renderQuickNav() own `iconOnly` field) - Gilles, 2026-10-03: "Fenetre
+ * action (deja existante): bouton = juste une icone 'dashboard_customize'",
+ * but after seeing "dashboard" (tried first, for a since-fixed font-gap
+ * reason - see base.css's header comment) he actually wanted something
+ * else regardless of availability: "je veux un truc qui symbolise des
+ * boutons multiples" - "apps" (the classic multi-square grid) is a
+ * deliberate choice, not a stand-in for "dashboard_customize" (which does
+ * resolve fine now). The panel's own title bar is unaffected, it keeps its
+ * normal text label.
+ *
+ * Issue #300 - a module can have more than one bool-only group here (e.g.
+ * inspector's capture buttons and its focuser-move buttons can't share one
+ * AtMostOne button-exclusivity group since they run independently of each
+ * other) - every property sharing level1 "Actions" gets its own
+ * button block in this one panel, ordered the same way buildLayout() above
+ * orders level1/level2, with a small label over each block once there is
+ * more than one (nothing to tell apart otherwise).
  *
  * `extra` lets a template fold its own module-specific content into this
  * same panel instead of keeping it in a separate one (Gilles, 2026-10-22,
@@ -150,17 +159,25 @@ export function moduleLifecycle(client, moduleName, build, extraDispose) {
  *     render below, because the caller's own `node` already exposes that
  *     same command through a richer control (e.g. navigator.js's
  *     "addtoplanner" goes through a Sequencer-profile picker there, not a
- *     bare toggle).
+ *     bare toggle). Applies across every block, not just the first one -
+ *     element names are unique per module regardless of which property
+ *     they live in.
  *   - node: appended right after the generic buttons, before the last-log
  *     line footer - a single node, or an array of them (each in its own
  *     slot, in order) when more than one piece of content is folded in.
  */
 export function renderActionsPanel(client, moduleName, mod, track, quickNavEntries, pos, extra) {
-  if (!("actions" in mod.properties)) return;
+  const groups = Object.entries(mod.properties)
+    .filter(([, prop]) => prop.level1 === "Actions")
+    .sort((a, b) => (String(a[1].order || "0") > String(b[1].order || "0") ? 1 : -1));
+  if (!groups.length) return;
   const p = { x: 20, y: 210, w: 300, ...pos };
-  const label = mod.properties.actions.label || t("common.actions");
+  const label = groups[0][1].label || t("common.actions");
   const b = Panels.make({ id: "actions", title: label, x: p.x, y: p.y, w: p.w });
-  b.appendChild(track(renderProperty(client, moduleName, "actions", { framed: false, excludeElements: extra && extra.excludeElements })));
+  for (const [name, prop] of groups) {
+    if (groups.length > 1) b.appendChild(el("div", { class: "actions-group-label", text: prop.label || name }));
+    b.appendChild(track(renderProperty(client, moduleName, name, { framed: false, excludeElements: extra && extra.excludeElements })));
+  }
   // Right under the buttons that drive it, same spot for every module
   // that has it (issue #276's generic per-module exposure watchdog) -
   // folded in here rather than per-template so it needs adding only

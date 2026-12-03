@@ -9,7 +9,7 @@
 # install, then remembers that choice in /etc/ost/ost-install.conf so a
 # second run becomes an update instead of asking everything again.
 #
-# Not meant to be downloaded/kept by users directly - ostserver-setup.sh
+# Not meant to be downloaded/kept by users directly - ostserver.sh
 # fetches this file fresh from main on every run, so whatever lands here
 # is live the moment it's on main.
 #

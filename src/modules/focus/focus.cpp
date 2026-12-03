@@ -295,8 +295,8 @@ void Focus::SMAbort()
     }
 
     pMachine->stop();
-    getEltBool("actions", "autofocus")->setValue(false, false);
-    getEltBool("actions", "backlashestimation")->setValue(false, false);
+    getEltBool("actions", "autofocus")->setValue(false, true);
+    getEltBool("actions", "backlashestimation")->setValue(false, true);
     getEltBool("actions", "abortfocus")->setValue(false, true);
     if (_backlashEstimationRunning)
     {
