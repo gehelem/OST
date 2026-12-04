@@ -11,16 +11,30 @@ permissions:
 
 env:
   BUILD_TYPE: Release
-  DEB_RUNTIME: ostserver_latest_2604_amd64.deb
-  DEB_DEV: ostserver-dev_latest_2604_amd64.deb
 
 jobs:
   build:
-    # Minimal presence build. Runs inside a plain ubuntu:26.04 container (not the
-    # amd64v3 hosted runner) so ppa:mutlaqja/ppa - which only publishes amd64 -
-    # resolves normally, exactly like a real install. Full matrix is on GitLab.
-    runs-on: ubuntu-latest
+    # Minimal presence build: amd64 + arm64, Ubuntu 26.04 only (full matrix
+    # is on GitLab). Both legs run inside a plain ubuntu:26.04 container
+    # rather than directly on the hosted runner, so apt/add-apt-repository
+    # see a stock Ubuntu system (not whatever extra tooling/ABI the runner
+    # image itself carries) - docker resolves ubuntu:26.04 to the matching
+    # arch automatically, amd64 or arm64. ppa:mutlaqja/ppa (libindi-dev)
+    # publishes both architectures for resolute, confirmed against its
+    # Packages index.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-26.04-arm   # public preview label
+    runs-on: ${{ matrix.runner }}
     container: ubuntu:26.04
+    env:
+      DEB_RUNTIME: ostserver_latest_2604_${{ matrix.arch }}.deb
+      DEB_DEV: ostserver-dev_latest_2604_${{ matrix.arch }}.deb
     steps:
       - name: Base tools
         run: |
@@ -72,20 +86,40 @@ jobs:
       - name: Package
         run: |
           cd build
-          cpack -G DEB -D CPACK_DEBIAN_PACKAGE_ARCHITECTURE=amd64
+          cpack -G DEB -D CPACK_DEBIAN_PACKAGE_ARCHITECTURE=${{ matrix.arch }}
           cp "$(ls ostserver_*.deb | head -1)" "$DEB_RUNTIME"
           cp "$(ls ostserver-dev_*.deb | head -1)" "$DEB_DEV"
           dpkg-deb -f "$DEB_RUNTIME" Package Version Architecture
           ls -l "$DEB_RUNTIME" "$DEB_DEV"
 
-      - name: Release "latest"
+      - name: Upload package artifacts
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: debs-${{ matrix.arch }}
+          path: |
+            build/${{ env.DEB_RUNTIME }}
+            build/${{ env.DEB_DEV }}
+          retention-days: 1
+
+  release:
+    # Separate job so both matrix legs land in the same "latest" release
+    # without racing each other to create/update it.
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: debs-*
+          path: debs
+          merge-multiple: true
+
+      - name: Release "latest"
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: latest
           prerelease: true
-          body: "Rolling build of the default branch. Ubuntu 26.04 only - see GitLab for the full set."
-          files: |
-            build/${{ env.DEB_RUNTIME }}
-            build/${{ env.DEB_DEV }}
+          body: "Rolling build of the default branch. Ubuntu 26.04 only (amd64 + arm64) - see GitLab for the full set."
+          files: debs/*
