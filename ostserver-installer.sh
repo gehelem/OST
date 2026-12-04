@@ -70,6 +70,7 @@ t()
 
 GITLAB_API="https://gitlab.ostserver.fr/api/v4/projects/1"
 GENERIC_REGISTRY="${GITLAB_API}/packages/generic"
+GITLAB_RAW="https://gitlab.ostserver.fr/ost/ostserver/-/raw/main"
 STATE_DIR="/etc/ost"
 STATE_FILE="${STATE_DIR}/ost-install.conf"
 
@@ -300,6 +301,13 @@ declare -A MSG_installing_indi_drivers=(
     [de]="INDI-Treiber von Drittanbietern werden installiert..."
     [es]="Instalando drivers INDI de terceros..."
     [it]="Installazione dei driver INDI di terze parti in corso..."
+)
+declare -A MSG_fixing_qhy_fxload=(
+    [en]="Replacing fxload with an FX3-capable build (needed for QHY's USB3 cameras)..."
+    [fr]="Remplacement de fxload par une version gérant le FX3 (nécessaire pour les caméras USB3 de QHY)..."
+    [de]="fxload wird durch eine FX3-fähige Version ersetzt (für QHYs USB3-Kameras erforderlich)..."
+    [es]="Sustituyendo fxload por una versión compatible con FX3 (necesaria para las cámaras USB3 de QHY)..."
+    [it]="Sostituzione di fxload con una versione compatibile FX3 (necessaria per le camere USB3 di QHY)..."
 )
 declare -A MSG_building_aur_pkg=(
     [en]="Building {pkg} from AUR (compiles real code, can take a while)..."
@@ -922,12 +930,33 @@ check_arch_jack2_conflict()
     fi
 }
 
+# Ubuntu/Debian's own fxload package is a 2008-era build with no real
+# FX3 support - QHY's USB3 camera generation (QHY5III, QHY600...) stays
+# stuck in bootloader mode ("Cypress WestBridge" in lsusb) with it.
+# indi-qhy's own udev rule (85-qhyccd.rules, shipped by
+# indi-3rdparty-drivers) calls the hardcoded /sbin/fxload, so replacing
+# that one binary is enough - no udev rule changes needed. Built from
+# libusb's own examples/fxload.c (GPL-2.0-or-later), see fxload/README.md
+# in this repo for the exact source commit and build flags. Arch already
+# gets a working fxload from the AUR (its own build, same libusb source)
+# as part of install_indi_drivers()'s own loop below - not affected.
+install_qhy_fxload_fix()
+{
+    echo "$(t fixing_qhy_fxload)"
+    local tmp
+    tmp="$(mktemp)"
+    wget -q --output-document="${tmp}" "${GITLAB_RAW}/fxload/fxload-${ARCH}"
+    sudo install -o root -g root -m 755 "${tmp}" /usr/sbin/fxload
+    rm -f "${tmp}"
+}
+
 install_indi_drivers()
 {
     case "${OS_ID}" in
         ubuntu)
             echo "$(t installing_indi_drivers)"
             sudo apt install -y indi-3rdparty-libs indi-3rdparty-drivers
+            install_qhy_fxload_fix
             ;;
         arch)
             # indi-3rdparty-drivers (AUR, maintainer astromatto) builds
