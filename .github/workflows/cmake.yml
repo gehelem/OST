@@ -10,7 +10,7 @@ permissions:
   contents: write        # create / update the "latest" release
 
 env:
-  BUILD_TYPE: Release
+  BUILD_TYPE: RelWithDebInfo
 
 jobs:
   build:
@@ -22,6 +22,12 @@ jobs:
     # arch automatically, amd64 or arm64. ppa:mutlaqja/ppa (libindi-dev)
     # publishes both architectures for resolute, confirmed against its
     # Packages index.
+    #
+    # RelWithDebInfo (not Release): mirrors GitLab CI so the same
+    # ostserver-dbgsym package comes out here too, via CMakeLists.txt's
+    # own extract_debug_symbols target (gated on this build type) and
+    # DebianPackage.cmake's Debug component. ostserver-complete needs no
+    # such gate - it only repackages files already built for Runtime.
     strategy:
       fail-fast: false
       matrix:
@@ -35,6 +41,8 @@ jobs:
     env:
       DEB_RUNTIME: ostserver_latest_2604_${{ matrix.arch }}.deb
       DEB_DEV: ostserver-dev_latest_2604_${{ matrix.arch }}.deb
+      DEB_COMPLETE: ostserver-complete_latest_2604_${{ matrix.arch }}.deb
+      DEB_DBGSYM: ostserver-dbgsym_latest_2604_${{ matrix.arch }}.deb
     steps:
       - name: Base tools
         run: |
@@ -89,8 +97,10 @@ jobs:
           cpack -G DEB -D CPACK_DEBIAN_PACKAGE_ARCHITECTURE=${{ matrix.arch }}
           cp "$(ls ostserver_*.deb | head -1)" "$DEB_RUNTIME"
           cp "$(ls ostserver-dev_*.deb | head -1)" "$DEB_DEV"
+          cp "$(ls ostserver-complete_*.deb | head -1)" "$DEB_COMPLETE"
+          cp "$(ls ostserver-dbgsym_*.deb | head -1)" "$DEB_DBGSYM"
           dpkg-deb -f "$DEB_RUNTIME" Package Version Architecture
-          ls -l "$DEB_RUNTIME" "$DEB_DEV"
+          ls -l "$DEB_RUNTIME" "$DEB_DEV" "$DEB_COMPLETE" "$DEB_DBGSYM"
 
       - name: Upload package artifacts
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -100,6 +110,8 @@ jobs:
           path: |
             build/${{ env.DEB_RUNTIME }}
             build/${{ env.DEB_DEV }}
+            build/${{ env.DEB_COMPLETE }}
+            build/${{ env.DEB_DBGSYM }}
           retention-days: 1
 
   release:
@@ -121,5 +133,5 @@ jobs:
           tag_name: latest
           name: latest
           prerelease: true
-          body: "Rolling build of the default branch. Ubuntu 26.04 only (amd64 + arm64) - see GitLab for the full set."
+          body: "Rolling build of the default branch. Ubuntu 26.04 only, amd64 + arm64 - runtime, dev, complete and dbgsym packages. See GitLab for the full set (other Ubuntu series, RPM, Arch)."
           files: debs/*
