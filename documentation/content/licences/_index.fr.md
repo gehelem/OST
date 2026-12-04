@@ -21,3 +21,4 @@ title: Licences
 - Avahi {{% badge style="green" %}}LGPL2.1{{% /badge %}} https://avahi.org/
 - libsecret {{% badge style="green" %}}LGPL2.1{{% /badge %}} https://gitlab.gnome.org/GNOME/libsecret
 - OpenCV {{% badge style="green" %}}Apache 2{{% /badge %}} https://github.com/opencv/opencv/blob/4.x/LICENSE
+- libusb (fxload, embarqué avec l'installeur — pas lié au serveur lui-même) {{% badge style="green" %}}GPL2+{{% /badge %}} https://github.com/libusb/libusb/blob/master/examples/fxload.c
