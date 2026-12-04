@@ -4,6 +4,16 @@
 
 import { t } from "./i18n.js";
 
+// Chart.js/canvas drawing happens outside CSS's reach, so any text/grid
+// color used there needs reading from the live theme instead of a
+// hardcoded value - "light grey" text is invisible on a light theme's
+// own light background. Read once at chart/canvas build time (not kept
+// in sync if the theme changes afterward while the chart stays open).
+export function themeColor(varName, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  return v || fallback;
+}
+
 export function el(tag, attrs, children) {
   const node = document.createElement(tag);
   if (attrs) for (const [k, v] of Object.entries(attrs)) {

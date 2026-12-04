@@ -23,7 +23,7 @@
 //   addImageBlock(client, moduleName, mod, propName, elName,
 //                 panelsApi, track, disposers, quickNavEntries, pos)  the whole thing, one call
 
-import { el, icon, buildTabs } from "./dom.js";
+import { el, icon, buildTabs, themeColor } from "./dom.js";
 import { imageStatsLine } from "./render.js";
 import { mediaUrl as buildMediaUrl } from "../core/index.js";
 import { t } from "./i18n.js";
@@ -390,7 +390,8 @@ function updateImageHistogram(v, canvas, chartRef) {
     chartRef.chart.update("none");
     return;
   }
-  const grey = "rgba(255,255,255,0.5)";
+  const grey = themeColor("--text-secondary", "rgba(255,255,255,0.5)");
+  const gridColor = themeColor("--border", "rgba(255,255,255,0.06)");
   chartRef.chart = new window.Chart(canvas.getContext("2d"), {
     type: "bar",
     data: { labels, datasets: ds },
@@ -399,7 +400,7 @@ function updateImageHistogram(v, canvas, chartRef) {
       plugins: { legend: { display: ch === 3, labels: { color: grey, boxWidth: 12, font: { size: 9 } } } },
       scales: {
         x: { display: true, ticks: { color: grey, maxTicksLimit: 12, font: { size: 8 } }, grid: { display: false } },
-        y: { display: true, beginAtZero: true, ticks: { color: grey, font: { size: 8 } }, grid: { color: "rgba(255,255,255,0.06)" } },
+        y: { display: true, beginAtZero: true, ticks: { color: grey, font: { size: 8 } }, grid: { color: gridColor } },
       },
       interaction: { intersect: false, mode: "index" },
     },

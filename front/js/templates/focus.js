@@ -46,7 +46,7 @@
 
 import { renderProperty, updateQuickNav, moduleLifecycle, renderActionsPanel } from "../render.js";
 import { addImageBlock, buildImageAlternatesPanel } from "../imagelayer.js";
-import { el } from "../dom.js";
+import { el, themeColor } from "../dom.js";
 import * as Panels from "../panels.js";
 import { t } from "../i18n.js";
 import { buildFocusControlsPanel } from "../focuscontrolpanel.js";
@@ -143,8 +143,8 @@ export function buildFocusCurvePanel(client, moduleName, opts) {
   const canvas = el("canvas");
   wrap.appendChild(canvas);
   let chart = null;
-  const grey = "rgba(255,255,255,0.55)";
-  const grid = { color: "rgba(255,255,255,0.08)" };
+  const grey = themeColor("--text-secondary", "rgba(255,255,255,0.55)");
+  const grid = { color: themeColor("--border", "rgba(255,255,255,0.08)") };
 
   const unsub = client.subscribe(client.topics.property(moduleName, "values"), (prop) => {
     if (!prop) return;

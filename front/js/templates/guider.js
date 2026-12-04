@@ -43,7 +43,7 @@
 
 import { updateQuickNav, moduleLifecycle, renderActionsPanel, renderProperty } from "../render.js";
 import { addImageBlock } from "../imagelayer.js";
-import { el, statusDot } from "../dom.js";
+import { el, statusDot, themeColor } from "../dom.js";
 import * as Panels from "../panels.js";
 import { t } from "../i18n.js";
 
@@ -141,8 +141,8 @@ export function buildGuidingChartPanel(client, moduleName, opts) {
   const canvas = el("canvas");
   wrap.appendChild(canvas);
   let chart = null;
-  const grey = "rgba(255,255,255,0.55)";
-  const grid = { color: "rgba(255,255,255,0.08)" };
+  const grey = themeColor("--text-secondary", "rgba(255,255,255,0.55)");
+  const grid = { color: themeColor("--border", "rgba(255,255,255,0.08)") };
 
   const unsub = client.subscribe(client.topics.property(moduleName, "guiding"), (prop) => {
     if (!prop) return;
@@ -249,8 +249,8 @@ export function buildDriftChartPanel(client, moduleName, opts) {
   const canvas = el("canvas");
   wrap.appendChild(canvas);
   let chart = null;
-  const grey = "rgba(255,255,255,0.55)";
-  const grid = { color: "rgba(255,255,255,0.08)" };
+  const grey = themeColor("--text-secondary", "rgba(255,255,255,0.55)");
+  const grid = { color: themeColor("--border", "rgba(255,255,255,0.08)") };
 
   const unsub = client.subscribe(client.topics.property(moduleName, "drift"), (prop) => {
     if (!prop) return;
@@ -349,8 +349,8 @@ export function buildSpectrumChartPanel(client, moduleName) {
   const canvas = el("canvas");
   wrap.appendChild(canvas);
   let chart = null;
-  const grey = "rgba(255,255,255,0.55)";
-  const grid = { color: "rgba(255,255,255,0.08)" };
+  const grey = themeColor("--text-secondary", "rgba(255,255,255,0.55)");
+  const grid = { color: themeColor("--border", "rgba(255,255,255,0.08)") };
 
   const unsub = client.subscribe(client.topics.property(moduleName, "spectrum"), (prop) => {
     if (!prop) return;

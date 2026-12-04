@@ -17,7 +17,7 @@
 // template doesn't explicitly list.
 
 import { buildScaffoldTemplate } from "./scaffold.js";
-import { el, statusDot } from "../dom.js";
+import { el, statusDot, themeColor } from "../dom.js";
 
 // Small canvas arrow, tip at (x1,y1) - shared by the azimuth/altitude
 // arrows below, same simple "line + triangular head" look used elsewhere
@@ -93,7 +93,7 @@ function buildPolarErrorArrows(client, moduleName) {
     const totmn = (e.errtotmn && e.errtotmn.value) || 0;
     const scale = maxLen / Math.max(Math.abs(az), Math.abs(alt), 1e-6);
 
-    ctx.strokeStyle = "rgba(255,255,255,0.2)";
+    ctx.strokeStyle = themeColor("--border-strong", "rgba(255,255,255,0.2)");
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(cx - maxLen, cy); ctx.lineTo(cx + maxLen, cy); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx, cy - maxLen); ctx.lineTo(cx, cy + maxLen); ctx.stroke();

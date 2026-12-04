@@ -38,7 +38,7 @@
 // (Rooster's own reason for showing it), not a duplicate of the dot.
 
 import { buildScaffoldTemplate } from "./scaffold.js";
-import { el } from "../dom.js";
+import { el, themeColor } from "../dom.js";
 import { t } from "../i18n.js";
 
 if (window.Chart && window.Chart.registerables) {
@@ -154,8 +154,8 @@ export function buildMonitorGraphPanel(client, moduleName, opts) {
   const canvas = el("canvas");
   wrap.appendChild(canvas);
   let chart = null;
-  const grey = "rgba(255,255,255,0.55)";
-  const grid = { color: "rgba(255,255,255,0.08)" };
+  const grey = themeColor("--text-secondary", "rgba(255,255,255,0.55)");
+  const grid = { color: themeColor("--border", "rgba(255,255,255,0.08)") };
 
   const unsub = client.subscribe(client.topics.property(moduleName, "events"), (prop) => {
     const rows = (prop && prop.rows) || [];
