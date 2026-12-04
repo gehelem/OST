@@ -48,7 +48,7 @@ import { openFileSelectDialog } from "../fileselectdialog.js";
 
 // Themes with a light background (sky canvas needs a matching light fill,
 // see SkyEngine's own lightUI handling) - keep in sync with app.js's THEMES.
-function isLightTheme(t) { return t === "light" || t === "unicorn" || t === "psychedelic"; }
+function isLightTheme(t) { return t === "light" || t === "psychedelic"; }
 
 function fmtDeg(v) { return v.toFixed(3) + "°"; }
 function fmtHours(raDeg) {

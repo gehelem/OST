@@ -1,4 +1,6 @@
-/* theme.css — design tokens only, no selectors beyond :root/[data-theme].
+/* theme.css — design tokens, mostly scoped to :root/[data-theme] alone;
+ * "psychedelic" (below) is the one exception, adding a handful of its own
+ * component selectors to paint its rainbow gradient on top of them.
  *
  * Design language: adapted from ostnoctua's themes.css (glass panels, a
  * cyan "night-vision-friendly" accent, generous use of translucent
@@ -11,8 +13,10 @@
  * sombre, mais avec nuances rouges plutot que vertes", so as little
  * non-red light as possible reaches the eye during an observing
  * session), the other three just extend the same single-button cycle
- * with more accent choices. Every color used anywhere in UI3 must be one
- * of these variables — no hardcoded colors in component CSS.
+ * with more accent choices. "psychedelic" is a light structure of its
+ * own, same mechanism plus a rainbow gradient on top (see its own block
+ * further down). Every color used anywhere in UI3 must be one of these
+ * variables — no hardcoded colors in component CSS.
  */
 
 :root {
@@ -250,76 +254,12 @@
   --border-active: #3b82f6;
 }
 
-/* "Unicorn" (sage) — same light structure as [data-theme="light"], accent
- * shifted to orchid. --rainbow is an extra token (a gradient, not a flat
- * color) used only by the couple of flourish rules right below the
- * block — every ordinary border/text/box-shadow use of --accent still
- * resolves to one solid color exactly like any other theme. */
-[data-theme="unicorn"] {
-  color-scheme: light;
-
-  --bg: #fdf6fb;
-  --bg-raised: #fffbfe;
-  --bg-panel: rgba(255, 255, 255, 0.72);
-  --bg-panel-solid: rgba(255, 255, 255, 0.92);
-  --bg-elevated: #fbeef8;
-  --bg-input: #ffffff;
-  --bg-hover: rgba(192, 38, 212, 0.06);
-  --bg-active: rgba(192, 38, 212, 0.12);
-  --overlay: rgba(60, 20, 50, 0.3);
-
-  --accent: #c026d3;
-  --accent-rgb: 192, 38, 212;
-  --accent-strong: #a21caf;
-  --accent-dim: rgba(192, 38, 212, 0.4);
-  --accent-subtle: rgba(192, 38, 212, 0.14);
-  --accent-faint: rgba(192, 38, 212, 0.07);
-  --on-accent: #ffffff;
-
-  --text: #3b1230;
-  --text-secondary: #6b3a5c;
-  --text-muted: #9a7190;
-  --text-dim: #c6a8bc;
-
-  --border-subtle: rgba(192, 38, 212, 0.1);
-  --border: rgba(120, 60, 100, 0.14);
-  --border-strong: rgba(192, 38, 212, 0.38);
-  --border-active: #c026d3;
-
-  --standby: #a98ea0;
-  --ok: #2e9e5b;
-  --ok-rgb: 46, 158, 91;
-  --busy: #c98a12;
-  --busy-rgb: 201, 138, 18;
-  --error: #d1453d;
-  --error-rgb: 209, 69, 61;
-  --warn: #c98a12;
-  --orange: #c1630f;
-  --orange-rgb: 193, 99, 15;
-
-  --btn-success: #2e9e5b;
-  --btn-warning: #c98a12;
-  --btn-danger: #d1453d;
-
-  --shadow-panel: 0 6px 20px rgba(192, 38, 212, 0.08);
-  --shadow-pop: 0 16px 40px rgba(192, 38, 212, 0.16);
-  --shadow-glow: 0 0 0 1px var(--accent-subtle), 0 0 16px rgba(var(--accent-rgb), 0.18);
-
-  --rainbow: linear-gradient(90deg, #ff6ec7, #ffb86e, #ffe56e, #8ee6a3, #6ec8ff, #b68eff);
-}
-[data-theme="unicorn"] #theme-toggle,
-[data-theme="unicorn"] .btn-primary {
-  background: var(--rainbow);
-  border-color: transparent;
-  color: var(--on-accent);
-}
-[data-theme="unicorn"] .btn-primary:hover { filter: brightness(1.08); box-shadow: var(--shadow-glow); }
-
-/* "Psychedelic" — same idea pushed further: the rainbow gradient shows up
- * on every accent-flourish spot (theme toggle, primary button, active
- * tab underline, panel top edge, scrollbar) instead of just the primary
- * button. Still no continuous animation (components.css's own rule, see
- * its header comment) - more color, not motion. */
+/* "Psychedelic" — light structure, same flat-accent mechanism as any
+ * other theme for ordinary border/text/box-shadow uses, plus a rainbow
+ * gradient token (--rainbow) on every accent-flourish spot (theme
+ * toggle, primary button, active tab underline, glass/panel-float
+ * edges, scrollbar). Still no continuous animation (components.css's
+ * own rule, see its header comment) - more color, not motion. */
 [data-theme="psychedelic"] {
   color-scheme: light;
 
@@ -384,13 +324,19 @@
   border-image: var(--rainbow) 1;
 }
 /* border-image ignores border-radius (always draws square corners), so a
- * rounded .glass panel needs the mask-based gradient-ring trick instead -
- * a ::before the same shape as the panel, masked down to just its edge. */
-[data-theme="psychedelic"] .glass {
-  position: relative;
+ * rounded .glass/.panel-float panel needs the mask-based gradient-ring
+ * trick instead - a ::before the same shape as the panel, masked down to
+ * just its edge. .panel-float is every floating module window (js/panels.js)
+ * - it doesn't carry the .glass class itself despite the same frosted look. */
+[data-theme="psychedelic"] .glass { position: relative; border-color: transparent; }
+/* .panel-float already has its own position: absolute (js/panels.js drag
+ * placement relies on it) - not overridden here, just reused. */
+[data-theme="psychedelic"] .panel-float,
+[data-theme="psychedelic"] .panel-float:hover {
   border-color: transparent;
 }
-[data-theme="psychedelic"] .glass::before {
+[data-theme="psychedelic"] .glass::before,
+[data-theme="psychedelic"] .panel-float::before {
   content: "";
   position: absolute;
   inset: 0;

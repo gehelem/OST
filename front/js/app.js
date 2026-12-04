@@ -385,21 +385,20 @@ if (hist[0]) {
 // night-vision screen for an observing session — same dark structure as
 // "dark", just the accent shifted into another hue family. orange/
 // yellow/blue extend the same cycle with more accent choices, same
-// mechanism, see css/theme.css's own [data-theme="..."] blocks. unicorn/
-// psychedelic are light variants with a rainbow gradient on top of the
-// flat accent, the former limited to the primary button and toggle, the
-// latter spread across more flourish spots - see theme.css's own header
-// comments on each block.
-const THEMES = ["light", "dark", "red", "orange", "yellow", "blue", "unicorn", "psychedelic"];
+// mechanism, see css/theme.css's own [data-theme="..."] blocks.
+// psychedelic is a light variant with a rainbow gradient on top of the
+// flat accent, spread across several flourish spots - see theme.css's
+// own header comment on that block.
+const THEMES = ["light", "dark", "red", "orange", "yellow", "blue", "psychedelic"];
 const THEME_ICON = {
   light: "wb_sunny", dark: "brightness_2", red: "nightlight",
   orange: "local_fire_department", yellow: "bolt", blue: "ac_unit",
-  unicorn: "auto_awesome", psychedelic: "palette",
+  psychedelic: "palette",
 };
 const THEME_LABEL = {
   light: "light", dark: "dark", red: "red (night-vision)",
   orange: "orange", yellow: "yellow", blue: "blue",
-  unicorn: "unicorn", psychedelic: "psychedelic",
+  psychedelic: "psychedelic",
 };
 
 function applyTheme(t) {
