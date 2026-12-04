@@ -16,6 +16,12 @@ curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-de
 [ -f ostserver-complete_${CI_COMMIT_TAG}_2404_amd64.deb ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_${CI_COMMIT_TAG}_2404_amd64.deb "${PACKAGE_REGISTRY_TAG}/ostserver-complete_${CI_COMMIT_TAG}_2404_amd64.deb"
 [ -f ostserver-complete_${CI_COMMIT_TAG}_2204_amd64.deb ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_${CI_COMMIT_TAG}_2204_amd64.deb "${PACKAGE_REGISTRY_TAG}/ostserver-complete_${CI_COMMIT_TAG}_2204_amd64.deb"
 curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_${CI_COMMIT_TAG}_2604_amd64.deb "${PACKAGE_REGISTRY_TAG}/ostserver-complete_${CI_COMMIT_TAG}_2604_amd64.deb"
+# ostserver-dbgsym - split debug symbols (RelWithDebInfo build, see
+# CMakeLists.txt's own extract_debug_symbols target), for a symbolized
+# coredump backtrace on a deployed crash.
+[ -f ostserver-dbgsym_${CI_COMMIT_TAG}_2404_amd64.deb ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-dbgsym_${CI_COMMIT_TAG}_2404_amd64.deb "${PACKAGE_REGISTRY_TAG}/ostserver-dbgsym_${CI_COMMIT_TAG}_2404_amd64.deb"
+[ -f ostserver-dbgsym_${CI_COMMIT_TAG}_2204_amd64.deb ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-dbgsym_${CI_COMMIT_TAG}_2204_amd64.deb "${PACKAGE_REGISTRY_TAG}/ostserver-dbgsym_${CI_COMMIT_TAG}_2204_amd64.deb"
+curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-dbgsym_${CI_COMMIT_TAG}_2604_amd64.deb "${PACKAGE_REGISTRY_TAG}/ostserver-dbgsym_${CI_COMMIT_TAG}_2604_amd64.deb"
 [ -f ostserver_${CI_COMMIT_TAG}_fc_x86_64.rpm ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver_${CI_COMMIT_TAG}_fc_x86_64.rpm "${PACKAGE_REGISTRY_TAG}/ostserver_${CI_COMMIT_TAG}_fc_x86_64.rpm"
 [ -f ostserver-devel_${CI_COMMIT_TAG}_fc_x86_64.rpm ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-devel_${CI_COMMIT_TAG}_fc_x86_64.rpm "${PACKAGE_REGISTRY_TAG}/ostserver-devel_${CI_COMMIT_TAG}_fc_x86_64.rpm"
 [ -f ostserver-complete_${CI_COMMIT_TAG}_fc_x86_64.rpm ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_${CI_COMMIT_TAG}_fc_x86_64.rpm "${PACKAGE_REGISTRY_TAG}/ostserver-complete_${CI_COMMIT_TAG}_fc_x86_64.rpm"
@@ -34,6 +40,9 @@ ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dev_${CI_COMMIT_TAG}_2604_am
 ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_${CI_COMMIT_TAG}_2604_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_TAG}/ostserver-complete_${CI_COMMIT_TAG}_2604_amd64.deb\"}"
 [ -f ostserver-complete_${CI_COMMIT_TAG}_2404_amd64.deb ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_${CI_COMMIT_TAG}_2404_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_TAG}/ostserver-complete_${CI_COMMIT_TAG}_2404_amd64.deb\"}"
 [ -f ostserver-complete_${CI_COMMIT_TAG}_2204_amd64.deb ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_${CI_COMMIT_TAG}_2204_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_TAG}/ostserver-complete_${CI_COMMIT_TAG}_2204_amd64.deb\"}"
+ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dbgsym_${CI_COMMIT_TAG}_2604_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_TAG}/ostserver-dbgsym_${CI_COMMIT_TAG}_2604_amd64.deb\"}"
+[ -f ostserver-dbgsym_${CI_COMMIT_TAG}_2404_amd64.deb ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dbgsym_${CI_COMMIT_TAG}_2404_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_TAG}/ostserver-dbgsym_${CI_COMMIT_TAG}_2404_amd64.deb\"}"
+[ -f ostserver-dbgsym_${CI_COMMIT_TAG}_2204_amd64.deb ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dbgsym_${CI_COMMIT_TAG}_2204_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_TAG}/ostserver-dbgsym_${CI_COMMIT_TAG}_2204_amd64.deb\"}"
 [ -f ostserver_${CI_COMMIT_TAG}_fc_x86_64.rpm ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver_${CI_COMMIT_TAG}_fc_x86_64.rpm\",\"url\":\"${PACKAGE_REGISTRY_TAG}/ostserver_${CI_COMMIT_TAG}_fc_x86_64.rpm\"}"
 [ -f ostserver-devel_${CI_COMMIT_TAG}_fc_x86_64.rpm ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-devel_${CI_COMMIT_TAG}_fc_x86_64.rpm\",\"url\":\"${PACKAGE_REGISTRY_TAG}/ostserver-devel_${CI_COMMIT_TAG}_fc_x86_64.rpm\"}"
 [ -f ostserver-complete_${CI_COMMIT_TAG}_fc_x86_64.rpm ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_${CI_COMMIT_TAG}_fc_x86_64.rpm\",\"url\":\"${PACKAGE_REGISTRY_TAG}/ostserver-complete_${CI_COMMIT_TAG}_fc_x86_64.rpm\"}"

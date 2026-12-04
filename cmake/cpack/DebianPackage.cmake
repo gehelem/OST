@@ -100,17 +100,19 @@ install(
 # ---------------------------------------------------------------------------
 set(CPACK_GENERATOR "DEB")
 
-# Strip debug symbols from installed binaries (equivalent to dh_strip).
-# Overridable from the command line (-DCPACK_STRIP_FILES=FALSE), currently
-# done unconditionally by CI-build.sh (issue #291) - a plain set() below
-# would otherwise always win over a cache value passed on the command line.
-if(NOT DEFINED CPACK_STRIP_FILES)
-    set(CPACK_STRIP_FILES TRUE)
-endif()
+# Debug info is split out and stripped by CMakeLists.txt's own
+# extract_debug_symbols target (RelWithDebInfo builds only, see its own
+# comment) with the matching .gnu_debuglink wired in - letting CPack
+# strip again on top would be at best redundant, at worst destructive
+# for the "Debug" component below (its whole content IS debug info).
+set(CPACK_STRIP_FILES FALSE)
 
 # Component-based packaging: one .deb per component
 set(CPACK_DEB_COMPONENT_INSTALL ON)
 set(CPACK_COMPONENTS_ALL Runtime Development Complete)
+if(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+    list(APPEND CPACK_COMPONENTS_ALL Debug)
+endif()
 
 # Global package metadata
 set(CPACK_PACKAGE_VERSION     "${OST_UPSTREAM_VERSION}")
@@ -192,6 +194,29 @@ set(CPACK_DEBIAN_COMPLETE_PACKAGE_REPLACES  "ostserver")
 set(CPACK_DEBIAN_COMPLETE_PACKAGE_CONTROL_EXTRA
     "${CMAKE_CURRENT_LIST_DIR}/complete/postinst"
     "${CMAKE_CURRENT_LIST_DIR}/complete/prerm")
+
+# ---------------------------------------------------------------------------
+# ostserver-dbgsym  (Debug component - RelWithDebInfo builds only)
+# ---------------------------------------------------------------------------
+# The .build-id-keyed .debug files CMakeLists.txt's own extract_debug_symbols
+# target produces - no formal Depends: gdb/coredumpctl match a coredump to
+# these by build-id alone, regardless of which of ostserver/ostserver-complete
+# is actually installed (same binaries, same build-id, either way).
+if(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+    install(
+        DIRECTORY "${OST_DEBUG_ROOT}/usr/lib/debug/"
+        DESTINATION "/usr/lib/debug"
+        COMPONENT Debug
+    )
+    set(CPACK_DEBIAN_DEBUG_PACKAGE_NAME    "ostserver-dbgsym")
+    set(CPACK_DEBIAN_DEBUG_FILE_NAME
+        "ostserver-dbgsym_${OST_DEBIAN_VERSION}_${CMAKE_SYSTEM_PROCESSOR}.deb")
+    set(CPACK_DEBIAN_DEBUG_PACKAGE_SECTION   "debug")
+    set(CPACK_DEBIAN_DEBUG_PACKAGE_PRIORITY  "optional")
+    set(CPACK_DEBIAN_DEBUG_PACKAGE_MAINTAINER "gilles <gilles@joag.fr>")
+    set(CPACK_DEBIAN_DEBUG_DESCRIPTION
+        "Observatoire Sans Tête - debug symbols\n Split-out debug info for ostserver/ostserver-complete, for a symbolized coredump backtrace")
+endif()
 
 # include(CPack) is deferred to CMakeLists.txt, after RpmPackage.cmake
 # also had a chance to set its own CPACK_RPM_* variables (issue #230) -

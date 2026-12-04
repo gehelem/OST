@@ -18,6 +18,12 @@ curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-de
 [ -f ostserver-complete_latest_2404_amd64.deb ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_latest_2404_amd64.deb "${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_2404_amd64.deb"
 [ -f ostserver-complete_latest_2204_amd64.deb ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_latest_2204_amd64.deb "${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_2204_amd64.deb"
 curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_latest_2604_amd64.deb "${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_2604_amd64.deb"
+# ostserver-dbgsym - split debug symbols (RelWithDebInfo build, see
+# CMakeLists.txt's own extract_debug_symbols target), for a symbolized
+# coredump backtrace on a deployed crash.
+[ -f ostserver-dbgsym_latest_2404_amd64.deb ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-dbgsym_latest_2404_amd64.deb "${PACKAGE_REGISTRY_LATEST}/ostserver-dbgsym_latest_2404_amd64.deb"
+[ -f ostserver-dbgsym_latest_2204_amd64.deb ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-dbgsym_latest_2204_amd64.deb "${PACKAGE_REGISTRY_LATEST}/ostserver-dbgsym_latest_2204_amd64.deb"
+curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-dbgsym_latest_2604_amd64.deb "${PACKAGE_REGISTRY_LATEST}/ostserver-dbgsym_latest_2604_amd64.deb"
 [ -f ostserver_latest_fc_x86_64.rpm ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver_latest_fc_x86_64.rpm "${PACKAGE_REGISTRY_LATEST}/ostserver_latest_fc_x86_64.rpm"
 [ -f ostserver-devel_latest_fc_x86_64.rpm ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-devel_latest_fc_x86_64.rpm "${PACKAGE_REGISTRY_LATEST}/ostserver-devel_latest_fc_x86_64.rpm"
 [ -f ostserver-complete_latest_fc_x86_64.rpm ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_latest_fc_x86_64.rpm "${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_fc_x86_64.rpm"
@@ -39,6 +45,9 @@ ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dev_latest_2604_amd64.deb\",
 ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_latest_2604_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_2604_amd64.deb\"}"
 [ -f ostserver-complete_latest_2404_amd64.deb ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_latest_2404_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_2404_amd64.deb\"}"
 [ -f ostserver-complete_latest_2204_amd64.deb ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_latest_2204_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_2204_amd64.deb\"}"
+ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dbgsym_latest_2604_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-dbgsym_latest_2604_amd64.deb\"}"
+[ -f ostserver-dbgsym_latest_2404_amd64.deb ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dbgsym_latest_2404_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-dbgsym_latest_2404_amd64.deb\"}"
+[ -f ostserver-dbgsym_latest_2204_amd64.deb ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dbgsym_latest_2204_amd64.deb\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-dbgsym_latest_2204_amd64.deb\"}"
 [ -f ostserver_latest_fc_x86_64.rpm ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver_latest_fc_x86_64.rpm\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver_latest_fc_x86_64.rpm\"}"
 [ -f ostserver-devel_latest_fc_x86_64.rpm ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-devel_latest_fc_x86_64.rpm\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-devel_latest_fc_x86_64.rpm\"}"
 [ -f ostserver-complete_latest_fc_x86_64.rpm ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_latest_fc_x86_64.rpm\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_fc_x86_64.rpm\"}"

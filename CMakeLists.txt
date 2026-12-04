@@ -701,6 +701,37 @@ install(TARGETS ${OST_RUNTIME_TARGETS}
     LIBRARY DESTINATION "/usr/lib" COMPONENT Complete
 )
 
+# Splits debug info out of every OST_RUNTIME_TARGETS binary into its own
+# build-id-keyed .debug file (cmake/cpack/ExtractDebugSymbols.cmake),
+# packaged separately as ostserver-dbgsym (DebianPackage.cmake's "Debug"
+# component) - same effect as Debian's automatic -dbgsym packages, so a
+# deployed crash can be debugged without shipping debug info in the
+# normal packages. Only meaningful for RelWithDebInfo (the build type
+# that actually keeps debug info to begin with) - a plain dev Debug
+# build is left untouched, nothing here would strip it.
+if(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+    set(OST_DEBUG_ROOT "${CMAKE_BINARY_DIR}/debug-root")
+    set(_ost_debug_bin_files "")
+    foreach(_ost_debug_tgt ${OST_RUNTIME_TARGETS})
+        list(APPEND _ost_debug_bin_files "$<TARGET_FILE:${_ost_debug_tgt}>")
+    endforeach()
+    # $<SEMICOLON> keeps the list intact as ONE command-line argument -
+    # a literal ";" there would otherwise be read as separating distinct
+    # COMMAND arguments instead of list items for the script to re-split.
+    string(REPLACE ";" "$<SEMICOLON>" _ost_debug_bin_files "${_ost_debug_bin_files}")
+
+    add_custom_target(extract_debug_symbols ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${OST_DEBUG_ROOT}/usr/lib/debug/.build-id"
+        COMMAND ${CMAKE_COMMAND}
+            "-DDEBUG_ROOT=${OST_DEBUG_ROOT}"
+            "-DBINARIES=${_ost_debug_bin_files}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cpack/ExtractDebugSymbols.cmake"
+        DEPENDS ${OST_RUNTIME_TARGETS}
+        COMMENT "Splitting debug symbols into build-id-keyed .debug files"
+        VERBATIM
+    )
+endif()
+
 install(
     FILES "${CMAKE_CURRENT_SOURCE_DIR}/ostserver.service"
     DESTINATION "lib/systemd/system"
