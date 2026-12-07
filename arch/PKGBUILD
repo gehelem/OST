@@ -33,7 +33,7 @@ makedepends=(
     'cmake' 'git' 'extra-cmake-modules'
     'qt6-base' 'qt6-tools' 'qt6-scxml' 'qt6-websockets'
     'mesa' 'libnova' 'gsl' 'wcslib' 'cfitsio' 'avahi' 'eigen'
-    'libraw' 'libsecret' 'opencv' 'libindi'
+    'libraw' 'libsecret' 'opencv' 'libindi' 'stellarsolver'
 )
 # Same runtime libs for both packages (both ship the exact same binaries) -
 # nginx is ostserver-complete's own addition, set directly in its own
@@ -55,7 +55,7 @@ makedepends=(
 _depends_common=(
     'qt6-base' 'qt6-websockets' 'qt6-scxml'
     'libnova' 'gsl' 'wcslib' 'cfitsio' 'avahi' 'libsecret' 'opencv' 'libraw'
-    'libindi'
+    'libindi' 'stellarsolver'
 )
 _optdepends_common=(
     'astrometry.net: plate solving (Navigator/Polar modules)'
