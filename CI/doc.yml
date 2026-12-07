@@ -3,7 +3,7 @@
 # documentation.ostserver.fr/api/ - no new domain/DNS needed.
 build-doxygen:
   stage: build
-  image: ubuntu:24.04
+  image: ubuntu:26.04
   script:
     - apt-get update && apt-get install -y --no-install-recommends doxygen graphviz
     - doxygen Doxyfile
