@@ -3,12 +3,19 @@
 # CI - test job
 # Requires: DEB_FILE_LATEST artifact from build-job.
 #
-# The CI image ($CI_REGISTRY_IMAGE/ci-build:<series>) already provides
-# indiserver + drivers (indi-bin), GSC and node/npm.
+# Runs in a plain ubuntu:26.04 image (issue #298) - no more custom
+# pre-baked ci-build image. indiserver + drivers (indi-bin), GSC and
+# node/npm all come from ppa:mutlaqja/ppa + apt, installed here.
 #
 set -e
 
+export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
+apt-get install -y --no-install-recommends ca-certificates software-properties-common
+add-apt-repository -y ppa:mutlaqja/ppa
+apt-get update -qq
+apt-get install -y indi-bin gsc indi-3rdparty-libs indi-3rdparty-drivers nodejs npm
+
 dpkg -i "${DEB_FILE_LATEST}" || true
 apt-get install -f -y
 

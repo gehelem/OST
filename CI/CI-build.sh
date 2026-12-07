@@ -2,16 +2,31 @@
 #
 # CI - build job
 #
-# The build environment (toolchain, Qt6, INDI/XISF/GSC) is pre-baked in the
-# image $CI_REGISTRY_IMAGE/ci-build:<series>, built from CI/Dockerfile.build by
-# CI/ci-images.yml. Nothing is installed here anymore.
+# Runs in a plain ubuntu:26.04 image (issue #298) - no more custom
+# pre-baked ci-build image, the whole point of that image was working
+# around older series ppa:mutlaqja/ppa stopped publishing for; 26.04
+# itself gets everything live from it, same recipe as
+# .github/workflows/cmake.yml.
 #
 set -e
 
-# Fail early if the image is stale / missing INDI.
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends ca-certificates wget software-properties-common
+add-apt-repository -y ppa:mutlaqja/ppa
+apt-get update
+apt-get install -y \
+    build-essential cmake git npm file dpkg-dev \
+    qt6-base-dev qt6-websockets-dev qt6-scxml-dev qt6-tools-dev-tools qt6-l10n-tools libgl1-mesa-dev \
+    libindi-dev libstellarsolver-dev libnova-dev libgsl-dev wcslib-dev libcfitsio-dev \
+    libavahi-client-dev libavahi-common-dev \
+    zlib1g-dev libeigen3-dev libraw-dev libsecret-1-dev libopencv-dev \
+    extra-cmake-modules
+
+# Fail early if the PPA did not provide what we need.
 INDI_VERSION=$(dpkg-query -W -f='${Version}' libindi-dev)
 if ! dpkg --compare-versions "${INDI_VERSION}" ge "2.0~"; then
-    echo "ERROR: libindi-dev ${INDI_VERSION} is older than 2.0 - CI image out of date?" >&2
+    echo "ERROR: libindi-dev ${INDI_VERSION} is older than 2.0 - PPA issue?" >&2
     exit 1
 fi
 
