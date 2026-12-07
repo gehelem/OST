@@ -18,7 +18,7 @@
  *   - DEC compensation: RA pulses scaled by cos(mount_DEC) (critical at high latitudes!)
  *   - Pier-side: Optionally reverses RA/DEC corrections when mount flips (configurable)
  *
- * @note RMS buffers (_dRAvector, _dDEvector) are bounded by rmsOver parameter from guidemisc
+ * @note RMS buffers (mDRAvector, mDDEvector) are bounded by rmsOver parameter from guidemisc
  * @todo Implement full PID controller (currently P only - good enough for most mounts)
  * @todo Add timeout/retry mechanism for INDI command failures
  */
@@ -91,12 +91,12 @@ Guider::Guider(QString name, QString label, QString profile, QVariantMap availab
 
     // A standalone "calibrate" session (not chained into guiding) reaches its
     // own final state without ever going through SMAbort - close the session
-    // log here in that case. _sessionLogCalibrateOnly is set by the action
+    // log here in that case. mSessionLogCalibrateOnly is set by the action
     // handlers below before the state machines are started, so this is
     // reliable regardless of signal/slot firing order.
-    connect(&_SMCalibration, &QStateMachine::finished, this, [this]()
+    connect(&mSMCalibration, &QStateMachine::finished, this, [this]()
     {
-        if (_sessionLogCalibrateOnly)
+        if (mSessionLogCalibrateOnly)
             closeSessionLog();
     });
 
@@ -116,12 +116,12 @@ Guider::Guider(QString name, QString label, QString profile, QVariantMap availab
     // hardware step (start() restarts it), so it is never stopped from the INDI
     // / solver callback threads - only from SMAbort (module thread). A stray
     // fire after a sequence finished cleanly just no-ops.
-    _watchdog.setSingleShot(true);
-    connect(&_watchdog, &QTimer::timeout, this, [this]()
+    mWatchdog.setSingleShot(true);
+    connect(&mWatchdog, &QTimer::timeout, this, [this]()
     {
-        if (!_SMInit.isRunning() && !_SMCalibration.isRunning() && !_SMGuide.isRunning())
+        if (!mSMInit.isRunning() && !mSMCalibration.isRunning() && !mSMGuide.isRunning())
             return;
-        logError("Watchdog: no hardware response for %1 s - aborting", {QString::number(_watchdog.interval() / 1000)});
+        logError("Watchdog: no hardware response for %1 s - aborting", {QString::number(mWatchdog.interval() / 1000)});
         setStateEvent(OST::Error, "error", "timeout", "hardware timeout");
         emit Abort();
     });
@@ -131,12 +131,12 @@ void Guider::armWatchdog()
 {
     int t = getInt("guidemisc", "watchdog");
     if (t > 0)
-        _watchdog.start(t * 1000);
+        mWatchdog.start(t * 1000);
 }
 
 void Guider::disarmWatchdog()
 {
-    _watchdog.stop();   // module thread only (SMAbort)
+    mWatchdog.stop();   // module thread only (SMAbort)
 }
 
 /**
@@ -165,7 +165,7 @@ void Guider::onExternalEvent(OST::ExtEvent event)
     //if (e.type == "suspendguiding" && getModuleName() == e.module)
     //{
     //    logInfo("Guiding suspended by external request (focus in progress)");
-    //    _SMGuide.stop();  // Pause the guiding loop
+    //    mSMGuide.stop();  // Pause the guiding loop
     //    return;
     //}
 
@@ -175,10 +175,10 @@ void Guider::onExternalEvent(OST::ExtEvent event)
     //{
     //    logInfo("Resuming guiding after external suspension (focus completed)");
     //    // Reconnect state machines: Init → Guide
-    //    disconnect(&_SMInit,        &QStateMachine::finished, nullptr, nullptr);
-    //    disconnect(&_SMCalibration, &QStateMachine::finished, nullptr, nullptr);
-    //    connect(&_SMInit,           &QStateMachine::finished, &_SMGuide, &QStateMachine::start);
-    //    _SMInit.start();
+    //    disconnect(&mSMInit,        &QStateMachine::finished, nullptr, nullptr);
+    //    disconnect(&mSMCalibration, &QStateMachine::finished, nullptr, nullptr);
+    //    connect(&mSMInit,           &QStateMachine::finished, &mSMGuide, &QStateMachine::start);
+    //    mSMInit.start();
     //    return;
     //}
 
@@ -188,7 +188,7 @@ void Guider::onExternalEvent(OST::ExtEvent event)
     // onExternalEventBase has already applied the new value, so only the
     // "after" state is available (the full "before" snapshot is in the
     // session_start record).
-    if ((event.ev == OST::ExtEvType::SV || event.ev == OST::ExtEvType::SA) && _sessionLog.isOpen())
+    if ((event.ev == OST::ExtEvType::SV || event.ev == OST::ExtEvType::SA) && mSessionLog.isOpen())
     {
         OST::PropertyMulti *prop = getStore().value(event.prpkey);
         if (prop && prop->hasProfile())
@@ -196,7 +196,7 @@ void Guider::onExternalEvent(OST::ExtEvent event)
             QJsonObject f;
             f["group"] = event.prpkey;
             f["values"] = dumpPropertyValues(prop);
-            _sessionLog.write("param_change", f);
+            mSessionLog.write("param_change", f);
         }
     }
 
@@ -223,13 +223,13 @@ void Guider::onExternalEvent(OST::ExtEvent event)
             {
                 getProperty(event.prpkey)->setState(OST::Ok, true);
                 logInfo("Starting calibration only");
-                _sessionLogCalibrateOnly = true;
+                mSessionLogCalibrateOnly = true;
                 openSessionLog();
                 // Wire state machines: Init → Calibration (no Guide)
-                disconnect(&_SMInit,        &QStateMachine::finished, nullptr, nullptr);
-                disconnect(&_SMCalibration, &QStateMachine::finished, nullptr, nullptr);
-                connect(&_SMInit,           &QStateMachine::finished, &_SMCalibration, &QStateMachine::start);
-                _SMInit.start();
+                disconnect(&mSMInit,        &QStateMachine::finished, nullptr, nullptr);
+                disconnect(&mSMCalibration, &QStateMachine::finished, nullptr, nullptr);
+                connect(&mSMInit,           &QStateMachine::finished, &mSMCalibration, &QStateMachine::start);
+                mSMInit.start();
             }
         }
         if (event.eltkey == "guide" && getBool(event.prpkey, event.eltkey))
@@ -238,7 +238,7 @@ void Guider::onExternalEvent(OST::ExtEvent event)
             {
                 getProperty(event.prpkey)->setState(OST::Ok, true);
                 logInfo("Starting guiding");
-                _sessionLogCalibrateOnly = false;
+                mSessionLogCalibrateOnly = false;
                 openSessionLog();
 
                 // If no calibration, must do it first
@@ -246,19 +246,19 @@ void Guider::onExternalEvent(OST::ExtEvent event)
                         || getFloat("calibrationvalues", "calPulseDE") == 0)
                 {
                     logInfo("No calibration data found - starting calibration first");
-                    disconnect(&_SMInit,        &QStateMachine::finished, nullptr, nullptr);
-                    disconnect(&_SMCalibration, &QStateMachine::finished, nullptr, nullptr);
-                    connect(&_SMInit,           &QStateMachine::finished, &_SMCalibration, &QStateMachine::start);
-                    connect(&_SMCalibration,    &QStateMachine::finished, &_SMGuide, &QStateMachine::start);
-                    _SMInit.start();
+                    disconnect(&mSMInit,        &QStateMachine::finished, nullptr, nullptr);
+                    disconnect(&mSMCalibration, &QStateMachine::finished, nullptr, nullptr);
+                    connect(&mSMInit,           &QStateMachine::finished, &mSMCalibration, &QStateMachine::start);
+                    connect(&mSMCalibration,    &QStateMachine::finished, &mSMGuide, &QStateMachine::start);
+                    mSMInit.start();
                 }
                 else
                 {
                     // Wire: Init → Guide (skip Calibration)
-                    disconnect(&_SMInit,        &QStateMachine::finished, nullptr, nullptr);
-                    disconnect(&_SMCalibration, &QStateMachine::finished, nullptr, nullptr);
-                    connect(&_SMInit,           &QStateMachine::finished, &_SMGuide, &QStateMachine::start);
-                    _SMInit.start();
+                    disconnect(&mSMInit,        &QStateMachine::finished, nullptr, nullptr);
+                    disconnect(&mSMCalibration, &QStateMachine::finished, nullptr, nullptr);
+                    connect(&mSMInit,           &QStateMachine::finished, &mSMGuide, &QStateMachine::start);
+                    mSMInit.start();
                 }
             }
         }
@@ -266,9 +266,9 @@ void Guider::onExternalEvent(OST::ExtEvent event)
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(false, true))
             {
-                if (_SMGuide.isRunning())
+                if (mSMGuide.isRunning())
                 {
-                    _doDither = true;
+                    mDoDither = true;
                     logInfo("Dither requested - will apply on next guide frame");
                 }
                 else
@@ -320,7 +320,7 @@ void Guider::onUpdateProperty(INDI::Property property)
         //logInfo("FrameResetDone");
         emit FrameResetDone();
     }
-    // Issue #294 - _pulseDECfinished/_pulseRAfinished are also written
+    // Issue #294 - mPulseDECfinished/mPulseRAfinished are also written
     // from SMRequestPulses() (main thread, when arming a new pulse) and
     // read together right below; setting one and checking both is
     // deferred as one step onto the main thread instead of touching them
@@ -334,8 +334,8 @@ void Guider::onUpdateProperty(INDI::Property property)
     {
         invokeOnMainThread([this]()
         {
-            _pulseDECfinished = true;
-            if (_pulseRAfinished && _pulseDECfinished)
+            mPulseDECfinished = true;
+            if (mPulseRAfinished && mPulseDECfinished)
                 emit PulsesDone();
         });
     }
@@ -349,8 +349,8 @@ void Guider::onUpdateProperty(INDI::Property property)
     {
         invokeOnMainThread([this]()
         {
-            _pulseRAfinished = true;
-            if (_pulseRAfinished && _pulseDECfinished)
+            mPulseRAfinished = true;
+            if (mPulseRAfinished && mPulseDECfinished)
                 emit PulsesDone();
         });
     }
@@ -364,15 +364,15 @@ void Guider::newBLOB(INDI::PropertyBlob pblob)
     if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
         return;
 
-    // Issue #294 - _expectingFrame is also written from
+    // Issue #294 - mExpectingFrame is also written from
     // SMRequestExposure()/SMAbort() (main thread); read-and-clear it as
     // one step there instead of touching it directly from this (INDI)
     // thread, same reasoning as focus.cpp/sequencer.cpp's own newBLOB()
     // guards. The heavy decode below still runs on this thread.
     bool expecting = invokeOnMainThreadBlocking<bool>([this]()
     {
-        bool was = _expectingFrame;
-        _expectingFrame = false;
+        bool was = mExpectingFrame;
+        mExpectingFrame = false;
         return was;
     });
     if (!expecting)
@@ -418,10 +418,10 @@ void Guider::buildInitStateMachines(void)
 
     Init->setInitialState(InitInit);
 
-    _SMInit.addState(Init);
-    _SMInit.addState(Abort);
-    _SMInit.addState(End);
-    _SMInit.setInitialState(Init);
+    mSMInit.addState(Init);
+    mSMInit.addState(Abort);
+    mSMInit.addState(End);
+    mSMInit.setInitialState(Init);
 
 
 }
@@ -462,10 +462,10 @@ void Guider::buildCalStateMachines(void)
 
     Cal->setInitialState(InitCal);
 
-    _SMCalibration.addState(Cal);
-    _SMCalibration.addState(Abort);
-    _SMCalibration.addState(End);
-    _SMCalibration.setInitialState(Cal);
+    mSMCalibration.addState(Cal);
+    mSMCalibration.addState(Abort);
+    mSMCalibration.addState(End);
+    mSMCalibration.setInitialState(Cal);
 
 
 }
@@ -527,10 +527,10 @@ void Guider::buildGuideStateMachines(void)
 
     Guide->setInitialState(InitGuide);
 
-    _SMGuide.addState(Guide);
-    _SMGuide.addState(Abort);
-    _SMGuide.addState(End);
-    _SMGuide.setInitialState(Guide);
+    mSMGuide.addState(Guide);
+    mSMGuide.addState(Abort);
+    mSMGuide.addState(End);
+    mSMGuide.setInitialState(Guide);
 
 
 }
@@ -595,7 +595,7 @@ void Guider::SMInitInit()
     // Get current DEC (critical for RA pulse compensation)
     // At DEC=90° (north pole), RA pulses are ineffective (cos(90°)=0)
     // At DEC=0° (equator), RA pulses are full strength (cos(0°)=1)
-    if (!getModNumber(getString("devices", "guider"), "EQUATORIAL_EOD_COORD", "DEC", _mountDEC))
+    if (!getModNumber(getString("devices", "guider"), "EQUATORIAL_EOD_COORD", "DEC", mMountDEC))
     {
         logError("Failed to read mount DEC position");
         setStateEvent(OST::Error, "error", "devicefailed", "mount failed");
@@ -604,7 +604,7 @@ void Guider::SMInitInit()
     }
 
     // Get current RA (stored but not currently used in compensation)
-    if (!getModNumber(getString("devices", "guider"), "EQUATORIAL_EOD_COORD", "RA", _mountRA))
+    if (!getModNumber(getString("devices", "guider"), "EQUATORIAL_EOD_COORD", "RA", mMountRA))
     {
         logError("Failed to read mount RA position");
         setStateEvent(OST::Error, "error", "devicefailed", "mount failed");
@@ -616,15 +616,15 @@ void Guider::SMInitInit()
     // enablepiersidereverse feature uses it (off by default), and fork / alt-az
     // mounts don't expose TELESCOPE_PIER_SIDE. A read failure is not fatal -
     // keep the previous value and carry on (do NOT hang init here).
-    if (!getModSwitch(getString("devices", "guider"), "TELESCOPE_PIER_SIDE", "PIER_WEST", _mountPointingWest))
+    if (!getModSwitch(getString("devices", "guider"), "TELESCOPE_PIER_SIDE", "PIER_WEST", mMountPointingWest))
     {
         logWarning("Could not read mount pier side - pier-side reversal disabled for this session");
     }
 
     logInfo(QString("Mount position: RA=%1, DEC=%2, Pier=%3")
-            .arg(_mountRA, 0, 'f', 1)
-            .arg(_mountDEC, 0, 'f', 1)
-            .arg(_mountPointingWest ? "West" : "East"));
+            .arg(mMountRA, 0, 'f', 1)
+            .arg(mMountDEC, 0, 'f', 1)
+            .arg(mMountPointingWest ? "West" : "East"));
 
     // Initialization complete - transition to exposure
     setStateEvent(OST::Busy, "initdone", "intialized", "Guider initialized");
@@ -645,7 +645,7 @@ void Guider::SMInitInit()
  *  These are used to convert pixel drift → pulse duration in guiding phase
  *
  * This handler initializes counters and seeds the per-pulse reference
- * (_prevStars) from the initialization phase's star field.
+ * (mPrevStars) from the initialization phase's star field.
  */
 void Guider::SMInitCal()
 {
@@ -658,56 +658,56 @@ void Guider::SMInitCal()
     getEltBool("actions", "calibrate")->setValue(true, true);
 
     // Reset calibration loop counters
-    _calState = 0;   // Calibration phase (0-2)
-    _calStep = 0;    // Pulse direction counter (0-7 for 4 directions × 2 iterations)
-    _calAwaitingKick = false;
-    _calRetry = 0;
+    mCalState = 0;   // Calibration phase (0-2)
+    mCalStep = 0;    // Pulse direction counter (0-7 for 4 directions × 2 iterations)
+    mCalAwaitingKick = false;
+    mCalRetry = 0;
     getEltLight("calibrationvalues", "calqual")->setValue(OST::Idle, true);
 
     // Clear previous calibration results
-    _calPulseRA = 0;
-    _calPulseDEC = 0;
-    _calPulseN = 0;  // filled by calibration
-    _calPulseS = 0;
-    _calPulseE = 0;
-    _calPulseW = 0;
-    for (int i = 0; i < 4; i++) _calPassMean[i][0] = _calPassMean[i][1] = 0;
+    mCalPulseRA = 0;
+    mCalPulseDEC = 0;
+    mCalPulseN = 0;  // filled by calibration
+    mCalPulseS = 0;
+    mCalPulseE = 0;
+    mCalPulseW = 0;
+    for (int i = 0; i < 4; i++) mCalPassMean[i][0] = mCalPassMean[i][1] = 0;
 
     // Update UI with current (empty) calibration values
-    getEltFloat("calibrationvalues", "calPulseRA")->setValue(_calPulseRA);
-    getEltFloat("calibrationvalues", "calPulseDE")->setValue(_calPulseDEC);
-    getEltFloat("calibrationvalues", "calPulseN")->setValue(_calPulseN);
-    getEltFloat("calibrationvalues", "calPulseS")->setValue(_calPulseS);
-    getEltFloat("calibrationvalues", "calPulseE")->setValue(_calPulseE);
-    getEltFloat("calibrationvalues", "calPulseW")->setValue(_calPulseW, true);
+    getEltFloat("calibrationvalues", "calPulseRA")->setValue(mCalPulseRA);
+    getEltFloat("calibrationvalues", "calPulseDE")->setValue(mCalPulseDEC);
+    getEltFloat("calibrationvalues", "calPulseN")->setValue(mCalPulseN);
+    getEltFloat("calibrationvalues", "calPulseS")->setValue(mCalPulseS);
+    getEltFloat("calibrationvalues", "calPulseE")->setValue(mCalPulseE);
+    getEltFloat("calibrationvalues", "calPulseW")->setValue(mCalPulseW, true);
 
     // Store current pier side at calibration time (for future pier-side compensation)
     // True = West, False = East
-    _calMountPointingWest = _mountPointingWest;
-    getEltBool("calibrationvalues", "calPier")->setValue(_calMountPointingWest, true);
+    mCalMountPointingWest = mMountPointingWest;
+    getEltBool("calibrationvalues", "calPier")->setValue(mCalMountPointingWest, true);
 
     // Reset pulse tracking (used in SMRequestPulses)
-    _pulseN = 0;
-    _pulseS = 0;
-    _pulseE = 0;
-    _pulseW = getInt("calParams", "pulse");  // Load calibration pulse duration (default 1000ms)
+    mPulseN = 0;
+    mPulseS = 0;
+    mPulseE = 0;
+    mPulseW = getInt("calParams", "pulse");  // Load calibration pulse duration (default 1000ms)
 
     // The per-pulse increment is measured against the previous calibration
     // frame; seed it with the initialization reference.
-    _prevStars = starsFirst;
-    _dxPrev = 0;
-    _dyPrev = 0;
-    _dxFirst = 0;
-    _dyFirst = 0;
+    mPrevStars = mStarsFirst;
+    mDxPrev = 0;
+    mDyPrev = 0;
+    mDxFirst = 0;
+    mDyFirst = 0;
 
     // Clear per-axis drift accumulators used for the pulse-rate calculation
-    _dxvector.clear();
-    _dyvector.clear();
+    mDxvector.clear();
+    mDyvector.clear();
 
     // Reset flags
-    _itt = 0;
-    _pulseDECfinished = true;   // Mark pulses as done (ready for next)
-    _pulseRAfinished = true;
+    mItt = 0;
+    mPulseDECfinished = true;   // Mark pulses as done (ready for next)
+    mPulseRAfinished = true;
 
     logInfo("Calibration ready - sending test pulses");
     emit InitCalDone();
@@ -747,19 +747,19 @@ void Guider::SMInitGuide()
     getProperty("guiding")->clearGrid();
 
     // Reset DEC backlash compensation state for this new guiding session
-    _lastDecDir          = 0;
-    _decBacklashLearning = false;
-    _consecutiveMatchFail = 0;
-    // starsFirst is the fresh reference (just set by calibration or SMComputeFirst);
+    mLastDecDir          = 0;
+    mDecBacklashLearning = false;
+    mConsecutiveMatchFail = 0;
+    // mStarsFirst is the fresh reference (just set by calibration or SMComputeFirst);
     // drift vs it starts at zero.
-    _dxFirst = 0;
-    _dyFirst = 0;
-    _intRA = 0;
-    _intDE = 0;
-    _intRAsat = false;
-    _intDEsat = false;
-    _decHistory = 0;
-    _firstGuideFrame = true;   // settle: no correction on the first frame
+    mDxFirst = 0;
+    mDyFirst = 0;
+    mIntRA = 0;
+    mIntDE = 0;
+    mIntRAsat = false;
+    mIntDEsat = false;
+    mDecHistory = 0;
+    mFirstGuideFrame = true;   // settle: no correction on the first frame
 
     // Set grid limits to match RMS buffer size for consistent visualization
     int rmsOver = getInt("guidemisc", "rmsOver");
@@ -768,10 +768,10 @@ void Guider::SMInitGuide()
     logInfo("Grid limits set to %1 frames (rmsOver parameter)", {QString::number(rmsOver)});
 
     // Load calibration results from database
-    _calPulseRA  = getFloat("calibrationvalues", "calPulseRA");
-    _calPulseDEC = getFloat("calibrationvalues", "calPulseDE");
-    _calCcdOrientation = getFloat("calibrationvalues", "ccdOrientation") * PI / 180.0;  // Convert degrees to radians
-    _calMountDEC = getFloat("calibrationvalues", "calMountDEC");  // DEC at calibration time
+    mCalPulseRA  = getFloat("calibrationvalues", "calPulseRA");
+    mCalPulseDEC = getFloat("calibrationvalues", "calPulseDE");
+    mCalCcdOrientation = getFloat("calibrationvalues", "ccdOrientation") * PI / 180.0;  // Convert degrees to radians
+    mCalMountDEC = getFloat("calibrationvalues", "calMountDEC");  // DEC at calibration time
 
     // Load and apply stored correction reversals from calibration
     bool storedRevRA = getBool("calibrationvalues", "revRA");
@@ -784,20 +784,20 @@ void Guider::SMInitGuide()
 
     // Get CURRENT mount DEC (may differ from calibration time!)
     // This is needed because target position may have changed since calibration
-    if (!getModNumber(getString("devices", "guider"), "EQUATORIAL_EOD_COORD", "DEC", _mountDEC))
+    if (!getModNumber(getString("devices", "guider"), "EQUATORIAL_EOD_COORD", "DEC", mMountDEC))
     {
         logWarning("Could not read mount DEC, assuming DEC=0 (use with caution at high latitudes!)");
-        _mountDEC = 0;  // Fallback - assumes equator
+        mMountDEC = 0;  // Fallback - assumes equator
     }
 
     // Show calibration reference information
-    logInfo("Calibration performed at DEC: %1°", {QString::number(_calMountDEC, 'f', 1)});
-    logInfo("Current target DEC: %1°", {QString::number(_mountDEC, 'f', 1)});
+    logInfo("Calibration performed at DEC: %1°", {QString::number(mCalMountDEC, 'f', 1)});
+    logInfo("Current target DEC: %1°", {QString::number(mMountDEC, 'f', 1)});
 
     // === PIER SIDE COMPENSATION CHECK ===
 
     // Re-read current pier side from mount (may have flipped since initialization)
-    bool currentPierWest = _mountPointingWest;
+    bool currentPierWest = mMountPointingWest;
     if (!getModSwitch(getString("devices", "guider"), "TELESCOPE_PIER_SIDE", "PIER_WEST", currentPierWest))
     {
         logWarning("Could not read current pier side position");
@@ -838,31 +838,31 @@ void Guider::SMInitGuide()
     // === DEC COMPENSATION (most critical code!) ===
 
     logInfo("Starting guiding session");
-    logInfo("Current DEC: %1", {QString::number(_mountDEC, 'f', 1) + "°"});
+    logInfo("Current DEC: %1", {QString::number(mMountDEC, 'f', 1) + "°"});
 
     // Calculate compensation factor: cos(DEC in radians)
     // This scales RA pulses for current latitude
-    double currentDecCompensation = cos(_mountDEC * PI / 180.0);
+    double currentDecCompensation = cos(mMountDEC * PI / 180.0);
 
-    // _calPulseRA is the equatorial RA rate (R_meas * cos(calDEC), see
+    // mCalPulseRA is the equatorial RA rate (R_meas * cos(calDEC), see
     // SMComputeCal). The rate needed at the current declination is
     // R_equatorial / cos(curDEC).
     double decDiv = qMax(currentDecCompensation, 0.05);   // guard near the pole
-    logInfo("RA compensation factor: 1/%1 (1/cos(%2 deg))", {QString::number(decDiv, 'f', 3), QString::number(_mountDEC, 'f', 1)});
+    logInfo("RA compensation factor: 1/%1 (1/cos(%2 deg))", {QString::number(decDiv, 'f', 3), QString::number(mMountDEC, 'f', 1)});
     logInfo("Guide rates: RA equatorial=%1 ms/px -> at curDEC %2 ms/px  |  DEC=%3 ms/px  (calDEC=%4)",
     {
-        QString::number(_calPulseRA, 'f', 1),
-        QString::number(_calPulseRA / decDiv, 'f', 1),
-        QString::number(_calPulseDEC, 'f', 1),
-        QString::number(_calMountDEC, 'f', 1)
+        QString::number(mCalPulseRA, 'f', 1),
+        QString::number(mCalPulseRA / decDiv, 'f', 1),
+        QString::number(mCalPulseDEC, 'f', 1),
+        QString::number(mCalMountDEC, 'f', 1)
     });
 
     // Clear RMS drift history from previous guiding sessions
     // These will accumulate as new measurements come in
-    _dRAvector.clear();
-    _dDEvector.clear();
+    mDRAvector.clear();
+    mDDEvector.clear();
 
-    _doDither = false;
+    mDoDither = false;
 
     // TEST AID (guidemisc/simflip): the INDI CCD Simulator doesn't rotate its
     // field with TELESCOPE_PIER_SIDE, so meridian-flip handling can't be tested
@@ -873,13 +873,13 @@ void Guider::SMInitGuide()
     // the "flip both rev bits" handling.
     if (getBool("guidemisc", "simflip"))
     {
-        _calCcdOrientation += PI;
+        mCalCcdOrientation += PI;
         logWarning("SIM: calibration angle rotated 180 deg (meridian-flip test aid) - expect to need revRA+revDE");
     }
 
     logInfo("Guide start: ccdOrientation=%1 deg  revRA=%2 revDE=%3",
     {
-        QString::number(_calCcdOrientation * 180.0 / PI, 'f', 1),
+        QString::number(mCalCcdOrientation * 180.0 / PI, 'f', 1),
         QString(getBool("revCorrections", "revRA") ? "on" : "off"),
         QString(getBool("revCorrections", "revDE") ? "on" : "off")
     });
@@ -897,11 +897,11 @@ void Guider::SMInitGuide()
 // ======================================================================
 void Guider::openGuideLog()
 {
-    const double xAngle = _calCcdOrientation * 180.0 / PI;
-    const double decDiv = qMax(cos(_mountDEC * PI / 180.0), 0.05);
-    const double calPulseRACompensated = (decDiv > 1e-6) ? _calPulseRA / decDiv : 0.0;
+    const double xAngle = mCalCcdOrientation * 180.0 / PI;
+    const double decDiv = qMax(cos(mMountDEC * PI / 180.0), 0.05);
+    const double calPulseRACompensated = (decDiv > 1e-6) ? mCalPulseRA / decDiv : 0.0;
     const double xRate = (calPulseRACompensated > 1e-6) ? 1000.0 / calPulseRACompensated : 0.0;
-    const double yRate = (_calPulseDEC > 1e-6) ? 1000.0 / _calPulseDEC : 0.0;
+    const double yRate = (mCalPulseDEC > 1e-6) ? 1000.0 / mCalPulseDEC : 0.0;
     const int    pulsemin = getInt("guidebasic", "pulsemin");
 
     PHD2GuideLog::HeaderInfo h;
@@ -913,19 +913,19 @@ void Guider::openGuideLog()
     h.yAngleDeg           = xAngle - 90.0;
     h.yRateArcsecS        = yRate;
     h.minMoveX            = (calPulseRACompensated > 1e-6) ? pulsemin / calPulseRACompensated : 0.0;
-    h.minMoveY            = (_calPulseDEC > 1e-6) ? pulsemin / _calPulseDEC : 0.0;
+    h.minMoveY            = (mCalPulseDEC > 1e-6) ? pulsemin / mCalPulseDEC : 0.0;
     h.xGuideAlgorithm     = "PI";
     h.yGuideAlgorithm     = getBool("decguidealgo", "hysteresis") ? "Hysteresis" : "PI";
     h.maxRaDurationMs     = getInt("guidebasic", "pulsemax");
     h.maxDecDurationMs    = getInt("guidebasic", "pulsemax");
     h.decGuideMode        = "On";
     h.raGuideSpeedArcsecS = xRate;
-    h.mountRAHours        = _mountRA;
-    h.mountDECDeg         = _mountDEC;
+    h.mountRAHours        = mMountRA;
+    h.mountDECDeg         = mMountDEC;
 
-    _guideLog.open(getWebroot() + "/" + getModuleName(), "PHD2_GuideLog", h);
-    if (_guideLog.isOpen())
-        logInfo("PHD2 GuideLog: %1", {_guideLog.fileName()});
+    mGuideLog.open(getWebroot() + "/" + getModuleName(), "PHD2_GuideLog", h);
+    if (mGuideLog.isOpen())
+        logInfo("PHD2 GuideLog: %1", {mGuideLog.fileName()});
     else
         logWarning("Could not open GuideLog in %1 - PHD2-format logging disabled", {getWebroot() + "/" + getModuleName()});
 }
@@ -938,21 +938,21 @@ void Guider::writeGuideLogRow(double driftRA, double driftDE, double driftRAeff,
     // picks East/North when revRA*drift or revDE*drift is positive, so RA
     // needs the sign flipped to match; DEC already comes out right.
     PHD2GuideLog::Row r;
-    r.dx               = _dxFirst;
-    r.dy               = _dyFirst;
+    r.dx               = mDxFirst;
+    r.dy               = mDyFirst;
     r.raRawDistance    = -revRA * driftRA;
     r.raGuideDistance  = -revRA * driftRAeff;
     r.decRawDistance   = revDE * driftDE;
     r.decGuideDistance = revDE * driftDEeff;
-    r.raDurationMs     = (_pulseW > 0) ? _pulseW : (_pulseE > 0) ? _pulseE : 0;
-    r.raDirection      = (_pulseW > 0) ? "W" : (_pulseE > 0) ? "E" : "";
-    r.decDurationMs    = (_pulseS > 0) ? _pulseS : (_pulseN > 0) ? _pulseN : 0;
-    r.decDirection     = (_pulseS > 0) ? "S" : (_pulseN > 0) ? "N" : "";
+    r.raDurationMs     = (mPulseW > 0) ? mPulseW : (mPulseE > 0) ? mPulseE : 0;
+    r.raDirection      = (mPulseW > 0) ? "W" : (mPulseE > 0) ? "E" : "";
+    r.decDurationMs    = (mPulseS > 0) ? mPulseS : (mPulseN > 0) ? mPulseN : 0;
+    r.decDirection     = (mPulseS > 0) ? "S" : (mPulseN > 0) ? "N" : "";
     r.snr              = _image->getStats().SNR;
 
-    _guideLog.writeRow(r);
+    mGuideLog.writeRow(r);
 
-    if (_sessionLog.isOpen())
+    if (mSessionLog.isOpen())
     {
         QJsonObject f;
         f["dx"] = r.dx;
@@ -969,46 +969,46 @@ void Guider::writeGuideLogRow(double driftRA, double driftDE, double driftRAeff,
         // Extra internal state PHD2's format has no room for - the whole
         // point of this log, e.g. to judge whether the PI integral is
         // winding up during a DEC backlash dead zone.
-        f["intRA"] = _intRA;
-        f["intDE"] = _intDE;
-        f["intRAsat"] = _intRAsat;
-        f["intDEsat"] = _intDEsat;
-        f["decBacklashLearning"] = _decBacklashLearning;
+        f["intRA"] = mIntRA;
+        f["intDE"] = mIntDE;
+        f["intRAsat"] = mIntRAsat;
+        f["intDEsat"] = mIntDEsat;
+        f["decBacklashLearning"] = mDecBacklashLearning;
         f["decBacklashCompensationMs"] = static_cast<int>(getInt("backlash", "amount"));
-        _sessionLog.write("guide_frame", f);
+        mSessionLog.write("guide_frame", f);
     }
 }
 
 void Guider::closeGuideLog()
 {
-    _guideLog.close();
+    mGuideLog.close();
 }
 
 void Guider::openSessionLog()
 {
     if (!getBool("sessionlog", "enable"))
         return;
-    _sessionLog.open(getWebroot() + "/" + getModuleName(), "OST_GuideLog");
-    if (!_sessionLog.isOpen())
+    mSessionLog.open(getWebroot() + "/" + getModuleName(), "OST_GuideLog");
+    if (!mSessionLog.isOpen())
     {
         logWarning("Could not open OST session log in %1", {getWebroot() + "/" + getModuleName()});
         return;
     }
-    logInfo("OST session log: %1", {_sessionLog.fileName()});
+    logInfo("OST session log: %1", {mSessionLog.fileName()});
     logSessionParams();
 }
 
 void Guider::closeSessionLog()
 {
-    if (!_sessionLog.isOpen())
+    if (!mSessionLog.isOpen())
         return;
-    _sessionLog.write("session_end", QJsonObject());
-    _sessionLog.close();
+    mSessionLog.write("session_end", QJsonObject());
+    mSessionLog.close();
 }
 
 void Guider::logSessionParams()
 {
-    if (!_sessionLog.isOpen())
+    if (!mSessionLog.isOpen())
         return;
     QJsonObject params;
     QMap<QString, OST::PropertyMulti *> store = getStore();
@@ -1019,13 +1019,13 @@ void Guider::logSessionParams()
     }
     QJsonObject f;
     f["params"] = params;
-    _sessionLog.write("session_start", f);
+    mSessionLog.write("session_start", f);
 }
 
 void Guider::runLogAnalysis()
 {
     const double maxPeriodFraction = getFloat("analysisparms", "maxwindowpercentage");
-    const PHD2LogAnalyzer::Result r = PHD2LogAnalyzer::Analyze(_guideLog.fileName(), 5, maxPeriodFraction);
+    const PHD2LogAnalyzer::Result r = PHD2LogAnalyzer::Analyze(mGuideLog.fileName(), 5, maxPeriodFraction);
     if (!r.ok)
     {
         logWarning("Guide log analysis: %1", {r.error});
@@ -1122,13 +1122,13 @@ void Guider::runLogAnalysis()
     // Common-problem advice from the OST session log (richer internal state
     // than the PHD2-format log carries - see libs/ostguidelogadvisor.h).
     // Nothing to do if the session log wasn't enabled for this run.
-    if (_sessionLog.fileName().isEmpty())
+    if (mSessionLog.fileName().isEmpty())
     {
         logInfo("Guide log analysis: enable the OST session log (sessionlog/enable) for backlash/windup/calibration advice");
     }
     else
     {
-        const QStringList advice = OSTGuideLogAdvisor::Advise(_sessionLog.fileName());
+        const QStringList advice = OSTGuideLogAdvisor::Advise(mSessionLog.fileName());
         if (advice.isEmpty())
             logInfo("Guide log analysis: no common guiding problem flagged by the OST session log");
         else
@@ -1161,7 +1161,7 @@ void Guider::SMRequestExposure()
         emit Abort();
         return;
     }
-    _expectingFrame = true;
+    mExpectingFrame = true;
     armWatchdog();   // waiting for the exposure BLOB
     emit RequestExposureDone();
 }
@@ -1179,22 +1179,22 @@ void Guider::SMComputeFirst()
 {
     // Snapshot the current star field as the fixed reference. The star-tracker
     // works directly on star positions, no pre-indexing needed.
-    starsFirst = _solver.stars;
+    mStarsFirst = _solver.stars;
 
     emit ComputeFirstDone();
 }
 void Guider::SMComputeCal()
 {
-    //qDebug()  << "SMComputeCal" << _calStep << _calState;
+    //qDebug()  << "SMComputeCal" << mCalStep << mCalState;
     const QVector<startracker::Star> cur = toTrackStars(_solver.stars);
     const startracker::Params tp = trackParams();
 
     // Per-pulse increment: current vs previous calibration frame (drives the
     // pulse-rate calculation).
-    startracker::MatchResult inc = startracker::match(toTrackStars(_prevStars), cur,
-                                   _dxPrev, _dyPrev, tp);
+    startracker::MatchResult inc = startracker::match(toTrackStars(mPrevStars), cur,
+                                   mDxPrev, mDyPrev, tp);
     // Total drift vs the initialization reference (display only).
-    startracker::MatchResult tot = startracker::match(toTrackStars(starsFirst), cur,
+    startracker::MatchResult tot = startracker::match(toTrackStars(mStarsFirst), cur,
                                    0.0, 0.0, tp);
 
     if (!inc.ok)
@@ -1214,17 +1214,17 @@ void Guider::SMComputeCal()
         QString::number(inc.nInliers), QString::number(inc.nCur),
         QString::number(inc.rms, 'f', 2)
     });
-    _dxPrev = inc.dx;
-    _dyPrev = inc.dy;
+    mDxPrev = inc.dx;
+    mDyPrev = inc.dy;
     if (tot.ok)
     {
-        _dxFirst = tot.dx;
-        _dyFirst = tot.dy;
+        mDxFirst = tot.dx;
+        mDyFirst = tot.dy;
 
         // Safety: the passes only pulse in one direction, so with a large pulse
         // or a bad mount the star can walk off the sensor. Abort while it is
         // still trackable rather than losing it mid-pass.
-        double excursion = sqrt(square(_dxFirst) + square(_dyFirst));
+        double excursion = sqrt(square(mDxFirst) + square(mDyFirst));
         double maxExc = getFloat("calParams", "calmaxexcursion")
                         * qMin<double>(mAnalysisImage->getStats().width, mAnalysisImage->getStats().height);
         if (maxExc > 0 && excursion > maxExc)
@@ -1240,130 +1240,130 @@ void Guider::SMComputeCal()
     // The DEC backlash kick's own resulting movement isn't a clean measurement
     // (that's the point - it's meant to be absorbed by mechanical backlash),
     // so it's excluded from the rate calculation below.
-    if (!_calAwaitingKick)
+    if (!mCalAwaitingKick)
     {
-        _dxvector.push_back(_dxPrev);
-        _dyvector.push_back(_dyPrev);
+        mDxvector.push_back(mDxPrev);
+        mDyvector.push_back(mDyPrev);
     }
 
-    _prevStars = _solver.stars;
+    mPrevStars = _solver.stars;
 
-    bool wasKick = _calAwaitingKick;
-    _calAwaitingKick = false;
+    bool wasKick = mCalAwaitingKick;
+    mCalAwaitingKick = false;
 
-    if (_sessionLog.isOpen())
+    if (mSessionLog.isOpen())
     {
         QString dirLabel = wasKick
-                            ? QString(_calState == 2 ? "kick-before-North" : "kick-before-South")
-                            : QString(_calState == 0 ? "West" : _calState == 1 ? "East" : _calState == 2 ? "North" : "South");
-        int pulseMs = (_pulseN > 0) ? _pulseN : (_pulseS > 0) ? _pulseS : (_pulseE > 0) ? _pulseE : _pulseW;
+                            ? QString(mCalState == 2 ? "kick-before-North" : "kick-before-South")
+                            : QString(mCalState == 0 ? "West" : mCalState == 1 ? "East" : mCalState == 2 ? "North" : "South");
+        int pulseMs = (mPulseN > 0) ? mPulseN : (mPulseS > 0) ? mPulseS : (mPulseE > 0) ? mPulseE : mPulseW;
         QJsonObject f;
-        f["state"] = _calState;
-        f["step"] = _calStep;
+        f["state"] = mCalState;
+        f["step"] = mCalStep;
         f["direction"] = dirLabel;
         f["pulseMs"] = pulseMs;
         f["dx"] = inc.dx;
         f["dy"] = inc.dy;
         f["rms"] = inc.rms;
         f["isKick"] = wasKick;
-        f["retry"] = _calRetry;
-        _sessionLog.write("cal_pulse", f);
+        f["retry"] = mCalRetry;
+        mSessionLog.write("cal_pulse", f);
     }
 
-    _pulseN = 0;
-    _pulseS = 0;
-    _pulseE = 0;
-    _pulseW = 0;
+    mPulseN = 0;
+    mPulseS = 0;
+    mPulseE = 0;
+    mPulseW = 0;
 
     if (!wasKick)
     {
-        _calStep++;
+        mCalStep++;
 
         // Send progress messages during calibration
         QString directionName;
-        if (_calState == 0) directionName = "West";
-        else if (_calState == 1) directionName = "East";
-        else if (_calState == 2) directionName = "North";
-        else if (_calState == 3) directionName = "South";
+        if (mCalState == 0) directionName = "West";
+        else if (mCalState == 1) directionName = "East";
+        else if (mCalState == 2) directionName = "North";
+        else if (mCalState == 3) directionName = "South";
 
-        logInfo("Calibration %1 - step %2/%3", {directionName, QString::number(_calStep), QString::number(getInt("calParams", "calsteps"))});
+        logInfo("Calibration %1 - step %2/%3", {directionName, QString::number(mCalStep), QString::number(getInt("calParams", "calsteps"))});
 
-        if (_calStep >= getInt("calParams", "calsteps") )
+        if (mCalStep >= getInt("calParams", "calsteps") )
         {
             double ddx = 0;
             double ddy = 0;
-            for (unsigned int i = 0; i < _dxvector.size(); i++)
+            for (unsigned int i = 0; i < mDxvector.size(); i++)
             {
-                ddx = ddx + _dxvector[i];
-                ddy = ddy + _dyvector[i];
+                ddx = ddx + mDxvector[i];
+                ddy = ddy + mDyvector[i];
             }
-            ddx = ddx / (_dxvector.size());
-            ddy = ddy / (_dyvector.size());
+            ddx = ddx / (mDxvector.size());
+            ddy = ddy / (mDyvector.size());
 
             // Keep each pass' mean (ref-cur) increment; the axis rates and the CCD
             // orientation are derived below from the antisymmetric combinations
             // West-East and North-South, which cancel the sidereal / periodic-error
             // drift that otherwise biases every one-directional pass.
-            _calPassMean[_calState][0] = ddx;
-            _calPassMean[_calState][1] = ddy;
+            mCalPassMean[mCalState][0] = ddx;
+            mCalPassMean[mCalState][1] = ddy;
 
             double ech = getSampling();
             double rawMag = sqrt(square(ddx) + square(ddy));
             double rawRate = (rawMag > 1e-6) ? getInt("calParams", "pulse") / rawMag : 0;
-            const char *dir = (_calState == 0) ? "West" : (_calState == 1) ? "East"
-                              : (_calState == 2) ? "North" : "South";
-            const char *evk = (_calState == 0) ? "westcomplete" : (_calState == 1) ? "estcomplete"
-                              : (_calState == 2) ? "northcomplete" : "southcomplete";
-            if (_calState == 0)
+            const char *dir = (mCalState == 0) ? "West" : (mCalState == 1) ? "East"
+                              : (mCalState == 2) ? "North" : "South";
+            const char *evk = (mCalState == 0) ? "westcomplete" : (mCalState == 1) ? "estcomplete"
+                              : (mCalState == 2) ? "northcomplete" : "southcomplete";
+            if (mCalState == 0)
             {
-                _calPulseW = rawRate;
-                _calMountPointingWest = _mountPointingWest;
+                mCalPulseW = rawRate;
+                mCalMountPointingWest = mMountPointingWest;
             }
-            else if (_calState == 1) _calPulseE = rawRate;
-            else if (_calState == 2) _calPulseN = rawRate;
-            else                     _calPulseS = rawRate;
+            else if (mCalState == 1) mCalPulseE = rawRate;
+            else if (mCalState == 2) mCalPulseN = rawRate;
+            else                     mCalPulseS = rawRate;
             logInfo("%1 pass: increment (ref-cur)=(%2,%3)px  raw %4 ms/px (drift=%5\")",
             {
                 QString(dir), QString::number(ddx, 'f', 2), QString::number(ddy, 'f', 2),
                 QString::number(rawRate, 'f', 1), QString::number(rawMag * ech, 'f', 2)
             });
-            if (_sessionLog.isOpen())
+            if (mSessionLog.isOpen())
             {
                 QJsonObject f;
                 f["direction"] = QString(dir);
                 f["meanDx"] = ddx;
                 f["meanDy"] = ddy;
                 f["rawRateMsPerPx"] = rawRate;
-                _sessionLog.write("cal_pass", f);
+                mSessionLog.write("cal_pass", f);
             }
             setStateEvent(OST::Busy, "cal", evk, evk);
 
-            _calStep = 0;
-            _calState++;
-            _dxvector.clear();
-            _dyvector.clear();
+            mCalStep = 0;
+            mCalState++;
+            mDxvector.clear();
+            mDyvector.clear();
 
-            if (_calState >= 4)
+            if (mCalState >= 4)
             {
                 // --- combine the 4 passes -------------------------------------------
-                double dRAx = (_calPassMean[0][0] - _calPassMean[1][0]) / 2.0;
-                double dRAy = (_calPassMean[0][1] - _calPassMean[1][1]) / 2.0;
-                double dDEx = (_calPassMean[2][0] - _calPassMean[3][0]) / 2.0;
-                double dDEy = (_calPassMean[2][1] - _calPassMean[3][1]) / 2.0;
-                double bgx  = (_calPassMean[0][0] + _calPassMean[1][0]) / 2.0;  // background drift estimate
-                double bgy  = (_calPassMean[0][1] + _calPassMean[1][1]) / 2.0;
+                double dRAx = (mCalPassMean[0][0] - mCalPassMean[1][0]) / 2.0;
+                double dRAy = (mCalPassMean[0][1] - mCalPassMean[1][1]) / 2.0;
+                double dDEx = (mCalPassMean[2][0] - mCalPassMean[3][0]) / 2.0;
+                double dDEy = (mCalPassMean[2][1] - mCalPassMean[3][1]) / 2.0;
+                double bgx  = (mCalPassMean[0][0] + mCalPassMean[1][0]) / 2.0;  // background drift estimate
+                double bgy  = (mCalPassMean[0][1] + mCalPassMean[1][1]) / 2.0;
 
                 double magRA = sqrt(square(dRAx) + square(dRAy));
                 double magDE = sqrt(square(dDEx) + square(dDEy));
-                _calPulseRA  = (magRA > 1e-6) ? getInt("calParams", "pulse") / magRA : 0;
-                _calPulseDEC = (magDE > 1e-6) ? getInt("calParams", "pulse") / magDE : 0;
+                mCalPulseRA  = (magRA > 1e-6) ? getInt("calParams", "pulse") / magRA : 0;
+                mCalPulseDEC = (magDE > 1e-6) ? getInt("calParams", "pulse") / magDE : 0;
 
                 // CCD orientation from BOTH axes (Ekos-style two-estimate average).
                 double angleRA = atan2(dRAy, dRAx);
                 double angleDE = atan2(-dDEx, dDEy);   // DEC axis expressed in the RA-axis convention
                 if (fabs(atan2(sin(angleDE - angleRA), cos(angleDE - angleRA))) > PI / 2.0)
                     angleDE += PI;                     // resolve the 180-deg ambiguity against the RA axis
-                _calCcdOrientation = atan2(sin(angleRA) + sin(angleDE), cos(angleRA) + cos(angleDE));
+                mCalCcdOrientation = atan2(sin(angleRA) + sin(angleDE), cos(angleRA) + cos(angleDE));
 
                 // --- B2 test: is the drift -> RA/DEC transform a correct rotation? ---
                 // It's coded as a reflection: [cos, sin ; sin, -cos] (det = -1),
@@ -1373,7 +1373,7 @@ void Guider::SMComputeCal()
                 // separation far from +-90 deg, means theta or the image handedness
                 // is wrong.
                 {
-                    const double c = cos(_calCcdOrientation), s = sin(_calCcdOrientation);
+                    const double c = cos(mCalCcdOrientation), s = sin(mCalCcdOrientation);
                     double raOnRA =  dRAx * c + dRAy * s,  deOnRA = dRAx * s - dRAy * c;
                     double raOnDE =  dDEx * c + dDEy * s,  deOnDE = dDEx * s - dDEy * c;
                     // physical image-plane angle between the two calibration axes
@@ -1403,8 +1403,8 @@ void Guider::SMComputeCal()
 
                 logInfo("Calibration: RA %1 ms/px, DEC %2 ms/px, angle %3 deg (RA %4 / DE %5), background drift (%6,%7) px/frame, drift ratio %8",
                 {
-                    QString::number(_calPulseRA, 'f', 1), QString::number(_calPulseDEC, 'f', 1),
-                    QString::number(_calCcdOrientation * 180.0 / PI, 'f', 1),
+                    QString::number(mCalPulseRA, 'f', 1), QString::number(mCalPulseDEC, 'f', 1),
+                    QString::number(mCalCcdOrientation * 180.0 / PI, 'f', 1),
                     QString::number(angleRA * 180.0 / PI, 'f', 1), QString::number(angleDE * 180.0 / PI, 'f', 1),
                     QString::number(bgx, 'f', 2), QString::number(bgy, 'f', 2),
                     QString::number(driftRatio, 'f', 2)
@@ -1416,33 +1416,33 @@ void Guider::SMComputeCal()
 
                 if (maxRatio > 0 && driftRatio > maxRatio)
                 {
-                    _calRetry++;
+                    mCalRetry++;
                     int maxRetry = getInt("calParams", "calmaxretries");
                     logWarning("Calibration quality poor: background drift is %1x the pulse signal (limit %2) - check the mount's polar alignment",
                     {QString::number(driftRatio, 'f', 2), QString::number(maxRatio, 'f', 2)});
 
-                    if (_sessionLog.isOpen())
+                    if (mSessionLog.isOpen())
                     {
                         QJsonObject f;
                         f["driftRatio"] = driftRatio;
                         f["maxRatio"] = maxRatio;
-                        f["retry"] = _calRetry;
-                        f["willRetry"] = (_calRetry <= maxRetry);
-                        _sessionLog.write("cal_quality_reject", f);
+                        f["retry"] = mCalRetry;
+                        f["willRetry"] = (mCalRetry <= maxRetry);
+                        mSessionLog.write("cal_quality_reject", f);
                     }
 
-                    if (_calRetry <= maxRetry)
+                    if (mCalRetry <= maxRetry)
                     {
-                        logWarning("Retrying calibration (%1/%2)", {QString::number(_calRetry), QString::number(maxRetry)});
-                        _calState = 0;
-                        _calStep = 0;
-                        _calAwaitingKick = false;
-                        _dxvector.clear();
-                        _dyvector.clear();
-                        for (int i = 0; i < 4; i++) _calPassMean[i][0] = _calPassMean[i][1] = 0;
-                        _dxPrev = 0;
-                        _dyPrev = 0;
-                        _pulseW = getInt("calParams", "pulse");   // restart the West pass
+                        logWarning("Retrying calibration (%1/%2)", {QString::number(mCalRetry), QString::number(maxRetry)});
+                        mCalState = 0;
+                        mCalStep = 0;
+                        mCalAwaitingKick = false;
+                        mDxvector.clear();
+                        mDyvector.clear();
+                        for (int i = 0; i < 4; i++) mCalPassMean[i][0] = mCalPassMean[i][1] = 0;
+                        mDxPrev = 0;
+                        mDyPrev = 0;
+                        mPulseW = getInt("calParams", "pulse");   // restart the West pass
                         setStateEvent(OST::Busy, "cal", "calretry", "calibration retry");
                         emit ComputeCalDone();                     // -> RequestCalPulses
                         return;
@@ -1454,102 +1454,102 @@ void Guider::SMComputeCal()
                     emit Abort();
                     return;
                 }
-                _calRetry = 0;
+                mCalRetry = 0;
 
-                _calMountDEC = _mountDEC;
-                double decCompensation = cos(_calMountDEC * PI / 180.0);
-                double calPulseRAmeas = _calPulseRA;   // rate as measured at the calibration declination
+                mCalMountDEC = mMountDEC;
+                double decCompensation = cos(mCalMountDEC * PI / 180.0);
+                double calPulseRAmeas = mCalPulseRA;   // rate as measured at the calibration declination
                 if (decCompensation > 0.1)  // skip near the pole (RA barely moves there)
                 {
                     // Normalise the RA rate to the equator: a pulse at declination d
                     // moves the star by rate*pulse*cos(d) on the sensor, so ms/px
                     // scales as 1/cos(d). Store R_meas * cos(calDEC); SMComputeGuide
                     // divides by cos(curDEC).
-                    _calPulseRA = _calPulseRA * decCompensation;
+                    mCalPulseRA = mCalPulseRA * decCompensation;
                     logInfo("DEC normalisation: RA rate %1 ms/px at calDEC=%2 deg -> equatorial %3 ms/px (factor %4)",
                     {
-                        QString::number(calPulseRAmeas, 'f', 1), QString::number(_calMountDEC, 'f', 1),
-                        QString::number(_calPulseRA, 'f', 1), QString::number(decCompensation, 'f', 3)
+                        QString::number(calPulseRAmeas, 'f', 1), QString::number(mCalMountDEC, 'f', 1),
+                        QString::number(mCalPulseRA, 'f', 1), QString::number(decCompensation, 'f', 3)
                     });
                 }
 
                 // Persist: RA/DE are the rates used for guiding; N/S/E/W kept as raw
                 // per-direction diagnostics (they still carry the background drift).
-                getEltFloat("calibrationvalues", "calPulseRA")->setValue(_calPulseRA);
-                getEltFloat("calibrationvalues", "calPulseDE")->setValue(_calPulseDEC);
-                getEltFloat("calibrationvalues", "calPulseN")->setValue(_calPulseN);
-                getEltFloat("calibrationvalues", "calPulseS")->setValue(_calPulseS);
-                getEltFloat("calibrationvalues", "calPulseE")->setValue(_calPulseE);
-                getEltFloat("calibrationvalues", "calPulseW")->setValue(_calPulseW);
-                getEltFloat("calibrationvalues", "ccdOrientation")->setValue(_calCcdOrientation * 180 / PI);
-                getEltFloat("calibrationvalues", "calMountDEC")->setValue(_calMountDEC);
+                getEltFloat("calibrationvalues", "calPulseRA")->setValue(mCalPulseRA);
+                getEltFloat("calibrationvalues", "calPulseDE")->setValue(mCalPulseDEC);
+                getEltFloat("calibrationvalues", "calPulseN")->setValue(mCalPulseN);
+                getEltFloat("calibrationvalues", "calPulseS")->setValue(mCalPulseS);
+                getEltFloat("calibrationvalues", "calPulseE")->setValue(mCalPulseE);
+                getEltFloat("calibrationvalues", "calPulseW")->setValue(mCalPulseW);
+                getEltFloat("calibrationvalues", "ccdOrientation")->setValue(mCalCcdOrientation * 180 / PI);
+                getEltFloat("calibrationvalues", "calMountDEC")->setValue(mCalMountDEC);
                 getEltBool("calibrationvalues", "revRA")->setValue(getBool("revCorrections", "revRA"));
                 getEltBool("calibrationvalues", "revDE")->setValue(getBool("revCorrections", "revDE"), true);
                 logInfo("Calibration completed successfully");
                 getProperty("actions")->setState(OST::Ok, true);
-                if (_sessionLog.isOpen())
+                if (mSessionLog.isOpen())
                 {
                     QJsonObject f;
-                    f["calPulseRA"] = _calPulseRA;
-                    f["calPulseDEC"] = _calPulseDEC;
-                    f["calPulseN"] = _calPulseN;
-                    f["calPulseS"] = _calPulseS;
-                    f["calPulseE"] = _calPulseE;
-                    f["calPulseW"] = _calPulseW;
-                    f["ccdOrientationDeg"] = _calCcdOrientation * 180.0 / PI;
+                    f["calPulseRA"] = mCalPulseRA;
+                    f["calPulseDEC"] = mCalPulseDEC;
+                    f["calPulseN"] = mCalPulseN;
+                    f["calPulseS"] = mCalPulseS;
+                    f["calPulseE"] = mCalPulseE;
+                    f["calPulseW"] = mCalPulseW;
+                    f["ccdOrientationDeg"] = mCalCcdOrientation * 180.0 / PI;
                     f["backgroundDriftX"] = bgx;
                     f["backgroundDriftY"] = bgy;
                     f["driftRatio"] = driftRatio;
-                    f["calMountDEC"] = _calMountDEC;
-                    f["retries"] = _calRetry;
-                    _sessionLog.write("cal_result", f);
+                    f["calMountDEC"] = mCalMountDEC;
+                    f["retries"] = mCalRetry;
+                    mSessionLog.write("cal_result", f);
                 }
                 emit CalibrationDone();
                 setStateEvent(OST::Busy, "caldone", "calcompleted", "calibration completed");
                 // The post-calibration position becomes the guiding reference.
-                starsFirst = _solver.stars;
+                mStarsFirst = _solver.stars;
                 return;
             }
 
             // Entering the North or South pass: take up mechanical backlash first,
             // so the timed measurement pulses that follow aren't partially wasted
             // engaging the gears.
-            if (_calState == 2 || _calState == 3)
+            if (mCalState == 2 || mCalState == 3)
             {
                 int kick = getInt("calParams", "decbacklashkick");
                 if (kick > 0)
                 {
-                    if (_calState == 2) _pulseN = kick;
-                    else                _pulseS = kick;
-                    _calAwaitingKick = true;
+                    if (mCalState == 2) mPulseN = kick;
+                    else                mPulseS = kick;
+                    mCalAwaitingKick = true;
                     logInfo("Sending %1ms DEC backlash kick before the %2 calibration pass",
-                    {QString::number(kick), _calState == 2 ? "North" : "South"});
+                    {QString::number(kick), mCalState == 2 ? "North" : "South"});
                 }
             }
         }
     }
 
-    if (!_calAwaitingKick)
+    if (!mCalAwaitingKick)
     {
-        if (_calState == 0)
+        if (mCalState == 0)
         {
-            _pulseW = getInt("calParams", "pulse");
+            mPulseW = getInt("calParams", "pulse");
         }
-        if (_calState == 1)
+        if (mCalState == 1)
         {
-            _pulseE = getInt("calParams", "pulse");
+            mPulseE = getInt("calParams", "pulse");
         }
-        if (_calState == 2)
+        if (mCalState == 2)
         {
-            _pulseN = getInt("calParams", "pulse");
+            mPulseN = getInt("calParams", "pulse");
         }
-        if (_calState == 3)
+        if (mCalState == 3)
         {
-            _pulseS = getInt("calParams", "pulse");
+            mPulseS = getInt("calParams", "pulse");
         }
     }
-    double _driftRA = _dxFirst * cos(_calCcdOrientation) + _dyFirst *  sin(_calCcdOrientation);
-    double _driftDE = _dxFirst * sin(_calCcdOrientation) + _dyFirst * -cos(_calCcdOrientation);
+    double _driftRA = mDxFirst * cos(mCalCcdOrientation) + mDyFirst *  sin(mCalCcdOrientation);
+    double _driftDE = mDxFirst * sin(mCalCcdOrientation) + mDyFirst * -cos(mCalCcdOrientation);
     double ech = getSampling();
     getEltFloat("drift", "RA")->setValue(_driftRA * ech);
     getEltFloat("drift", "DEC")->setValue(_driftDE * ech);
@@ -1560,29 +1560,29 @@ void Guider::SMComputeCal()
 }
 void Guider::SMComputeGuide()
 {
-    _pulseW = 0;
-    _pulseE = 0;
-    _pulseN = 0;
-    _pulseS = 0;
+    mPulseW = 0;
+    mPulseE = 0;
+    mPulseN = 0;
+    mPulseS = 0;
 
     // Measure drift vs the fixed reference, seeded with the previous frame's
     // drift for stability. A transient loss of correlation just skips the frame
     // (no pulse); only a run of consecutive failures aborts.
-    startracker::MatchResult m = startracker::match(toTrackStars(starsFirst),
+    startracker::MatchResult m = startracker::match(toTrackStars(mStarsFirst),
                                  toTrackStars(_solver.stars),
-                                 _dxFirst, _dyFirst, trackParams());
+                                 mDxFirst, mDyFirst, trackParams());
     if (!m.ok)
     {
-        _consecutiveMatchFail++;
+        mConsecutiveMatchFail++;
         int maxFail = getInt("guidemisc", "maxmatchfail");
         logWarning("No star correlation with reference (%1/%2) - skipping frame [ref=%3 cur=%4 matched=%5]",
         {
-            QString::number(_consecutiveMatchFail), QString::number(maxFail),
+            QString::number(mConsecutiveMatchFail), QString::number(maxFail),
             QString::number(m.nRef), QString::number(m.nCur), QString::number(m.nInliers)
         });
-        if (_consecutiveMatchFail >= maxFail)
+        if (mConsecutiveMatchFail >= maxFail)
         {
-            logError("Lost star correlation for %1 consecutive frames - Abort", {QString::number(_consecutiveMatchFail)});
+            logError("Lost star correlation for %1 consecutive frames - Abort", {QString::number(mConsecutiveMatchFail)});
             setStateEvent(OST::Error, "error", "nostars", "no correlation");
             emit Abort();
             return;
@@ -1590,53 +1590,53 @@ void Guider::SMComputeGuide()
         emit ComputeGuideDone();   // pulses are all 0 -> this frame sends nothing
         return;
     }
-    _consecutiveMatchFail = 0;
-    _dxFirst = m.dx;
-    _dyFirst = m.dy;
+    mConsecutiveMatchFail = 0;
+    mDxFirst = m.dx;
+    mDyFirst = m.dy;
 
     // First frame of the session: the star may not sit exactly on the fresh
     // reference (a few px of setup / slew settle). Measure it, don't correct.
-    if (_firstGuideFrame)
+    if (mFirstGuideFrame)
     {
-        _firstGuideFrame = false;
+        mFirstGuideFrame = false;
         logInfo("First guide frame: settling, no correction (drift = (%1,%2) px)",
-        {QString::number(_dxFirst, 'f', 2), QString::number(_dyFirst, 'f', 2)});
+        {QString::number(mDxFirst, 'f', 2), QString::number(mDyFirst, 'f', 2)});
         emit ComputeGuideDone();   // pulses all 0
         return;
     }
 
     // Dither requested: compute random displacement pulses then rebuild reference
-    if (_doDither)
+    if (mDoDither)
     {
-        double decDiv = qMax(cos(_mountDEC * PI / 180.0), 0.05);
+        double decDiv = qMax(cos(mMountDEC * PI / 180.0), 0.05);
         int ditherpixel = getInt("guidemisc", "ditherpixel");
         double randRA  = (QRandomGenerator::global()->generateDouble() * 2.0 - 1.0) * ditherpixel;
         double randDEC = (QRandomGenerator::global()->generateDouble() * 2.0 - 1.0) * ditherpixel;
 
-        // RA: _calPulseRA is the equatorial rate, so ms/px at the current DEC is
-        // _calPulseRA / cos(curDEC).
+        // RA: mCalPulseRA is the equatorial rate, so ms/px at the current DEC is
+        // mCalPulseRA / cos(curDEC).
         if (randRA > 0)
-            _pulseW = randRA * _calPulseRA / decDiv;
+            mPulseW = randRA * mCalPulseRA / decDiv;
         else
-            _pulseE = -randRA * _calPulseRA / decDiv;
+            mPulseE = -randRA * mCalPulseRA / decDiv;
 
         // DEC: calPulseDEC is raw ms/pixel, no compensation needed
         if (randDEC > 0)
-            _pulseN = randDEC * _calPulseDEC;
+            mPulseN = randDEC * mCalPulseDEC;
         else
-            _pulseS = -randDEC * _calPulseDEC;
+            mPulseS = -randDEC * mCalPulseDEC;
 
-        _doDither = false;
+        mDoDither = false;
         logInfo(QString("Dithering: RA=%1 px DEC=%2 px -> pulseN=%3 pulseS=%4 pulseE=%5 pulseW=%6 ms")
                 .arg(randRA, 0, 'f', 1).arg(randDEC, 0, 'f', 1)
-                .arg(_pulseN).arg(_pulseS).arg(_pulseE).arg(_pulseW));
+                .arg(mPulseN).arg(mPulseS).arg(mPulseE).arg(mPulseW));
         emit DitherNow();
         setStateEvent(OST::Busy, "dithering", "ditherrequest", "dither requested");
         return;
     }
 
-    double _driftRA = _dxFirst * cos(_calCcdOrientation) + _dyFirst *  sin(_calCcdOrientation);
-    double _driftDE = _dxFirst * sin(_calCcdOrientation) + _dyFirst * -cos(_calCcdOrientation);
+    double _driftRA = mDxFirst * cos(mCalCcdOrientation) + mDyFirst *  sin(mCalCcdOrientation);
+    double _driftDE = mDxFirst * sin(mCalCcdOrientation) + mDyFirst * -cos(mCalCcdOrientation);
 
     // Integral term: a proportional-only law cannot null a constant drift
     // (tracking / polar-alignment error) - it settles at error = drift / gain.
@@ -1645,10 +1645,10 @@ void Guider::SMComputeGuide()
     // accumulator is clamped (anti-windup) and frozen for an axis whose pulse
     // saturated last frame; it is reset at guide start / after a dither.
     double intMax = getFloat("guideadvanced", "intmax");
-    if (!_intRAsat) _intRA += _driftRA;
-    if (intMax > 0) _intRA = qBound(-intMax, _intRA, intMax);
+    if (!mIntRAsat) mIntRA += _driftRA;
+    if (intMax > 0) mIntRA = qBound(-intMax, mIntRA, intMax);
     double kiRA = getFloat("guideadvanced", "raintgain");
-    double driftRAeff = _driftRA + kiRA * _intRA;
+    double driftRAeff = _driftRA + kiRA * mIntRA;
 
     // DEC: selectable between the same PI integral as RA, and Hysteresis - a
     // low-pass filter on the raw error instead of an accumulator. A PI
@@ -1660,37 +1660,37 @@ void Guider::SMComputeGuide()
     if (getBool("decguidealgo", "hysteresis"))
     {
         double hyst = getFloat("decguidealgo", "factor");
-        _decHistory = hyst * _decHistory + (1.0 - hyst) * _driftDE;
-        driftDEeff = _decHistory;
-        _intDE = 0;   // keep the PI accumulator inert so switching back to it mid-session starts clean
+        mDecHistory = hyst * mDecHistory + (1.0 - hyst) * _driftDE;
+        driftDEeff = mDecHistory;
+        mIntDE = 0;   // keep the PI accumulator inert so switching back to it mid-session starts clean
     }
     else
     {
         // Anti-windup: this frame measures the backlash kick sent last frame
-        // (_decBacklashLearning is still set, consumed further down) - that
+        // (mDecBacklashLearning is still set, consumed further down) - that
         // residual isn't a clean drift measurement (same reasoning as the
         // calibration pass, see SMComputeCal), so don't let it feed the
         // integral. Without this, the integral keeps summing the same large
         // residual for as long as backlash is being taken up, then dumps it
         // all at once once the gears engage.
-        if (!_intDEsat && !_decBacklashLearning) _intDE += _driftDE;
-        if (intMax > 0) _intDE = qBound(-intMax, _intDE, intMax);
+        if (!mIntDEsat && !mDecBacklashLearning) mIntDE += _driftDE;
+        if (intMax > 0) mIntDE = qBound(-intMax, mIntDE, intMax);
         double kiDE = getFloat("guideadvanced", "deintgain");
-        driftDEeff = _driftDE + kiDE * _intDE;
+        driftDEeff = _driftDE + kiDE * mIntDE;
     }
 
     // Per-frame diagnostic - kept but silenced, it floods the log.
     // logInfo("Guide: dxy(ref-cur)=(%1,%2)px  drift RA/DE=(%3,%4)px  I=(%5,%6)  matched=%7",
     // {
-    //     QString::number(_dxFirst, 'f', 2), QString::number(_dyFirst, 'f', 2),
+    //     QString::number(mDxFirst, 'f', 2), QString::number(mDyFirst, 'f', 2),
     //     QString::number(_driftRA, 'f', 2), QString::number(_driftDE, 'f', 2),
-    //     QString::number(kiRA * _intRA, 'f', 2), QString::number(kiDE * _intDE, 'f', 2),
+    //     QString::number(kiRA * mIntRA, 'f', 2), QString::number(kiDE * mIntDE, 'f', 2),
     //     QString::number(m.nInliers)
     // });
 
-    // _calPulseRA is the equatorial (DEC=0) rate; the rate needed at the current
-    // declination is _calPulseRA / cos(curDEC).
-    double calPulseRACompensated = _calPulseRA / qMax(cos(_mountDEC * PI / 180.0), 0.05);
+    // mCalPulseRA is the equatorial (DEC=0) rate; the rate needed at the current
+    // declination is mCalPulseRA / cos(curDEC).
+    double calPulseRACompensated = mCalPulseRA / qMax(cos(mMountDEC * PI / 180.0), 0.05);
 
     int  revRA = 1;
     if (getBool("revCorrections", "revRA")) revRA = -1;
@@ -1703,27 +1703,27 @@ void Guider::SMComputeGuide()
 
     if (revRA * driftRAeff > 0 && !disRAO)
     {
-        _pulseE = getFloat("guidebasic", "raAgr") * revRA * driftRAeff * calPulseRACompensated;
-        if (_pulseE > getInt("guidebasic", "pulsemax")) _pulseE = getInt("guidebasic", "pulsemax");
-        if (_pulseE < getInt("guidebasic", "pulsemin")) _pulseE = 0;
+        mPulseE = getFloat("guidebasic", "raAgr") * revRA * driftRAeff * calPulseRACompensated;
+        if (mPulseE > getInt("guidebasic", "pulsemax")) mPulseE = getInt("guidebasic", "pulsemax");
+        if (mPulseE < getInt("guidebasic", "pulsemin")) mPulseE = 0;
     }
-    else _pulseE = 0;
+    else mPulseE = 0;
 
     if (revRA * driftRAeff < 0 && !disRAE)
     {
-        _pulseW = -getFloat("guidebasic", "raAgr") * revRA * driftRAeff * calPulseRACompensated;
-        if (_pulseW > getInt("guidebasic", "pulsemax")) _pulseW = getInt("guidebasic", "pulsemax");
-        if (_pulseW < getInt("guidebasic", "pulsemin")) _pulseW = 0;
+        mPulseW = -getFloat("guidebasic", "raAgr") * revRA * driftRAeff * calPulseRACompensated;
+        if (mPulseW > getInt("guidebasic", "pulsemax")) mPulseW = getInt("guidebasic", "pulsemax");
+        if (mPulseW < getInt("guidebasic", "pulsemin")) mPulseW = 0;
     }
-    else _pulseW = 0;
+    else mPulseW = 0;
 
     // DEC backlash compensation - step 1: learn from the previous reversal pulse's
     // effect (if one is pending), before deciding this cycle's pulse.
-    if (_decBacklashLearning)
+    if (mDecBacklashLearning)
     {
-        double calPulse = _calPulseDEC;
-        double expectedReductionPx = (calPulse > 0) ? (_decBacklashCorrection / calPulse) : 0;
-        double actualReductionPx   = qAbs(_decBacklashLastDriftDE) - qAbs(_driftDE);
+        double calPulse = mCalPulseDEC;
+        double expectedReductionPx = (calPulse > 0) ? (mDecBacklashCorrection / calPulse) : 0;
+        double actualReductionPx   = qAbs(mDecBacklashLastDriftDE) - qAbs(_driftDE);
 
         int amount = getInt("backlash", "amount");
         int step   = getInt("backlash", "step");
@@ -1743,7 +1743,7 @@ void Guider::SMComputeGuide()
             QString::number(amount)
         });
 
-        _decBacklashLearning = false;
+        mDecBacklashLearning = false;
     }
 
     // DEC backlash compensation - step 2: decide this cycle's pulse and, if the
@@ -1755,59 +1755,59 @@ void Guider::SMComputeGuide()
 
     if (decDir == -1)
     {
-        _pulseS = getFloat("guidebasic", "deAgr")  * revDE * driftDEeff * _calPulseDEC;
-        if (_pulseS > getInt("guidebasic", "pulsemax")) _pulseS = getInt("guidebasic", "pulsemax");
-        if (_pulseS < getInt("guidebasic", "pulsemin")) _pulseS = 0;
+        mPulseS = getFloat("guidebasic", "deAgr")  * revDE * driftDEeff * mCalPulseDEC;
+        if (mPulseS > getInt("guidebasic", "pulsemax")) mPulseS = getInt("guidebasic", "pulsemax");
+        if (mPulseS < getInt("guidebasic", "pulsemin")) mPulseS = 0;
     }
-    else _pulseS = 0;
+    else mPulseS = 0;
 
     if (decDir == 1)
     {
-        _pulseN = -getFloat("guidebasic", "deAgr") * revDE * driftDEeff * _calPulseDEC;
-        if (_pulseN > getInt("guidebasic", "pulsemax")) _pulseN = getInt("guidebasic", "pulsemax");
-        if (_pulseN < getInt("guidebasic", "pulsemin")) _pulseN = 0;
+        mPulseN = -getFloat("guidebasic", "deAgr") * revDE * driftDEeff * mCalPulseDEC;
+        if (mPulseN > getInt("guidebasic", "pulsemax")) mPulseN = getInt("guidebasic", "pulsemax");
+        if (mPulseN < getInt("guidebasic", "pulsemin")) mPulseN = 0;
     }
-    else _pulseN = 0;
+    else mPulseN = 0;
 
-    if (getBool("backlash", "enable") && decDir != 0 && _lastDecDir != 0 && decDir != _lastDecDir)
+    if (getBool("backlash", "enable") && decDir != 0 && mLastDecDir != 0 && decDir != mLastDecDir)
     {
         int amount = getInt("backlash", "amount");
-        double correctionMs = (decDir == -1) ? _pulseS : _pulseN;
+        double correctionMs = (decDir == -1) ? mPulseS : mPulseN;
 
         logInfo("DEC direction reversed to %1 - adding %2ms backlash compensation (current estimate)",
         {decDir == -1 ? "South" : "North", QString::number(amount)});
 
-        if (decDir == -1) _pulseS += amount;
-        else               _pulseN += amount;
+        if (decDir == -1) mPulseS += amount;
+        else               mPulseN += amount;
 
-        _decBacklashLearning    = true;
-        _decBacklashDir         = decDir;
-        _decBacklashCorrection  = correctionMs;
-        _decBacklashLastDriftDE = _driftDE;
+        mDecBacklashLearning    = true;
+        mDecBacklashDir         = decDir;
+        mDecBacklashCorrection  = correctionMs;
+        mDecBacklashLastDriftDE = _driftDE;
     }
 
-    if (decDir != 0) _lastDecDir = decDir;
+    if (decDir != 0) mLastDecDir = decDir;
 
     // Anti-windup: stop integrating an axis whose correction is already maxed out.
     int pmax = getInt("guidebasic", "pulsemax");
-    _intRAsat = (_pulseE >= pmax || _pulseW >= pmax);
-    _intDEsat = (_pulseN >= pmax || _pulseS >= pmax);
+    mIntRAsat = (mPulseE >= pmax || mPulseW >= pmax);
+    mIntDEsat = (mPulseN >= pmax || mPulseS >= pmax);
 
-    _itt++;
+    mItt++;
 
     // Store drift history for RMS calculation
-    _dRAvector.push_back(_driftRA * getSampling());
-    _dDEvector.push_back(_driftDE * getSampling());
+    mDRAvector.push_back(_driftRA * getSampling());
+    mDDEvector.push_back(_driftDE * getSampling());
 
     // Limit vector size to rmsOver parameter
     int rmsOver = getInt("guidemisc", "rmsOver");
-    while (_dRAvector.size() > (size_t)rmsOver)
+    while (mDRAvector.size() > (size_t)rmsOver)
     {
-        _dRAvector.erase(_dRAvector.begin());
+        mDRAvector.erase(mDRAvector.begin());
     }
-    while (_dDEvector.size() > (size_t)rmsOver)
+    while (mDDEvector.size() > (size_t)rmsOver)
     {
-        _dDEvector.erase(_dDEvector.begin());
+        mDDEvector.erase(mDDEvector.begin());
     }
 
     // Calculate RMS
@@ -1815,38 +1815,38 @@ void Guider::SMComputeGuide()
     double rmsDEC = 0;
     double rmsTotal = 0;
 
-    if (_dRAvector.size() > 0)
+    if (mDRAvector.size() > 0)
     {
-        for (size_t i = 0; i < _dRAvector.size(); i++)
+        for (size_t i = 0; i < mDRAvector.size(); i++)
         {
-            rmsRA += square(_dRAvector[i]);
-            rmsDEC += square(_dDEvector[i]);
+            rmsRA += square(mDRAvector[i]);
+            rmsDEC += square(mDDEvector[i]);
         }
-        rmsRA = sqrt(rmsRA / _dRAvector.size());
-        rmsDEC = sqrt(rmsDEC / _dDEvector.size());
+        rmsRA = sqrt(rmsRA / mDRAvector.size());
+        rmsDEC = sqrt(rmsDEC / mDDEvector.size());
         rmsTotal = sqrt(square(rmsRA) + square(rmsDEC));
     }
 
     // A rolling RMS built from only a couple of samples is dominated by
     // whatever residual happened to land first - typically still elevated
     // right after the forced no-correction first frame (SMComputeGuide's
-    // own _firstGuideFrame block). Not yet a meaningful "is guiding
+    // own mFirstGuideFrame block). Not yet a meaningful "is guiding
     // stable" signal, so hold it at 0 until the window has filled up a
     // bit - same spirit as excluding that first frame from correction.
     // Matters beyond cosmetics: Sequencer aborts the moment live rmsTotal
     // exceeds guideparameters.rmsthreshold even once (sequencer.cpp), so
     // an early transient here previously could abort a perfectly fine run.
     enum { MIN_RMS_SAMPLES = 5 };
-    if (_dRAvector.size() < MIN_RMS_SAMPLES)
+    if (mDRAvector.size() < MIN_RMS_SAMPLES)
         rmsRA = rmsDEC = rmsTotal = 0;
 
     getProperty("drift")->setGridLimit(rmsOver);
     getProperty("guiding")->setGridLimit(rmsOver);
 
-    getEltInt("values", "pulseN")->setValue(_pulseN);
-    getEltInt("values", "pulseS")->setValue(_pulseS);
-    getEltInt("values", "pulseE")->setValue(_pulseE);
-    getEltInt("values", "pulseW")->setValue(_pulseW);
+    getEltInt("values", "pulseN")->setValue(mPulseN);
+    getEltInt("values", "pulseS")->setValue(mPulseS);
+    getEltInt("values", "pulseE")->setValue(mPulseE);
+    getEltInt("values", "pulseW")->setValue(mPulseW);
     getEltFloat("values", "rmsRA")->setValue(rmsRA);
     getEltFloat("values", "rmsDEC")->setValue(rmsDEC);
     getEltFloat("values", "rmsTotal")->setValue(rmsTotal, true);
@@ -1859,8 +1859,8 @@ void Guider::SMComputeGuide()
     getEltFloat("guiding", "time")->setValue(tt);
     getEltFloat("guiding", "RA")->setValue(_driftRA * ech);
     getEltFloat("guiding", "DE")->setValue(_driftDE * ech);
-    getEltFloat("guiding", "pDE")->setValue(_pulseN - _pulseS);
-    getEltFloat("guiding", "pRA")->setValue( _pulseE - _pulseW);
+    getEltFloat("guiding", "pDE")->setValue(mPulseN - mPulseS);
+    getEltFloat("guiding", "pRA")->setValue( mPulseE - mPulseW);
     getEltFloat("guiding", "SNR")->setValue(_image->getStats().SNR);
     getEltFloat("guiding", "RMS")->setValue(rmsTotal);
     getProperty("guiding")->push();
@@ -1880,16 +1880,16 @@ void Guider::SMRequestPulses()
     //logInfo("SMRequestPulses");
     INDI::BaseDevice dp = getDevice(getString("devices", "guider").toStdString().c_str());
 
-    if (_pulseN > 0)
+    if (mPulseN > 0)
     {
-        //qDebug() << "********* Pulse  N " << _pulseN;
-        _pulseDECfinished = false;
+        //qDebug() << "********* Pulse  N " << mPulseN;
+        mPulseDECfinished = false;
         INDI::PropertyNumber prop = dp.getNumber("TELESCOPE_TIMED_GUIDE_NS");
         if (!prop.isValid())
         {
-            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_NS - DEC pulse (N) never sent, _pulseDECfinished would never clear",
+            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_NS - DEC pulse (N) never sent, mPulseDECfinished would never clear",
                        {getString("devices", "guider")});
-            _pulseDECfinished = true;
+            mPulseDECfinished = true;
         }
         else
         {
@@ -1897,7 +1897,7 @@ void Guider::SMRequestPulses()
             {
                 if (strcmp(prop[i].name, "TIMED_GUIDE_N") == 0)
                 {
-                    prop[i].value = _pulseN;
+                    prop[i].value = mPulseN;
                 }
                 else prop[i].value = 0;
             }
@@ -1905,16 +1905,16 @@ void Guider::SMRequestPulses()
         }
     }
 
-    if (_pulseS > 0)
+    if (mPulseS > 0)
     {
-        _pulseDECfinished = false;
-        //qDebug()  << "********* Pulse  S " << _pulseS;
+        mPulseDECfinished = false;
+        //qDebug()  << "********* Pulse  S " << mPulseS;
         INDI::PropertyNumber prop = dp.getNumber("TELESCOPE_TIMED_GUIDE_NS");
         if (!prop.isValid())
         {
-            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_NS - DEC pulse (S) never sent, _pulseDECfinished would never clear",
+            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_NS - DEC pulse (S) never sent, mPulseDECfinished would never clear",
                        {getString("devices", "guider")});
-            _pulseDECfinished = true;
+            mPulseDECfinished = true;
         }
         else
         {
@@ -1922,7 +1922,7 @@ void Guider::SMRequestPulses()
             {
                 if (strcmp(prop[i].name, "TIMED_GUIDE_S") == 0)
                 {
-                    prop[i].value = _pulseS;
+                    prop[i].value = mPulseS;
                 }
                 else prop[i].value = 0;
             }
@@ -1930,16 +1930,16 @@ void Guider::SMRequestPulses()
         }
     }
 
-    if (_pulseE > 0)
+    if (mPulseE > 0)
     {
-        _pulseRAfinished = false;
-        //qDebug()  << "********* Pulse  E " << _pulseE;
+        mPulseRAfinished = false;
+        //qDebug()  << "********* Pulse  E " << mPulseE;
         INDI::PropertyNumber prop = dp.getNumber("TELESCOPE_TIMED_GUIDE_WE");
         if (!prop.isValid())
         {
-            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_WE - RA pulse (E) never sent, _pulseRAfinished would never clear",
+            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_WE - RA pulse (E) never sent, mPulseRAfinished would never clear",
                        {getString("devices", "guider")});
-            _pulseRAfinished = true;
+            mPulseRAfinished = true;
         }
         else
         {
@@ -1947,7 +1947,7 @@ void Guider::SMRequestPulses()
             {
                 if (strcmp(prop[i].name, "TIMED_GUIDE_E") == 0)
                 {
-                    prop[i].value = _pulseE;
+                    prop[i].value = mPulseE;
                 }
                 else prop[i].value = 0;
             }
@@ -1955,16 +1955,16 @@ void Guider::SMRequestPulses()
         }
     }
 
-    if (_pulseW > 0)
+    if (mPulseW > 0)
     {
-        _pulseRAfinished = false;
-        //qDebug()  << "********* Pulse  W " << _pulseW;
+        mPulseRAfinished = false;
+        //qDebug()  << "********* Pulse  W " << mPulseW;
         INDI::PropertyNumber prop = dp.getNumber("TELESCOPE_TIMED_GUIDE_WE");
         if (!prop.isValid())
         {
-            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_WE - RA pulse (W) never sent, _pulseRAfinished would never clear",
+            logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_WE - RA pulse (W) never sent, mPulseRAfinished would never clear",
                        {getString("devices", "guider")});
-            _pulseRAfinished = true;
+            mPulseRAfinished = true;
         }
         else
         {
@@ -1972,7 +1972,7 @@ void Guider::SMRequestPulses()
             {
                 if (strcmp(prop[i].name, "TIMED_GUIDE_W") == 0)
                 {
-                    prop[i].value = _pulseW;
+                    prop[i].value = mPulseW;
                 }
                 else prop[i].value = 0;
             }
@@ -1982,7 +1982,7 @@ void Guider::SMRequestPulses()
 
     emit RequestPulsesDone();
 
-    if ((_pulseN == 0) && (_pulseS == 0) && (_pulseE == 0) && (_pulseW == 0))
+    if ((mPulseN == 0) && (mPulseS == 0) && (mPulseE == 0) && (mPulseW == 0))
     {
         emit PulsesDone();   // nothing to send this cycle
     }
@@ -2030,7 +2030,7 @@ void Guider::refreshPreview()
             painter.drawEllipse(QPointF(star.x / 2.0, star.y / 2.0), r, r);
         }
         painter.setPen(QPen(Qt::green, 2));
-        for (const FITSImage::Star &star : starsFirst)
+        for (const FITSImage::Star &star : mStarsFirst)
         {
             double r = star.HFR * 3;
             painter.drawEllipse(QPointF(star.x / 2.0, star.y / 2.0), r, r);
@@ -2066,7 +2066,7 @@ void Guider::SMAbort()
     closeGuideLog();
     closeSessionLog();
     disarmWatchdog();
-    _expectingFrame = false;
+    mExpectingFrame = false;
     getEltBool("actions", "calibrate")->setValue(false, true);
     getEltBool("actions", "abortguider")->setValue(false, true);
     getEltBool("actions", "guide")->setValue(false, true);
@@ -2080,11 +2080,11 @@ void Guider::SMAbort()
         getProperty("actions")->setState(OST::Ok, true);
 
 
-    disconnect(&_SMInit,        &QStateMachine::finished, nullptr, nullptr);
-    disconnect(&_SMCalibration, &QStateMachine::finished, nullptr, nullptr);
-    _SMInit.stop();
-    _SMCalibration.stop();
-    _SMGuide.stop();
+    disconnect(&mSMInit,        &QStateMachine::finished, nullptr, nullptr);
+    disconnect(&mSMCalibration, &QStateMachine::finished, nullptr, nullptr);
+    mSMInit.stop();
+    mSMCalibration.stop();
+    mSMGuide.stop();
 
     emit AbortDone();
     // Defer the "ready" notification so the queued Abort→End transition
