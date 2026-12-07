@@ -41,12 +41,12 @@ class MODULE_INIT Allsky : public IndiModule
         void addGPSLocalization(void);
         void enableParms(bool enable);
 
-        QImage imageStacked;
-        bool firstStack = true;
-        Solver _solver;
-        FITSImage::Statistic stats;
-        long _index;
-        QProcess *_process;
+        QImage mImageStacked;
+        bool mFirstStack = true;
+        Solver mSolver;
+        FITSImage::Statistic mStats;
+        long mIndex;
+        QProcess *mProcess;
         QImage mKeog;
         QTimer mTimer;
         bool mIsLooping = false;

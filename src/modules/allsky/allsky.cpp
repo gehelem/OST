@@ -67,11 +67,11 @@ Allsky::Allsky(QString name, QString label, QString profile, QVariantMap availab
     getProperty("parms")->addElt( i);
     getEltFloat("parms", "exposure")->setAutoUpdate(false);
 
-    _process = new QProcess(this);
-    connect(_process, &QProcess::readyReadStandardOutput, this, &Allsky::processOutput);
-    //connect(_process, &QProcess::readyReadStandardError, this, &Allsky::processError);
-    connect(_process, &QProcess::errorOccurred, this, &Allsky::processError);
-    connect(_process, static_cast<void(QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished), this,
+    mProcess = new QProcess(this);
+    connect(mProcess, &QProcess::readyReadStandardOutput, this, &Allsky::processOutput);
+    //connect(mProcess, &QProcess::readyReadStandardError, this, &Allsky::processError);
+    connect(mProcess, &QProcess::errorOccurred, this, &Allsky::processError);
+    connect(mProcess, static_cast<void(QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished), this,
             &Allsky::processFinished);
 
     mScheduleTimer.setInterval(5000); // every 5s check
@@ -227,7 +227,7 @@ void Allsky::startLoop()
     if (getBool("type", "sunset")) logInfo("Start sunset schedule");
 
 
-    _index = 0;
+    mIndex = 0;
     mKeog = QImage();
     mFolder = QDateTime::currentDateTime().toString("yyyyMMdd-hh-mm-ss");
 
@@ -286,16 +286,16 @@ void Allsky::stopLoop()
     disconnect(&mTimer, &QTimer::timeout, this, &Allsky::OnTimer);
 
     mIsLooping = false;
-    firstStack = true;
+    mFirstStack = true;
 
     // A previous timelapse render left running (startTimelapseBatch()
     // below would otherwise just skip starting a new one and leave this
     // one as an orphaned subprocess if the module gets torn down first).
-    if (_process->state() != QProcess::NotRunning)
+    if (mProcess->state() != QProcess::NotRunning)
     {
         logWarning("Stopping loop while a previous timelapse render is still in progress - killing it");
-        _process->kill();
-        _process->waitForFinished(3000);
+        mProcess->kill();
+        mProcess->waitForFinished(3000);
     }
 
     startTimelapseBatch();
@@ -307,7 +307,7 @@ void Allsky::stopLoop()
 void Allsky::startTimelapseBatch()
 {
     logInfo("Generating timelapse");
-    if (_process->state() != 0)
+    if (mProcess->state() != 0)
     {
         qDebug() << "can't start process";
     }
@@ -324,7 +324,7 @@ void Allsky::startTimelapseBatch()
         arguments << "-y";
         arguments << getWebroot() + "/" + getModuleName() + "/" + mFolder + "/timelapse.mp4";
         qDebug() << "PROCESS ARGS " << arguments;
-        _process->start(program, arguments);
+        mProcess->start(program, arguments);
 
     }
 
@@ -340,12 +340,12 @@ void Allsky::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
 }
 void Allsky::processOutput()
 {
-    QString output = _process->readAllStandardOutput();
+    QString output = mProcess->readAllStandardOutput();
     logDebug("Process output log : %1", {output});
 }
 void Allsky::processError(QProcess::ProcessError error)
 {
-    //QString output = _process->readAllStandardError();
+    //QString output = mProcess->readAllStandardError();
     logWarning("Process error log : %1", {static_cast<int>(error)});
     logWarning("Timelapse failed");
     if (!mIsLooping) moveCurrentToArchives();
@@ -384,35 +384,35 @@ void Allsky::newBLOB(INDI::PropertyBlob pblob)
         // model write reachable from this (INDI) thread.
         invokeOnMainThread([this]() { getProperty("actions")->setState(OST::Ok, true); });
 
-        // Everything below reads _image (directly, or via the "stats"
+        // Everything below reads _image (directly, or via the "mStats"
         // snapshot taken right after loading) - all of it runs inside
         // this one afterLoad callback, still holding mImageMutex, so a
         // concurrent "imgparms.stretch" edit can't mutate _image mid-frame.
         loadImageFromBlob(pblob, 64, [this, &pblob]()
         {
             QList<fileio::Record> rec = _image->getRecords();
-            stats = _image->getStats();
-            _image->saveAsFITS(getWebroot() + "/" + getModuleName() + QString(pblob.getDeviceName()) + ".FITS", stats,
+            mStats = _image->getStats();
+            _image->saveAsFITS(getWebroot() + "/" + getModuleName() + QString(pblob.getDeviceName()) + ".FITS", mStats,
                                _image->getImageBuffer(),
                                FITSImage::Solution(), rec, false);
 
-            _index++;
+            mIndex++;
             QImage rawImage = _image->getRawQImage();
             QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
             im.setColorTable(rawImage.colorTable());
             QRect r;
             r.setRect(rawImage.width() / 2, 1, 1, rawImage.height());
-            if (firstStack)
+            if (mFirstStack)
             {
-                imageStacked = im;
-                firstStack = false;
+                mImageStacked = im;
+                mFirstStack = false;
             }
             else
             {
                 for (int y = 0; y < im.height(); ++y)
                 {
                     QRgb *line_current = reinterpret_cast<QRgb*>(im.scanLine(y));
-                    QRgb *line_stacked = reinterpret_cast<QRgb*>(imageStacked.scanLine(y));
+                    QRgb *line_stacked = reinterpret_cast<QRgb*>(mImageStacked.scanLine(y));
                     for (int x = 0; x < im.width(); ++x)
                     {
                         QRgb &rgb_current = line_current[x];
@@ -425,7 +425,7 @@ void Allsky::newBLOB(INDI::PropertyBlob pblob)
                     }
                 }
             }
-            atomicSaveJpeg(imageStacked, getWebroot() + "/" + getModuleName() + "/" + mFolder + "/stacked.jpeg");
+            atomicSaveJpeg(mImageStacked, getWebroot() + "/" + getModuleName() + "/" + mFolder + "/stacked.jpeg");
 
 
             QImage image1 = mKeog;
@@ -540,15 +540,15 @@ void Allsky::newBLOB(INDI::PropertyBlob pblob)
             dta.mAlternates.push_front(getModuleName() + "/" + mFolder + "/keogram" + ".jpeg");
             dta.mAlternates.push_front(getModuleName() + "/" + mFolder + "/stacked" + ".jpeg");
 
-            QString _n = QStringLiteral("%1").arg(_index, 10, 10, QLatin1Char('0'));
+            QString _n = QStringLiteral("%1").arg(mIndex, 10, 10, QLatin1Char('0'));
             im.save(getWebroot() + "/" + getModuleName() + "/" + mFolder + + "/images/" + _n + ".jpeg", "JPG", 100);
 
             QDateTime logTime = QDateTime::currentDateTime();
-            double snr = stats.SNR;
+            double snr = mStats.SNR;
             bool autoEnabled = getBool("autoparms", "enabled");
             QString autoMeasure = getString("autoparms", "measure");
-            double meanVal = stats.mean[0];
-            double medianVal = stats.median[0];
+            double meanVal = mStats.mean[0];
+            double medianVal = mStats.median[0];
 
             // Issue #294 - batch every remaining OST model write (keogram/
             // image/log, plus the auto-exposure-or-gain adjustment, itself

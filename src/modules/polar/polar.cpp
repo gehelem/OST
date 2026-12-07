@@ -75,7 +75,7 @@ void Polar::onExternalEvent(OST::ExtEvent event)
                 //sendModNewNumber(getString("devices", "camera"), "SIMULATOR_SETTINGS", "SIM_TIME_FACTOR", 0.01 );
                 enableDirectBlobAccess(getString("devices", "camera").toStdString().c_str(), nullptr);
 
-                _machine.start();
+                mMachine.start();
             }
         }
         if (event.eltkey == "abort" && getBool(event.prpkey, event.eltkey))
@@ -108,23 +108,23 @@ void Polar::updateProperty(INDI::Property property)
         &&  (property.getName()   == std::string("EQUATORIAL_EOD_COORD"))
     )
     {
-        // Issue #294 - _machine.isRunning()/_slewing are also touched
+        // Issue #294 - mMachine.isRunning()/mSlewing are also touched
         // from the main thread (the state machine itself runs there, and
-        // SMRequestMove() resets _slewing) - the whole check-and-react is
+        // SMRequestMove() resets mSlewing) - the whole check-and-react is
         // moved there as one step instead of reading/writing them
         // directly from this (INDI) thread.
         IPState st = property.getState();
         invokeOnMainThread([this, st]()
         {
-            if (!_machine.isRunning())
+            if (!mMachine.isRunning())
                 return;
             if (st == IPS_BUSY)
             {
-                _slewing = true;
+                mSlewing = true;
             }
-            if (st == IPS_OK && _slewing)
+            if (st == IPS_OK && mSlewing)
             {
-                _slewing = false;
+                mSlewing = false;
                 //logInfo("MoveDone");
                 emit MoveDone();
             }
@@ -138,7 +138,7 @@ void Polar::updateProperty(INDI::Property property)
     {
         invokeOnMainThread([this]()
         {
-            if (!_machine.isRunning())
+            if (!mMachine.isRunning())
                 return;
             logInfo("FrameResetDone");
             emit FrameResetDone();
@@ -154,7 +154,7 @@ void Polar::refreshPreview()
     QImage rawImage = img->getRawQImage();
     QImage im = rawImage.convertToFormat(QImage::Format_RGB32);
     im.setColorTable(rawImage.colorTable());
-    _lastRawImage = im;  // keep a copy for error overlay
+    mLastRawImage = im;  // keep a copy for error overlay
     int quality = getInt("imgparms", "jpegquality");
     atomicSaveJpeg(im, getWebroot() + "/" + getModuleName() + ".jpeg", quality);
     OST::ImgData dta = img->ImgStats();
@@ -174,14 +174,14 @@ void Polar::newBLOB(INDI::PropertyBlob  bp)
     if (QString(bp.getDeviceName()) != getString("devices", "camera"))
         return;
 
-    // Issue #294 - _machine.isRunning() is also touched from the main
+    // Issue #294 - mMachine.isRunning() is also touched from the main
     // thread (the state machine itself runs there); read it as one step
     // via invokeOnMainThreadBlocking instead of calling it directly from
     // this (INDI) thread, same reasoning as every other module's own
     // newBLOB() guard. The heavy decode below still runs on this thread.
     bool running = invokeOnMainThreadBlocking<bool>([this]()
     {
-        return _machine.isRunning();
+        return mMachine.isRunning();
     });
     if (!running)
         return;
@@ -252,10 +252,10 @@ void Polar::buildStateMachine(void)
 
     Polar->setInitialState(InitInit);
 
-    _machine.addState(Polar);
-    _machine.addState(Abort);
-    _machine.addState(End);
-    _machine.setInitialState(Polar);
+    mMachine.addState(Polar);
+    mMachine.addState(Abort);
+    mMachine.addState(End);
+    mMachine.setInitialState(Polar);
 
 
 }
@@ -264,97 +264,97 @@ void Polar::SMInit()
     logInfo("SMInit");
 
     /* get mount DEC */
-    if (!getModNumber(getString("devices", "mount"), "EQUATORIAL_EOD_COORD", "DEC", _mountDEC))
+    if (!getModNumber(getString("devices", "mount"), "EQUATORIAL_EOD_COORD", "DEC", mMountDEC))
     {
         emit Abort();
         return;
     }
 
     /* get mount RA */
-    if (!getModNumber(getString("devices", "mount"), "EQUATORIAL_EOD_COORD", "RA", _mountRA))
+    if (!getModNumber(getString("devices", "mount"), "EQUATORIAL_EOD_COORD", "RA", mMountRA))
     {
         emit Abort();
         return;
     }
 
     /* get pixel size */
-    if (!getModNumber(getString("devices", "camera"), "CCD_INFO", "CCD_PIXEL_SIZE", _pixelSize))
+    if (!getModNumber(getString("devices", "camera"), "CCD_INFO", "CCD_PIXEL_SIZE", mPixelSize))
     {
         emit Abort();
         return;
     }
 
     /* get ccd width */
-    if (!getModNumber(getString("devices", "camera"), "CCD_INFO", "CCD_MAX_X", _ccdX))
+    if (!getModNumber(getString("devices", "camera"), "CCD_INFO", "CCD_MAX_X", mCcdX))
     {
         emit Abort();
         return;
     }
 
     /* get ccd height */
-    if (!getModNumber(getString("devices", "camera"), "CCD_INFO", "CCD_MAX_Y", _ccdY))
+    if (!getModNumber(getString("devices", "camera"), "CCD_INFO", "CCD_MAX_Y", mCcdY))
     {
         emit Abort();
         return;
     }
 
-    _focalLength = getFloat("optic", "fl");
-    _ccdSampling = getSampling();
-    _ccdFov = sqrt(square(_ccdX) + square(_ccdY)) * _ccdSampling;
+    mFocalLength = getFloat("optic", "fl");
+    mCcdSampling = getSampling();
+    mCcdFov = sqrt(square(mCcdX) + square(mCcdY)) * mCcdSampling;
 
     /* get mount Pier position  */
-    if (!getModSwitch(getString("devices", "mount"), "TELESCOPE_PIER_SIDE", "PIER_WEST", _mountPointingWest))
+    if (!getModSwitch(getString("devices", "mount"), "TELESCOPE_PIER_SIDE", "PIER_WEST", mMountPointingWest))
     {
         emit Abort();
         return;
     }
 
     /* get observer GPS position from mount */
-    if (!getModNumber(getString("devices", "gps"), "GEOGRAPHIC_COORD", "LAT", _observerLat))
+    if (!getModNumber(getString("devices", "gps"), "GEOGRAPHIC_COORD", "LAT", mObserverLat))
     {
         logWarning("Cannot read observer latitude from mount (GEOGRAPHIC_COORD/LAT)");
         emit Abort();
         return;
     }
-    if (!getModNumber(getString("devices", "gps"), "GEOGRAPHIC_COORD", "LONG", _observerLon))
+    if (!getModNumber(getString("devices", "gps"), "GEOGRAPHIC_COORD", "LONG", mObserverLon))
     {
         logWarning("Cannot read observer longitude from mount (GEOGRAPHIC_COORD/LONG)");
         emit Abort();
         return;
     }
-    logInfo("Observer position: lat=%1 lon=%2", {QString::number(_observerLat), QString::number(_observerLon)});
+    logInfo("Observer position: lat=%1 lon=%2", {QString::number(mObserverLat), QString::number(mObserverLon)});
 
-    _itt = 0;
-    _ra0 = 0;
-    _de0 = 0;
-    _t0 = 0;
-    _ra1 = 0;
-    _de1 = 0;
-    _t1 = 0;
-    _ra2 = 0;
-    _de2 = 0;
-    _t2 = 0;
+    mItt = 0;
+    mRa0 = 0;
+    mDe0 = 0;
+    mT0 = 0;
+    mRa1 = 0;
+    mDe1 = 0;
+    mT1 = 0;
+    mRa2 = 0;
+    mDe2 = 0;
+    mT2 = 0;
 
-    getEltFloat("values", "ra0")->setValue(_ra0, false);
-    getEltFloat("values", "de0")->setValue(_de0, false);
-    getEltFloat("values", "t0")->setValue(_t0, false);
-    getEltFloat("values", "ra1")->setValue(_ra1, false);
-    getEltFloat("values", "de1")->setValue(_de1, false);
-    getEltFloat("values", "t1")->setValue(_t1, false);
-    getEltFloat("values", "ra2")->setValue(_ra2, false);
-    getEltFloat("values", "de2")->setValue(_de2, false);
-    getEltFloat("values", "t2")->setValue(_t2, true);
+    getEltFloat("values", "ra0")->setValue(mRa0, false);
+    getEltFloat("values", "de0")->setValue(mDe0, false);
+    getEltFloat("values", "t0")->setValue(mT0, false);
+    getEltFloat("values", "ra1")->setValue(mRa1, false);
+    getEltFloat("values", "de1")->setValue(mDe1, false);
+    getEltFloat("values", "t1")->setValue(mT1, false);
+    getEltFloat("values", "ra2")->setValue(mRa2, false);
+    getEltFloat("values", "de2")->setValue(mDe2, false);
+    getEltFloat("values", "t2")->setValue(mT2, true);
 
-    _erraz = 0;
-    _erralt = 0;
-    _errtot = 0;
+    mErraz = 0;
+    mErralt = 0;
+    mErrtot = 0;
 
-    getEltFloat("errors", "erraz")->setValue(_erraz, false);
-    getEltFloat("errors", "erralt")->setValue(_erralt, false);
-    getEltFloat("errors", "errtot")->setValue(_errtot, false);
-    getEltFloat("errors", "errazmn")->setValue(_erraz * 60, false);
-    getEltFloat("errors", "erraltmn")->setValue(_erralt * 60, false);
-    getEltFloat("errors", "errtotmn")->setValue(_errtot * 60, true);
+    getEltFloat("errors", "erraz")->setValue(mErraz, false);
+    getEltFloat("errors", "erralt")->setValue(mErralt, false);
+    getEltFloat("errors", "errtot")->setValue(mErrtot, false);
+    getEltFloat("errors", "errazmn")->setValue(mErraz * 60, false);
+    getEltFloat("errors", "erraltmn")->setValue(mErralt * 60, false);
+    getEltFloat("errors", "errtotmn")->setValue(mErrtot * 60, true);
 
     emit InitDone();
 }
@@ -377,22 +377,22 @@ void Polar::SMRequestExposure()
     getEltLight("states", "solving")->setValue(OST::Idle, false);
     getEltLight("states", "compute")->setValue(OST::Idle, true);
 
-    double t = QDateTime::currentMSecsSinceEpoch() + _exposure * 500.0;  // mid-exposure estimate
+    double t = QDateTime::currentMSecsSinceEpoch() + mExposure * 500.0;  // mid-exposure estimate
 
-    if (_itt == 0)
+    if (mItt == 0)
     {
-        _t0 = t;
+        mT0 = t;
     }
-    if (_itt == 1)
+    if (mItt == 1)
     {
-        _t1 = t;
+        mT1 = t;
     }
-    if (_itt == 2)
+    if (mItt == 2)
     {
-        _t2 = t;
+        mT2 = t;
     }
 
-    if (!requestCapture(getString("devices", "camera"), _exposure, getInt("parms", "gain"), getInt("parms", "offset")))
+    if (!requestCapture(getString("devices", "camera"), mExposure, getInt("parms", "gain"), getInt("parms", "offset")))
     {
         emit Abort();
         return;
@@ -420,7 +420,7 @@ void Polar::SMRequestMove()
         return;
     }
 
-    if (_mountPointingWest)
+    if (mMountPointingWest)
     {
         newRA = oldRA - 0.5; // 1h = 15°
         if (newRA < 0) newRA = newRA + 24;
@@ -431,7 +431,7 @@ void Polar::SMRequestMove()
         if (newRA >= 24) newRA = newRA - 24;
     }
 
-    _slewing = false;  // wait for IPS_BUSY before accepting IPS_OK as move done
+    mSlewing = false;  // wait for IPS_BUSY before accepting IPS_OK as move done
     logInfo("SMRequestMove oldRA=%1 newRA=%2", {oldRA, newRA});
     if (!sendModNewNumber(getString("devices", "mount"), "EQUATORIAL_EOD_COORD", "RA", newRA))
     {
@@ -468,59 +468,59 @@ void Polar::SMCompute()
     dta.isSolved = true;
     getEltImg("image", "image")->setValue(dta, true);
 
-    if (_itt == 0)
+    if (mItt == 0)
     {
-        //INDI::ObservedToJ2000(&coordNow,_t0,&coord2000);
-        //_ra0=coord2000.rightascension;
-        //_de0=coord2000.declination;
-        _ra0 = _solver.solution.ra;
-        _de0 = _solver.solution.dec;
-        logInfo("ra0=%1", {QString::number(_ra0)});
-        logInfo("de0=%1", {QString::number(_de0)});
+        //INDI::ObservedToJ2000(&coordNow,mT0,&coord2000);
+        //mRa0=coord2000.rightascension;
+        //mDe0=coord2000.declination;
+        mRa0 = _solver.solution.ra;
+        mDe0 = _solver.solution.dec;
+        logInfo("ra0=%1", {QString::number(mRa0)});
+        logInfo("de0=%1", {QString::number(mDe0)});
 
     }
-    if (_itt == 1)
+    if (mItt == 1)
     {
-        //INDI::ObservedToJ2000(&coordNow,_t1,&coord2000);
-        //_ra1=coord2000.rightascension;
-        //_de1=coord2000.declination;
-        _ra1 = _solver.solution.ra;
-        _de1 = _solver.solution.dec;
-        logInfo("ra1=%1", {QString::number(_ra1)});
-        logInfo("de1=%1", {QString::number(_de1)});
+        //INDI::ObservedToJ2000(&coordNow,mT1,&coord2000);
+        //mRa1=coord2000.rightascension;
+        //mDe1=coord2000.declination;
+        mRa1 = _solver.solution.ra;
+        mDe1 = _solver.solution.dec;
+        logInfo("ra1=%1", {QString::number(mRa1)});
+        logInfo("de1=%1", {QString::number(mDe1)});
     }
-    if (_itt == 2)
+    if (mItt == 2)
     {
-        //INDI::ObservedToJ2000(&coordNow,_t2,&coord2000);
-        //_ra2=coord2000.rightascension;
-        //_de2=coord2000.declination;
-        _ra2 = _solver.solution.ra;
-        _de2 = _solver.solution.dec;
-        logInfo("ra2=%1", {QString::number(_ra2)});
-        logInfo("de2=%1", {QString::number(_de2)});
+        //INDI::ObservedToJ2000(&coordNow,mT2,&coord2000);
+        //mRa2=coord2000.rightascension;
+        //mDe2=coord2000.declination;
+        mRa2 = _solver.solution.ra;
+        mDe2 = _solver.solution.dec;
+        logInfo("ra2=%1", {QString::number(mRa2)});
+        logInfo("de2=%1", {QString::number(mDe2)});
     }
 
-    getEltFloat("values", "ra0")->setValue(_ra0, false);
-    getEltFloat("values", "de0")->setValue(_de0, false);
-    getEltFloat("values", "t0")->setValue(_t0, false);
-    getEltFloat("values", "ra1")->setValue(_ra1, false);
-    getEltFloat("values", "de1")->setValue(_de1, false);
-    getEltFloat("values", "t1")->setValue(_t1, false);
-    getEltFloat("values", "ra2")->setValue(_ra2, false);
-    getEltFloat("values", "de2")->setValue(_de2, false);
-    getEltFloat("values", "t2")->setValue(_t2, true);
+    getEltFloat("values", "ra0")->setValue(mRa0, false);
+    getEltFloat("values", "de0")->setValue(mDe0, false);
+    getEltFloat("values", "t0")->setValue(mT0, false);
+    getEltFloat("values", "ra1")->setValue(mRa1, false);
+    getEltFloat("values", "de1")->setValue(mDe1, false);
+    getEltFloat("values", "t1")->setValue(mT1, false);
+    getEltFloat("values", "ra2")->setValue(mRa2, false);
+    getEltFloat("values", "de2")->setValue(mDe2, false);
+    getEltFloat("values", "t2")->setValue(mT2, true);
 
-    _itt++;
-    if (_itt < 3) emit ComputeDone();
+    mItt++;
+    if (mItt < 3) emit ComputeDone();
     else
     {
         // Tell the mount where it actually is now that the 3-point
         // measurement is done - its own pointing model otherwise stays
         // exactly as inaccurate as it was before this alignment run,
-        // since nothing else in this procedure ever syncs it. _ra2/_de2
+        // since nothing else in this procedure ever syncs it. mRa2/mDe2
         // is this last (3rd) capture's own solve, the mount's current
         // actual position.
-        syncMount(_ra2, _de2);
+        syncMount(mRa2, mDe2);
         emit PolarDone();
     }
 
@@ -570,14 +570,14 @@ QPointF Polar::solverToAzAlt(double ra_j2000_deg, double dec_j2000_deg, double j
 
     // Hour angle (LST - RA_J2000)
     double gst = ln_get_apparent_sidereal_time(jd);       // hours, Greenwich
-    double lst = gst + _observerLon / 15.0;               // hours, local (East positive)
+    double lst = gst + mObserverLon / 15.0;               // hours, local (East positive)
     double ha  = lst - ra_h;                              // hours
     while (ha >  12.0) ha -= 24.0;
     while (ha < -12.0) ha += 24.0;
 
     // Equatorial -> horizontal (standard trigonometric formula)
     // Convention: Az = 0 North, 90 East, 180 South, 270 West
-    double lat_r = _observerLat * M_PI / 180.0;
+    double lat_r = mObserverLat * M_PI / 180.0;
     double ha_r  = ha * 15.0   * M_PI / 180.0;   // hours -> degrees -> radians
     double dec_r = dec_d       * M_PI / 180.0;
 
@@ -605,34 +605,34 @@ QPointF Polar::solverToAzAlt(double ra_j2000_deg, double dec_j2000_deg, double j
 void Polar::SMComputeFinal()
 {
     logInfo("SMComputeFinal");
-    //_ra0=354.1265137671062;  _de0=0.2921369570805727;_t0=1643110224331;
-    //_ra1=339.12724652172227; _de1=0.300002845425132; _t1=1643110229671;
-    //_ra2=324.1279546867718;  _de2=0.315854040156525; _t2=1643110234681;
-    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal RA 0 = " <<     _ra0;
-    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal DE 0 = " <<     _de0;
-    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal t 0  = " <<     _t0;
+    //mRa0=354.1265137671062;  mDe0=0.2921369570805727;mT0=1643110224331;
+    //mRa1=339.12724652172227; mDe1=0.300002845425132; mT1=1643110229671;
+    //mRa2=324.1279546867718;  mDe2=0.315854040156525; mT2=1643110234681;
+    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal RA 0 = " <<     mRa0;
+    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal DE 0 = " <<     mDe0;
+    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal t 0  = " <<     mT0;
 
-    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal RA 1 = " <<     _ra1;
-    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal DE 1 = " <<     _de1;
-    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal t 1  = " <<     _t1;
+    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal RA 1 = " <<     mRa1;
+    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal DE 1 = " <<     mDe1;
+    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal t 1  = " <<     mT1;
 
-    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal RA 2 = " <<     _ra2;
-    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal DE 2 = " <<     _de2;
-    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal t 2  = " <<     _t2;
-    /*double dra1=360*(_t1-_t0)/(1000*3600*24);
-    double dra2=360*(_t2-_t0)/(1000*3600*24);
+    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal RA 2 = " <<     mRa2;
+    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal DE 2 = " <<     mDe2;
+    //BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal t 2  = " <<     mT2;
+    /*double dra1=360*(mT1-mT0)/(1000*3600*24);
+    double dra2=360*(mT2-mT0)/(1000*3600*24);
 
     BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal DRA1-0 = " << dra1;
     BOOST_LOG_TRIVIAL(debug) << "SMComputeFinal DRA2-0 = " << dra2;*/
 
     // Convert each J2000 solution to Az/Alt using observer position and capture time
-    double jd0 = 2440587.5 + _t0 / (86400.0 * 1000.0);
-    double jd1 = 2440587.5 + _t1 / (86400.0 * 1000.0);
-    double jd2 = 2440587.5 + _t2 / (86400.0 * 1000.0);
+    double jd0 = 2440587.5 + mT0 / (86400.0 * 1000.0);
+    double jd1 = 2440587.5 + mT1 / (86400.0 * 1000.0);
+    double jd2 = 2440587.5 + mT2 / (86400.0 * 1000.0);
 
-    QPointF azAlt0 = solverToAzAlt(_ra0, _de0, jd0);
-    QPointF azAlt1 = solverToAzAlt(_ra1, _de1, jd1);
-    QPointF azAlt2 = solverToAzAlt(_ra2, _de2, jd2);
+    QPointF azAlt0 = solverToAzAlt(mRa0, mDe0, jd0);
+    QPointF azAlt1 = solverToAzAlt(mRa1, mDe1, jd1);
+    QPointF azAlt2 = solverToAzAlt(mRa2, mDe2, jd2);
     logInfo("azAlt0: az=%1 alt=%2", {QString::number(azAlt0.x()), QString::number(azAlt0.y())});
     logInfo("azAlt1: az=%1 alt=%2", {QString::number(azAlt1.x()), QString::number(azAlt1.y())});
     logInfo("azAlt2: az=%1 alt=%2", {QString::number(azAlt2.x()), QString::number(azAlt2.y())});
@@ -651,7 +651,7 @@ void Polar::SMComputeFinal()
     }
 
     // Make sure we're pointing to the correct pole (north or south)
-    bool northernHemisphere = (_observerLat >= 0.0);
+    bool northernHemisphere = (mObserverLat >= 0.0);
     if ((northernHemisphere && axis.x() < 0) || (!northernHemisphere && axis.x() > 0))
     {
         axis = Rotations::V3(-axis.x(), -axis.y(), -axis.z());
@@ -661,30 +661,30 @@ void Polar::SMComputeFinal()
     logInfo("axis azAlt: az=%1 alt=%2", {QString::number(azAlt.x()), QString::number(azAlt.y())});
 
     // Azimuth error: how far the axis is from due North (should be 0)
-    _erraz = azAlt.x();
+    mErraz = azAlt.x();
     // Altitude error: difference between actual axis altitude and observer latitude
-    _erralt = azAlt.y() - _observerLat;
-    _errtot = sqrt(square(_erraz) + square(_erralt));
-    //BOOST_LOG_TRIVIAL(debug) << "azimuthCenter "  << _erraz;
-    //BOOST_LOG_TRIVIAL(debug) << "altitudeCenter " << _erralt;
-    //BOOST_LOG_TRIVIAL(debug) << "PA error °"       << _errtot;
-    getEltFloat("errors", "erraz")->setValue(_erraz, false);
-    getEltFloat("errors", "erralt")->setValue(_erralt, false);
-    getEltFloat("errors", "errtot")->setValue(_errtot, false);
-    getEltFloat("errors", "errazmn")->setValue(_erraz * 60, false);
-    getEltFloat("errors", "erraltmn")->setValue(_erralt * 60, false);
-    getEltFloat("errors", "errtotmn")->setValue(_errtot * 60, true);
+    mErralt = azAlt.y() - mObserverLat;
+    mErrtot = sqrt(square(mErraz) + square(mErralt));
+    //BOOST_LOG_TRIVIAL(debug) << "azimuthCenter "  << mErraz;
+    //BOOST_LOG_TRIVIAL(debug) << "altitudeCenter " << mErralt;
+    //BOOST_LOG_TRIVIAL(debug) << "PA error °"       << mErrtot;
+    getEltFloat("errors", "erraz")->setValue(mErraz, false);
+    getEltFloat("errors", "erralt")->setValue(mErralt, false);
+    getEltFloat("errors", "errtot")->setValue(mErrtot, false);
+    getEltFloat("errors", "errazmn")->setValue(mErraz * 60, false);
+    getEltFloat("errors", "erraltmn")->setValue(mErralt * 60, false);
+    getEltFloat("errors", "errtotmn")->setValue(mErrtot * 60, true);
 
     // Store the Az/Alt of image 3 as the reference for the correction loop
-    _refAz  = azAlt2.x();
-    _refAlt = azAlt2.y();
-    logInfo("Correction reference: refAz=%1 refAlt=%2", {QString::number(_refAz), QString::number(_refAlt)});
+    mRefAz  = azAlt2.x();
+    mRefAlt = azAlt2.y();
+    logInfo("Correction reference: refAz=%1 refAlt=%2", {QString::number(mRefAz), QString::number(mRefAlt)});
 
     // Draw initial error overlay on the last image and publish it
-    if (!_lastRawImage.isNull())
+    if (!mLastRawImage.isNull())
     {
-        QImage overlaid = _lastRawImage.copy();
-        drawErrorOverlay(overlaid, _erraz, _erralt, _errtot,
+        QImage overlaid = mLastRawImage.copy();
+        drawErrorOverlay(overlaid, mErraz, mErralt, mErrtot,
                          _solver.solution.orientation);
         atomicSaveJpeg(overlaid, getWebroot() + "/" + getModuleName() + ".jpeg", 90);
         OST::ImgData dta = _image->ImgStats();
@@ -716,19 +716,19 @@ void Polar::SMCorrCompute()
     double currentRA  = _solver.solution.ra;   // J2000 degrees
     double currentDEC = _solver.solution.dec;  // J2000 degrees
 
-    // Convert to Az/Alt using the same epoch as the reference image (_t2),
+    // Convert to Az/Alt using the same epoch as the reference image (mT2),
     // so sidereal rotation cancels out and the Az/Alt delta is purely mechanical.
-    double jdRef = 2440587.5 + _t2 / (86400.0 * 1000.0);
+    double jdRef = 2440587.5 + mT2 / (86400.0 * 1000.0);
     QPointF currentAzAlt = solverToAzAlt(currentRA, currentDEC, jdRef);
 
     // Displacement in Az/Alt from the calibration reference image
     // When the user adjusts the mount, this displacement tracks the correction applied
-    double dAz  = currentAzAlt.x() - _refAz;
-    double dAlt = currentAzAlt.y() - _refAlt;
+    double dAz  = currentAzAlt.x() - mRefAz;
+    double dAlt = currentAzAlt.y() - mRefAlt;
 
     // Remaining error = initial error minus the correction already applied
-    double remainAz  = _erraz  - dAz;
-    double remainAlt = _erralt - dAlt;
+    double remainAz  = mErraz  - dAz;
+    double remainAlt = mErralt - dAlt;
     double remainTot = sqrt(remainAz * remainAz + remainAlt * remainAlt);
 
     logInfo("Correction loop: dAz=%1 dAlt=%2 remainAz=%3 remainAlt=%4", {QString::number(dAz), QString::number(dAlt), QString::number(remainAz), QString::number(remainAlt)});
@@ -741,9 +741,9 @@ void Polar::SMCorrCompute()
     getEltFloat("errors", "errtotmn")->setValue(remainTot * 60, true);
 
     // Draw overlay with remaining error on the latest image
-    if (!_lastRawImage.isNull())
+    if (!mLastRawImage.isNull())
     {
-        QImage overlaid = _lastRawImage.copy();
+        QImage overlaid = mLastRawImage.copy();
         drawErrorOverlay(overlaid, remainAz, remainAlt, remainTot,
                          _solver.solution.orientation);
         atomicSaveJpeg(overlaid, getWebroot() + "/" + getModuleName() + ".jpeg", 90);
@@ -840,14 +840,14 @@ void Polar::SMFindStars()
     logInfo("SMFindStars");
 
     /* get mount DEC */
-    if (!getModNumber(getString("devices", "mount"), "EQUATORIAL_EOD_COORD", "DEC", _mountDEC))
+    if (!getModNumber(getString("devices", "mount"), "EQUATORIAL_EOD_COORD", "DEC", mMountDEC))
     {
         emit Abort();
         return;
     }
 
     /* get mount RA */
-    if (!getModNumber(getString("devices", "mount"), "EQUATORIAL_EOD_COORD", "RA", _mountRA))
+    if (!getModNumber(getString("devices", "mount"), "EQUATORIAL_EOD_COORD", "RA", mMountRA))
     {
         emit Abort();
         return;
@@ -862,8 +862,8 @@ void Polar::SMFindStars()
     {
         // Convert mount hint from EOD (EQUATORIAL_EOD_COORD) to J2000 — solver expects J2000
         INDI::IEquatorialCoordinates mountEod, mountJ2000;
-        mountEod.rightascension = _mountRA;
-        mountEod.declination    = _mountDEC;
+        mountEod.rightascension = mMountRA;
+        mountEod.declination    = mMountDEC;
         double jdHint = 2440587.5 + QDateTime::currentMSecsSinceEpoch() / (86400.0 * 1000.0);
         INDI::ObservedToJ2000(&mountEod, jdHint, &mountJ2000);
 
@@ -875,7 +875,7 @@ void Polar::SMFindStars()
 
         int profile = qBound(0, getInt("parameters", "sepprofile"), 7);
         SSolver::Parameters params = StellarSolver::getBuiltInProfiles()[profile];
-        double fovWidthDeg = _ccdX * _ccdSampling / 3600.0;  // actual horizontal FOV, not diagonal
+        double fovWidthDeg = mCcdX * mCcdSampling / 3600.0;  // actual horizontal FOV, not diagonal
         params.minwidth = 0.5 * fovWidthDeg;
         params.maxwidth = 1.1 * fovWidthDeg;
         params.search_radius = 3;
@@ -922,7 +922,7 @@ void Polar::OnSolverLog(QString &text)
 void Polar::SMAbort()
 {
     emit AbortDone();
-    _machine.stop();
+    mMachine.stop();
     getEltLight("states", "idle")->setValue(OST::Idle, false);
     getEltLight("states", "moving")->setValue(OST::Idle, false);
     getEltLight("states", "shooting")->setValue(OST::Idle, false);

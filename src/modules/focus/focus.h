@@ -53,7 +53,7 @@ class MODULE_INIT Focus : public IndiModule
         // is expected to move it by hand while watching the chart). Runs
         // until "abortfocus". Plots on the same "values" chart as the
         // autofocus V-curve, but against an incrementing frame index
-        // (_loopIndex) rather than a real focuser position.
+        // (mLoopIndex) rather than a real focuser position.
         void startLoop();
         void requestLoopExposure();
         void measureLoopFrame();
@@ -86,8 +86,8 @@ class MODULE_INIT Focus : public IndiModule
 
         // "Backlash estimation" action (issue #293): runs the same sweep
         // twice over the identical absolute position range, once from
-        // below (up) and once from above (down) - see _sweepDirection -
-        // and compares the two resulting _bestposfit values. The gap
+        // below (up) and once from above (down) - see mSweepDirection -
+        // and compares the two resulting mBestposfit values. The gap
         // between them is the real mechanical backlash, measured rather
         // than taken from the configured "backlash" overshoot parameter.
         // Repeated over several passes (focusmechanics.backlashpasses),
@@ -99,73 +99,73 @@ class MODULE_INIT Focus : public IndiModule
         // reports the final summary.
         void onBacklashSweepDone();
         // Safe to call from any thread (INDI client callbacks run on their
-        // own socket thread): pMachine is only ever touched on the main
+        // own socket thread): mMachine is only ever touched on the main
         // thread, this defers the submit there.
         void postSmEvent(const QString &name);
 
 
-        bool    _newblob;
+        bool    mNewblob;
 
-        int    _startpos = 30000;
-        int    _backlash = 100;
-        int    _iterations = 3;
+        int    mStartpos = 30000;
+        int    mBacklash = 100;
+        int    mIterations = 3;
         // +1 for a normal (ascending) sweep, -1 for the Backlash
         // estimation diagnostic's "down" sweep - see startCoarse()'s
         // backlashDownPhase argument. Threaded through every position
         // computation that used to assume ascending-only (SMRequestBacklash,
         // SMRequestGotoNext, SMCompute, SMRequestGotoBest, SMRequestBacklashBest).
-        int    _sweepDirection = 1;
+        int    mSweepDirection = 1;
         // Backlash estimation diagnostic state (issue #293) - see
-        // startBacklashEstimation()/onBacklashSweepDone(). _backlashBaseStartPos
-        // is the up sweep's own _startpos, kept so the down sweep of the
+        // startBacklashEstimation()/onBacklashSweepDone(). mBacklashBaseStartPos
+        // is the up sweep's own mStartpos, kept so the down sweep of the
         // same pass covers the identical absolute range in reverse.
-        bool   _backlashEstimationRunning = false;
+        bool   mBacklashEstimationRunning = false;
         // SMAbort() is connected to Final_1's onEntry, reached both by a
         // real abort/error AND by ComputeResult's own normal success
         // transition - set by SMFocusDone() right before it returns (on
         // either of its branches) so SMAbort() can tell the two apart and
         // skip its cleanup on the normal path, where SMFocusDone() (or the
         // onBacklashSweepDone() it defers to) already owns it.
-        bool   _normalFocusEnd = false;
-        int    _backlashPass = 0;
-        int    _backlashPasses = 1;
-        bool   _backlashDownPhase = false;
-        int    _backlashBaseStartPos = 0;
-        double _backlashUpResult = 0;
-        QList<double> _backlashGaps;
-        int    _steps = 3000;
-        int    _loopIterations = 2;
-        int    _loopIteration;
-        QList<int> _zoneLoopIteration;
-        double _loopHFRavg;
+        bool   mNormalFocusEnd = false;
+        int    mBacklashPass = 0;
+        int    mBacklashPasses = 1;
+        bool   mBacklashDownPhase = false;
+        int    mBacklashBaseStartPos = 0;
+        double mBacklashUpResult = 0;
+        QList<double> mBacklashGaps;
+        int    mSteps = 3000;
+        int    mLoopIterations = 2;
+        int    mLoopIteration;
+        QList<int> mZoneLoopIteration;
+        double mLoopHFRavg;
         // Per-sub-exposure HFR values at the current focuser position (one
         // entry per SMComputeLoopFrame() call, cleared by SMInitLoopFrame())
-        // - _loopHFRavg above is their running mean; this is what lets
+        // - mLoopHFRavg above is their running mean; this is what lets
         // SMCompute() turn that into a real inter-exposure standard
         // deviation for "values.imgHFRdev" instead of reusing the last
         // sub-exposure's own intra-image star HFR deviation (a different,
         // smaller-scope statistic that doesn't describe the same average).
-        std::vector<double> _loopSamples;
+        std::vector<double> mLoopSamples;
         int mZoning = 2;
-        QList<double> _zoneloopHFRavg;
+        QList<double> mZoneloopHFRavg;
 
-        int    _iteration;
-        double _bestpos;
-        double _bestposfit;
-        QList<double> _zoneBestposfit;
-        double _besthfr;
-        double _khi;
-        double _r2;
-        double  _focuserPosition;
-        QScxmlStateMachine *pMachine;
+        int    mIteration;
+        double mBestpos;
+        double mBestposfit;
+        QList<double> mZoneBestposfit;
+        double mBesthfr;
+        double mKhi;
+        double mR2;
+        double  mFocuserPosition;
+        QScxmlStateMachine *mMachine;
 
-        std::vector<double> _posvector;
-        std::vector<double> _hfdvector;
-        std::vector<double> _coefficients;
+        std::vector<double> mPosvector;
+        std::vector<double> mHfdvector;
+        std::vector<double> mCoefficients;
 
-        QList<std::vector<double>> _zonePosvector;
-        QList<std::vector<double>> _zoneHfdvector;
-        QList<std::vector<double>> _zoneCoefficients;
+        QList<std::vector<double>> mZonePosvector;
+        QList<std::vector<double>> mZoneHfdvector;
+        QList<std::vector<double>> mZoneCoefficients;
 
         // _solver and mAnalysisImage are inherited from IndiModule (issue
         // #277) - SMFindStars()/measureLoopFrame() use findStars(), their
@@ -177,13 +177,13 @@ class MODULE_INIT Focus : public IndiModule
         // better" convention as HFR - every comparison/parabola-minimum fit
         // below (SMCompute, SMRequestGotoBest, ...) stays meaningful without
         // caring which metric actually produced the value.
-        double _sharpnessQuality = 99;
+        double mSharpnessQuality = 99;
 
         // "Loop" action's own state (see startLoop() et al.) - deliberately
-        // separate from the autofocus state machine's own _iteration/
-        // _loopIteration counters.
-        bool _loopRunning = false;
-        int _loopIndex = 0;
+        // separate from the autofocus state machine's own mIteration/
+        // mLoopIteration counters.
+        bool mLoopRunning = false;
+        int mLoopIndex = 0;
 
 
 };

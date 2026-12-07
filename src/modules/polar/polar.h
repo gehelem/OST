@@ -78,45 +78,45 @@ class MODULE_INIT Polar : public IndiModule
 
         //std::unique_ptr<Image> _image =nullptr;
 
-        double _exposure = 2;
-        double _mountDEC;
-        double _mountRA;
-        bool   _mountPointingWest = false;
-        bool   _slewing = false;
-        double _ccdOrientation;
-        double _aperture;
-        double _focalLength;
-        double _ccdX;
-        double _ccdY;
-        double _ccdSize;
-        double _ccdFov;
-        double _pixelSize;
-        double _ccdSampling = 206 * 5.2 / 800;
-        double _ra0 = 0;
-        double _de0 = 0;
-        double _t0 = 0;
-        double _ra1 = 0;
-        double _de1 = 0;
-        double _t1 = 0;
-        double _ra2 = 0;
-        double _de2 = 0;
-        double _t2 = 0;
-        double _erraz = 0;
-        double _erralt = 0;
-        double _errtot = 0;
-        int _itt = 0;
+        double mExposure = 2;
+        double mMountDEC;
+        double mMountRA;
+        bool   mMountPointingWest = false;
+        bool   mSlewing = false;
+        double mCcdOrientation;
+        double mAperture;
+        double mFocalLength;
+        double mCcdX;
+        double mCcdY;
+        double mCcdSize;
+        double mCcdFov;
+        double mPixelSize;
+        double mCcdSampling = 206 * 5.2 / 800;
+        double mRa0 = 0;
+        double mDe0 = 0;
+        double mT0 = 0;
+        double mRa1 = 0;
+        double mDe1 = 0;
+        double mT1 = 0;
+        double mRa2 = 0;
+        double mDe2 = 0;
+        double mT2 = 0;
+        double mErraz = 0;
+        double mErralt = 0;
+        double mErrtot = 0;
+        int mItt = 0;
 
-        double _observerLat = 0.0;
-        double _observerLon = 0.0;
+        double mObserverLat = 0.0;
+        double mObserverLon = 0.0;
 
-        double _refAz  = 0.0;   // Az/Alt of the 3rd calibration image (correction reference)
-        double _refAlt = 0.0;
+        double mRefAz  = 0.0;   // Az/Alt of the 3rd calibration image (correction reference)
+        double mRefAlt = 0.0;
 
-        QImage _lastRawImage;
+        QImage mLastRawImage;
 
-        QString _camera  = "CCD Simulator";
-        QString _mount  = "Telescope Simulator";
-        QStateMachine _machine;
+        QString mCamera  = "CCD Simulator";
+        QString mMount  = "Telescope Simulator";
+        QStateMachine mMachine;
 
         // _solver and mAnalysisImage are inherited from IndiModule (issue
         // #277) - SMFindStars() uses solveField(), OnSucessSolve() reads

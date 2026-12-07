@@ -31,16 +31,16 @@ Focus::Focus(QString name, QString label, QString profile, QVariantMap available
     setMetadata("thisversion", QString::fromStdString(Version::GIT_TAG));
     setMetadata("template", "focus");
 
-    pMachine = QScxmlStateMachine::fromFile(":focus.scxml");
+    mMachine = QScxmlStateMachine::fromFile(":focus.scxml");
     setupMachineConnections();
 
 
 
-    _startpos =          getEltInt("focusmechanics", "startpos")->value();
-    _steps =             getEltInt("focusmechanics", "steps")->value();
-    _iterations =        getEltInt("focusmechanics", "iterations")->value();
-    _loopIterations =    getEltInt("focusmechanics", "loopIterations")->value();
-    _backlash =          getEltInt("focusmechanics", "backlash")->value();
+    mStartpos =          getEltInt("focusmechanics", "startpos")->value();
+    mSteps =             getEltInt("focusmechanics", "steps")->value();
+    mIterations =        getEltInt("focusmechanics", "iterations")->value();
+    mLoopIterations =    getEltInt("focusmechanics", "loopIterations")->value();
+    mBacklash =          getEltInt("focusmechanics", "backlash")->value();
 
     defineMeAsFocuser();
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
@@ -108,10 +108,10 @@ void Focus::onExternalEvent(OST::ExtEvent event)
                 getProperty("focusmechanics")->enable();
                 getProperty("focusanalysis")->enable();
                 enableFocusControls();
-                _loopRunning = false;
-                _backlashEstimationRunning = false;
-                pMachine->submitEvent("abort");
-                pMachine->stop();
+                mLoopRunning = false;
+                mBacklashEstimationRunning = false;
+                mMachine->submitEvent("abort");
+                mMachine->stop();
             }
         }
         if (event.eltkey == "loop" && getBool(event.prpkey, event.eltkey))
@@ -146,7 +146,7 @@ void Focus::updateProperty(INDI::Property p)
     IndiModule::updateProperty(p);
 
     // This callback runs on the INDI client's own socket thread - every
-    // submit to pMachine below goes through postSmEvent() (issue #291:
+    // submit to mMachine below goes through postSmEvent() (issue #291:
     // submitEvent() called directly from here raced the main thread
     // draining the same queue, corrupting it).
     if (
@@ -235,17 +235,17 @@ void Focus::refreshPreview()
 
 void Focus::newBLOB(INDI::PropertyBlob b)
 {
-    // Issue #294 - pMachine->isRunning()/_loopRunning decide whether the
+    // Issue #294 - mMachine->isRunning()/mLoopRunning decide whether the
     // rest of this function (including loadImageFromBlob()'s heavy
     // decode, which has to stay on this thread) runs at all - reading
     // them directly from here raced the main thread's own state-machine
-    // processing; #291 converted every pMachine *write* reachable from
+    // processing; #291 converted every mMachine *write* reachable from
     // this file (via postSmEvent()) but left this read open at the time.
     // Bounced through invokeOnMainThreadBlocking() so the read itself
     // happens safely on the main thread; both results are reused below
     // instead of re-reading a second time.
     auto [running, looping] = invokeOnMainThreadBlocking<std::pair<bool, bool>>(
-                                   [this]() { return std::make_pair(pMachine->isRunning(), _loopRunning); });
+                                   [this]() { return std::make_pair(mMachine->isRunning(), mLoopRunning); });
 
     if ((QString(b.getDeviceName()) == getString("devices", "camera")) && (running || looping))
     {
@@ -270,15 +270,15 @@ void Focus::newBLOB(INDI::PropertyBlob b)
 
 // Safe to call from any thread - see declaration in focus.h. Queuing the
 // submit onto the main thread also closes the startCoarse() race (issue
-// #291): pMachine is re-read fresh when the lambda actually runs, by
+// #291): mMachine is re-read fresh when the lambda actually runs, by
 // which point any delete+recreate there has already completed, both
 // happening on the same (main) thread.
 void Focus::postSmEvent(const QString &name)
 {
     invokeOnMainThread([this, name]()
     {
-        if (pMachine->isRunning())
-            pMachine->submitEvent(name);
+        if (mMachine->isRunning())
+            mMachine->submitEvent(name);
     });
 }
 
@@ -288,41 +288,41 @@ void Focus::SMAbort()
     // ComputeResult's own normal success transition - SMFocusDone()
     // already owns the latter (directly, or by deferring to
     // onBacklashSweepDone()), so there's nothing left to do here.
-    if (_normalFocusEnd)
+    if (mNormalFocusEnd)
     {
-        _normalFocusEnd = false;
+        mNormalFocusEnd = false;
         return;
     }
 
-    pMachine->stop();
+    mMachine->stop();
     getEltBool("actions", "autofocus")->setValue(false, true);
     getEltBool("actions", "backlashestimation")->setValue(false, true);
     getEltBool("actions", "abortfocus")->setValue(false, true);
-    if (_backlashEstimationRunning)
+    if (mBacklashEstimationRunning)
     {
-        logWarning("Backlash estimation aborted (pass %1/%2)", {_backlashPass, _backlashPasses});
-        _backlashEstimationRunning = false;
+        logWarning("Backlash estimation aborted (pass %1/%2)", {mBacklashPass, mBacklashPasses});
+        mBacklashEstimationRunning = false;
     }
 }
 
 void Focus::setupMachineConnections()
 {
-    pMachine->connectToState("RequestFrameReset",  QScxmlStateMachine::onEntry(this, &Focus::SMRequestFrameReset));
-    pMachine->connectToState("RequestBacklash",    QScxmlStateMachine::onEntry(this, &Focus::SMRequestBacklash));
-    pMachine->connectToState("RequestGotoStart",   QScxmlStateMachine::onEntry(this, &Focus::SMRequestGotoStart));
-    pMachine->connectToState("RequestExposure",    QScxmlStateMachine::onEntry(this, &Focus::SMRequestExposure));
-    pMachine->connectToState("FindStars",          QScxmlStateMachine::onEntry(this, &Focus::SMFindStars));
-    pMachine->connectToState("Compute",            QScxmlStateMachine::onEntry(this, &Focus::SMCompute));
-    pMachine->connectToState("RequestGotoNext",    QScxmlStateMachine::onEntry(this, &Focus::SMRequestGotoNext));
-    pMachine->connectToState("RequestBacklashBest", QScxmlStateMachine::onEntry(this, &Focus::SMRequestBacklashBest));
-    pMachine->connectToState("RequestGotoBest",    QScxmlStateMachine::onEntry(this, &Focus::SMRequestGotoBest));
-    pMachine->connectToState("RequestExposureBest", QScxmlStateMachine::onEntry(this, &Focus::SMRequestExposureBest));
-    pMachine->connectToState("ComputeResult",      QScxmlStateMachine::onEntry(this, &Focus::SMComputeResult));
-    pMachine->connectToState("ComputeResult",      QScxmlStateMachine::onExit(this, &Focus::SMFocusDone));
-    pMachine->connectToState("ComputeLoopFrame",   QScxmlStateMachine::onEntry(this, &Focus::SMComputeLoopFrame));
-    pMachine->connectToState("InitLoopFrame",      QScxmlStateMachine::onEntry(this, &Focus::SMInitLoopFrame));
-    pMachine->connectToState("FindStarsFinal",     QScxmlStateMachine::onEntry(this, &Focus::SMFindStars));
-    pMachine->connectToState("Final_1",            QScxmlStateMachine::onEntry(this, &Focus::SMAbort));
+    mMachine->connectToState("RequestFrameReset",  QScxmlStateMachine::onEntry(this, &Focus::SMRequestFrameReset));
+    mMachine->connectToState("RequestBacklash",    QScxmlStateMachine::onEntry(this, &Focus::SMRequestBacklash));
+    mMachine->connectToState("RequestGotoStart",   QScxmlStateMachine::onEntry(this, &Focus::SMRequestGotoStart));
+    mMachine->connectToState("RequestExposure",    QScxmlStateMachine::onEntry(this, &Focus::SMRequestExposure));
+    mMachine->connectToState("FindStars",          QScxmlStateMachine::onEntry(this, &Focus::SMFindStars));
+    mMachine->connectToState("Compute",            QScxmlStateMachine::onEntry(this, &Focus::SMCompute));
+    mMachine->connectToState("RequestGotoNext",    QScxmlStateMachine::onEntry(this, &Focus::SMRequestGotoNext));
+    mMachine->connectToState("RequestBacklashBest", QScxmlStateMachine::onEntry(this, &Focus::SMRequestBacklashBest));
+    mMachine->connectToState("RequestGotoBest",    QScxmlStateMachine::onEntry(this, &Focus::SMRequestGotoBest));
+    mMachine->connectToState("RequestExposureBest", QScxmlStateMachine::onEntry(this, &Focus::SMRequestExposureBest));
+    mMachine->connectToState("ComputeResult",      QScxmlStateMachine::onEntry(this, &Focus::SMComputeResult));
+    mMachine->connectToState("ComputeResult",      QScxmlStateMachine::onExit(this, &Focus::SMFocusDone));
+    mMachine->connectToState("ComputeLoopFrame",   QScxmlStateMachine::onEntry(this, &Focus::SMComputeLoopFrame));
+    mMachine->connectToState("InitLoopFrame",      QScxmlStateMachine::onEntry(this, &Focus::SMInitLoopFrame));
+    mMachine->connectToState("FindStarsFinal",     QScxmlStateMachine::onEntry(this, &Focus::SMFindStars));
+    mMachine->connectToState("Final_1",            QScxmlStateMachine::onEntry(this, &Focus::SMAbort));
 }
 
 void Focus::startCoarse(bool backlashDownPhase)
@@ -331,7 +331,7 @@ void Focus::startCoarse(bool backlashDownPhase)
     // Backlash estimation (issue #293) drives this same sweep through
     // startBacklashEstimation()/onBacklashSweepDone() - "backlashestimation"
     // is already the busy action in that case, "autofocus" must stay off.
-    if (!_backlashEstimationRunning)
+    if (!mBacklashEstimationRunning)
     {
         getEltBool("actions", "autofocus")->setValue(true, false);
     }
@@ -357,21 +357,21 @@ void Focus::startCoarse(bool backlashDownPhase)
     }
     enableDirectBlobAccess(getString("devices", "camera").toStdString().c_str(), nullptr);
 
-    _posvector.clear();
-    _hfdvector.clear();
-    _coefficients.clear();
+    mPosvector.clear();
+    mHfdvector.clear();
+    mCoefficients.clear();
 
-    _zonePosvector.clear();
-    _zoneHfdvector.clear();
-    _zoneCoefficients.clear();
+    mZonePosvector.clear();
+    mZoneHfdvector.clear();
+    mZoneCoefficients.clear();
 
 
-    _iteration = 0;
-    _besthfr = 99;
-    _bestposfit = 0;
-    _khi = 0;
-    _r2 = 0;
-    _zoneBestposfit.clear();
+    mIteration = 0;
+    mBesthfr = 99;
+    mBestposfit = 0;
+    mKhi = 0;
+    mR2 = 0;
+    mZoneBestposfit.clear();
 
     mZoning =  getInt("focusanalysis", "zoning");
     getProperty("zones")->clearGrid();
@@ -379,22 +379,22 @@ void Focus::startCoarse(bool backlashDownPhase)
 
     for (int i = 0; i < mZoning * mZoning; i++)
     {
-        _zoneBestposfit.append(0);
+        mZoneBestposfit.append(0);
     }
 
-    _steps =             getEltInt("focusmechanics", "steps")->value();
-    _iterations =        getEltInt("focusmechanics", "iterations")->value();
+    mSteps =             getEltInt("focusmechanics", "steps")->value();
+    mIterations =        getEltInt("focusmechanics", "iterations")->value();
     if (backlashDownPhase)
     {
         // Issue #293 - cover the exact same absolute range as the up
-        // sweep of this pass (_backlashBaseStartPos, set below when
+        // sweep of this pass (mBacklashBaseStartPos, set below when
         // backlashDownPhase is false), traversed from the opposite end.
-        _sweepDirection = -1;
-        _startpos = _backlashBaseStartPos + (_iterations - 1) * _steps;
+        mSweepDirection = -1;
+        mStartpos = mBacklashBaseStartPos + (mIterations - 1) * mSteps;
     }
     else
     {
-        _sweepDirection = 1;
+        mSweepDirection = 1;
         if (getBool("focusmechanics", "aroundinitial"))
         {
             double p = 0;
@@ -406,7 +406,7 @@ void Focus::startCoarse(bool backlashDownPhase)
                 // the abortfocus handler, neither of which runs from here) and
                 // "autofocus" stuck at true, blocking any further attempt
                 // (onExternalEvent()'s own false->true guard). submitEvent("abort")
-                // was dropped too - pMachine at this point is still whatever
+                // was dropped too - mMachine at this point is still whatever
                 // the previous run left behind (or the constructor's, on the
                 // very first run), never started, so the event just sat in its
                 // queue unprocessed.
@@ -417,30 +417,30 @@ void Focus::startCoarse(bool backlashDownPhase)
                 getProperty("focusmechanics")->enable();
                 getProperty("focusanalysis")->enable();
                 enableFocusControls();
-                _backlashEstimationRunning = false;
+                mBacklashEstimationRunning = false;
                 setStateEvent(OST::Error, "error", "nofocuserpos", "unable to read focuser position");
                 return;
             }
-            _startpos = p -  _steps * _iterations / 2;
+            mStartpos = p -  mSteps * mIterations / 2;
         }
         else
         {
-            _startpos =          getEltInt("focusmechanics", "startpos")->value();
+            mStartpos =          getEltInt("focusmechanics", "startpos")->value();
         }
-        _backlashBaseStartPos = _startpos;
+        mBacklashBaseStartPos = mStartpos;
     }
-    _loopIterations =    getEltInt("focusmechanics", "loopIterations")->value();
-    _backlash =          getEltInt("focusmechanics", "backlash")->value();
+    mLoopIterations =    getEltInt("focusmechanics", "loopIterations")->value();
+    mBacklash =          getEltInt("focusmechanics", "backlash")->value();
 
 
     setStateEvent(OST::Busy, "focusing", "startfocus", "start focusing");
-    delete pMachine;
-    pMachine = QScxmlStateMachine::fromFile(":focus.scxml");
+    delete mMachine;
+    mMachine = QScxmlStateMachine::fromFile(":focus.scxml");
     setupMachineConnections();
-    pMachine->init();
-    pMachine->start();
+    mMachine->init();
+    mMachine->start();
     getEltPrg("progress", "global")->setPrgValue(0, true);
-    getEltPrg("progress", "global")->setDynLabel("0/" + QString::number(_iterations), true);
+    getEltPrg("progress", "global")->setDynLabel("0/" + QString::number(mIterations), true);
 }
 
 // "Backlash estimation" action (issue #293): kicks off the up sweep of
@@ -448,21 +448,21 @@ void Focus::startCoarse(bool backlashDownPhase)
 // onBacklashSweepDone() below, each sweep being a plain startCoarse() run.
 void Focus::startBacklashEstimation()
 {
-    _backlashPasses = getEltInt("focusmechanics", "backlashpasses")->value();
-    if (_backlashPasses < 1)
-        _backlashPasses = 1;
-    _backlashEstimationRunning = true;
-    _backlashPass = 1;
-    _backlashDownPhase = false;
-    _backlashGaps.clear();
-    logInfo("Backlash estimation - pass %1/%2, up sweep", {_backlashPass, _backlashPasses});
+    mBacklashPasses = getEltInt("focusmechanics", "backlashpasses")->value();
+    if (mBacklashPasses < 1)
+        mBacklashPasses = 1;
+    mBacklashEstimationRunning = true;
+    mBacklashPass = 1;
+    mBacklashDownPhase = false;
+    mBacklashGaps.clear();
+    logInfo("Backlash estimation - pass %1/%2, up sweep", {mBacklashPass, mBacklashPasses});
     startCoarse(false);
 }
 
 // Continuous measure-only loop: no focuser move of its own (the point is to
 // watch the metric react live while the user turns the focuser by hand),
 // runs until "abortfocus". Reuses the same "values" chart as the autofocus
-// V-curve, plotted against an incrementing frame index (_loopIndex) instead
+// V-curve, plotted against an incrementing frame index (mLoopIndex) instead
 // of a real focuser position - the chart has no other way to tell them
 // apart, so clearing the grid at start keeps the two readouts from mixing.
 void Focus::startLoop()
@@ -487,8 +487,8 @@ void Focus::startLoop()
     setBLOBMode(B_ALSO, getString("devices", "camera").toStdString().c_str(), nullptr);
     enableDirectBlobAccess(getString("devices", "camera").toStdString().c_str(), nullptr);
 
-    _loopIndex = 0;
-    _loopRunning = true;
+    mLoopIndex = 0;
+    mLoopRunning = true;
     setStateEvent(OST::Busy, "focusing", "startloop", "continuous focus measurement loop started");
     requestLoopExposure();
 }
@@ -498,14 +498,14 @@ void Focus::requestLoopExposure()
     if (!requestCapture(getString("devices", "camera"), getFloat("parms", "exposure"), getInt("parms", "gain"),
                         getInt("parms", "offset")))
     {
-        _loopRunning = false;
+        mLoopRunning = false;
         getEltBool("actions", "loop")->setValue(false, true);
         getProperty("actions")->setState(OST::Error, true);
     }
 }
 
 // Same StellarSolver-or-sharpness branch as SMFindStars(), but outside the
-// SCXML machine entirely - see newBLOB()'s own _loopRunning branch.
+// SCXML machine entirely - see newBLOB()'s own mLoopRunning branch.
 void Focus::measureLoopFrame()
 {
     mAnalysisImage = currentImage();
@@ -535,7 +535,7 @@ void Focus::measureLoopFrame()
 void Focus::OnLoopSucessSEP()
 {
     disconnect(this, &IndiModule::starsFound, this, &Focus::OnLoopSucessSEP);
-    if (!_loopRunning)
+    if (!mLoopRunning)
         return;
 
     // A single starless frame shouldn't kill an otherwise-running monitoring
@@ -552,11 +552,11 @@ void Focus::OnLoopSucessSEP()
 
 void Focus::onLoopFrameMeasured(double quality)
 {
-    if (!_loopRunning)
+    if (!mLoopRunning)
         return;
 
-    _loopIndex++;
-    getEltInt("values", "focpos")->setValue(_loopIndex, false);
+    mLoopIndex++;
+    getEltInt("values", "focpos")->setValue(mLoopIndex, false);
     getEltFloat("values", "loopHFRavg")->setValue(quality, true);
     // Each loop frame is its own single exposure - no "Average over"
     // concept here, unlike the autofocus sweep's own per-position
@@ -585,7 +585,7 @@ void Focus::SMRequestFrameReset()
     if (!frameReset(getString("devices", "camera")))
     {
         usleep(1000);
-        pMachine->submitEvent("FrameResetDone");
+        mMachine->submitEvent("FrameResetDone");
         return;
     }
 
@@ -593,27 +593,27 @@ void Focus::SMRequestFrameReset()
 
 void Focus::SMRequestBacklash()
 {
-    int pos = _startpos - _sweepDirection * _backlash;
+    int pos = mStartpos - mSweepDirection * mBacklash;
     logInfo("Moving to start position - backlash %1", {pos});
     if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION",
                           pos))
     {
-        pMachine->submitEvent("abort");
+        mMachine->submitEvent("abort");
         return;
     }
-    pMachine->submitEvent("RequestBacklashDone");
+    mMachine->submitEvent("RequestBacklashDone");
 
 }
 
 void Focus::SMRequestGotoStart()
 {
-    logInfo("Moving to start position %1", {_startpos});
-    if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", _startpos))
+    logInfo("Moving to start position %1", {mStartpos});
+    if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", mStartpos))
     {
-        pMachine->submitEvent("abort");
+        mMachine->submitEvent("abort");
         return;
     }
-    pMachine->submitEvent("RequestGotoStartDone");
+    mMachine->submitEvent("RequestGotoStartDone");
 
 }
 
@@ -626,7 +626,7 @@ void Focus::SMRequestExposure()
         emit abort();
         return;
     }
-    pMachine->submitEvent("RequestExposureDone");
+    mMachine->submitEvent("RequestExposureDone");
 
 }
 
@@ -678,7 +678,7 @@ void Focus::SMFindStars()
     mAnalysisImage = currentImage();
     if (!mAnalysisImage)
     {
-        pMachine->submitEvent("abort");
+        mMachine->submitEvent("abort");
         return;
     }
 
@@ -691,9 +691,9 @@ void Focus::SMFindStars()
         FITSImage::Statistic s = mAnalysisImage->getStats();
         double variance = OST::laplacianVarianceSharpness(mAnalysisImage->getImageBuffer(), s.width, s.height,
                            s.bytesPerPixel, s.min[0], s.max[0], getFloat("focusanalysis", "sharpnessroi"));
-        _sharpnessQuality = (variance > 0) ? (100.0 / variance) : 99;
-        logInfo("Sharpness variance: %1 (quality score %2)", {variance, _sharpnessQuality});
-        pMachine->submitEvent("FindStarsDone");
+        mSharpnessQuality = (variance > 0) ? (100.0 / variance) : 99;
+        logInfo("Sharpness variance: %1 (quality score %2)", {variance, mSharpnessQuality});
+        mMachine->submitEvent("FindStarsDone");
         return;
     }
 
@@ -717,170 +717,170 @@ void Focus::OnSucessSEP()
     if (_solver.stars.size() < 1 )
     {
         logError("We need at least 1 stars to  focus - abort");
-        pMachine->submitEvent("abort");
+        mMachine->submitEvent("abort");
         setStateEvent(OST::Error, "error", "nostars", "no stars");
 
         return;
     }
     logInfo("%1 stars found - HFR: %2", {dta.starsCount, dta.HFRavg });
 
-    pMachine->submitEvent("FindStarsDone");
+    mMachine->submitEvent("FindStarsDone");
 }
 
 void Focus::SMCompute()
 {
     //sendMessage("SMCompute");
 
-    _posvector.push_back(_startpos + _sweepDirection * _iteration * _steps);
-    _hfdvector.push_back(_loopHFRavg);
+    mPosvector.push_back(mStartpos + mSweepDirection * mIteration * mSteps);
+    mHfdvector.push_back(mLoopHFRavg);
 
     for (int i = 0; i < mZoning * mZoning; i++)
     {
-        if (_zoneloopHFRavg[i] != 99)
+        if (mZoneloopHFRavg[i] != 99)
         {
-            _zonePosvector[i].push_back(_startpos + _sweepDirection * _iteration * _steps);
-            _zoneHfdvector[i].push_back(_zoneloopHFRavg[i]);
+            mZonePosvector[i].push_back(mStartpos + mSweepDirection * mIteration * mSteps);
+            mZoneHfdvector[i].push_back(mZoneloopHFRavg[i]);
         }
     }
 
     double coeff[3], khi = 0;
-    if (_posvector.size() > 2)
+    if (mPosvector.size() > 2)
     {
-        polynomialfit(_posvector.size(), 3, _posvector.data(), _hfdvector.data(), coeff, &khi);
-        _bestposfit = -coeff[1] / (2 * coeff[2]);
-        _khi = khi;
+        polynomialfit(mPosvector.size(), 3, mPosvector.data(), mHfdvector.data(), coeff, &khi);
+        mBestposfit = -coeff[1] / (2 * coeff[2]);
+        mKhi = khi;
 
-        int n = _posvector.size();
+        int n = mPosvector.size();
         double meanHFR = 0;
-        for (double v : _hfdvector) meanHFR += v;
+        for (double v : mHfdvector) meanHFR += v;
         meanHFR /= n;
         double tss = 0;
-        for (double v : _hfdvector) tss += (v - meanHFR) * (v - meanHFR);
-        _r2 = (tss > 0) ? (1.0 - khi / tss) : 1.0;
+        for (double v : mHfdvector) tss += (v - meanHFR) * (v - meanHFR);
+        mR2 = (tss > 0) ? (1.0 - khi / tss) : 1.0;
     }
 
     for (int i = 0; i < mZoning * mZoning; i++)
     {
-        if (_zoneHfdvector[i].size() > 2)
+        if (mZoneHfdvector[i].size() > 2)
         {
             double coeff[3], zkhi;
-            polynomialfit(_posvector.size(), 3, _posvector.data(), _zoneHfdvector[i].data(), coeff, &zkhi);
-            _zoneBestposfit[i] = -coeff[1] / (2 * coeff[2]);
+            polynomialfit(mPosvector.size(), 3, mPosvector.data(), mZoneHfdvector[i].data(), coeff, &zkhi);
+            mZoneBestposfit[i] = -coeff[1] / (2 * coeff[2]);
         }
     }
 
-    if ( _loopHFRavg < _besthfr )
+    if ( mLoopHFRavg < mBesthfr )
     {
-        _besthfr = _loopHFRavg;
-        _bestpos = _startpos + _iteration * _steps;
+        mBesthfr = mLoopHFRavg;
+        mBestpos = mStartpos + mIteration * mSteps;
     }
 
     // Real inter-exposure standard deviation across this position's own
-    // "Average over" sub-exposures (_loopSamples, filled by
+    // "Average over" sub-exposures (mLoopSamples, filled by
     // SMComputeLoopFrame()) - population stddev (divide by N, not N-1),
     // which stays well-defined (0) even at N=1.
     double loopDev = 0;
-    if (!_loopSamples.empty())
+    if (!mLoopSamples.empty())
     {
         double var = 0;
-        for (double v : _loopSamples) var += (v - _loopHFRavg) * (v - _loopHFRavg);
-        var /= _loopSamples.size();
+        for (double v : mLoopSamples) var += (v - mLoopHFRavg) * (v - mLoopHFRavg);
+        var /= mLoopSamples.size();
         loopDev = std::sqrt(var);
     }
     getEltFloat("values", "imgHFRdev")->setValue(loopDev, false);
 
-    getEltFloat("values", "loopHFRavg")->setValue(_loopHFRavg, false);
-    getEltInt("values", "bestpos")->setValue(_bestpos, false);
-    getEltFloat("values", "bestposfit")->setValue(_bestposfit, false);
-    getEltInt("values", "focpos")->setValue(_startpos + _sweepDirection * _iteration * _steps, false);
-    getEltInt("values", "iteration")->setValue(_iteration, false);
+    getEltFloat("values", "loopHFRavg")->setValue(mLoopHFRavg, false);
+    getEltInt("values", "bestpos")->setValue(mBestpos, false);
+    getEltFloat("values", "bestposfit")->setValue(mBestposfit, false);
+    getEltInt("values", "focpos")->setValue(mStartpos + mSweepDirection * mIteration * mSteps, false);
+    getEltInt("values", "iteration")->setValue(mIteration, false);
     getEltFloat("values", "khi")->setValue(khi, false);
-    getEltFloat("values", "r2")->setValue(_r2, false);
+    getEltFloat("values", "r2")->setValue(mR2, false);
     getEltFloat("values", "fitk0")->setValue(coeff[0], false);
     getEltFloat("values", "fitk1")->setValue(coeff[1], false);
     getEltFloat("values", "fitk2")->setValue(coeff[2], true);
 
     getStore()["values"]->push();
-    getEltPrg("progress", "global")->setPrgValue(100 * _iteration / _iterations, false);
-    getEltPrg("progress", "global")->setDynLabel(QString::number(_iteration + 1) + "/" + QString::number(_iterations), true);
+    getEltPrg("progress", "global")->setPrgValue(100 * mIteration / mIterations, false);
+    getEltPrg("progress", "global")->setDynLabel(QString::number(mIteration + 1) + "/" + QString::number(mIterations), true);
 
-    if (_iteration + 1 < _iterations )
+    if (mIteration + 1 < mIterations )
     {
-        _iteration++;
-        pMachine->submitEvent("NextLoop");
+        mIteration++;
+        mMachine->submitEvent("NextLoop");
     }
     else
     {
-        pMachine->submitEvent("LoopFinished");
+        mMachine->submitEvent("LoopFinished");
     }
 }
 
 void Focus::SMRequestGotoNext()
 {
-    int pos = _startpos + _sweepDirection * _iteration * _steps;
+    int pos = mStartpos + mSweepDirection * mIteration * mSteps;
     logInfo("Moving to position  1 %1", {pos});
     if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", pos))
     {
-        pMachine->submitEvent("abort");
+        mMachine->submitEvent("abort");
         return;
     }
-    pMachine->submitEvent("RequestGotoNextDone");
+    mMachine->submitEvent("RequestGotoNextDone");
 }
 
 void Focus::SMRequestBacklashBest()
 {
-    int pos = _bestpos - _sweepDirection * _backlash;
+    int pos = mBestpos - mSweepDirection * mBacklash;
     logInfo("Moving to position 2 %1", {pos});
     if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION",
                           pos))
     {
-        pMachine->submitEvent("abort");
+        mMachine->submitEvent("abort");
         return;
     }
-    pMachine->submitEvent("RequestBacklashBestDone");
+    mMachine->submitEvent("RequestBacklashBestDone");
 }
 
 void Focus::SMRequestGotoBest()
 {
-    int n = _posvector.size();
+    int n = mPosvector.size();
 
-    // Validate polynomial fit quality before using _bestposfit
+    // Validate polynomial fit quality before using mBestposfit
     bool fitValid = (n > 2);
 
     if (fitValid)
     {
         // Reject if R² is too low (poor parabolic fit)
         const double r2Threshold = 0.95;
-        if (_r2 < r2Threshold)
+        if (mR2 < r2Threshold)
         {
-            logWarning("Polynomial fit unreliable (R²=%1 < %2) - using measured minimum", {_r2, r2Threshold});
+            logWarning("Polynomial fit unreliable (R²=%1 < %2) - using measured minimum", {mR2, r2Threshold});
             fitValid = false;
         }
 
         // Reject if vertex is outside the measured range (extrapolation is unreliable)
-        double rangeMin = std::min(_startpos + 0.0, _startpos + _sweepDirection * (n - 1.0) * _steps);
-        double rangeMax = std::max(_startpos + 0.0, _startpos + _sweepDirection * (n - 1.0) * _steps);
-        if (_bestposfit < rangeMin || _bestposfit > rangeMax)
+        double rangeMin = std::min(mStartpos + 0.0, mStartpos + mSweepDirection * (n - 1.0) * mSteps);
+        double rangeMax = std::max(mStartpos + 0.0, mStartpos + mSweepDirection * (n - 1.0) * mSteps);
+        if (mBestposfit < rangeMin || mBestposfit > rangeMax)
         {
-            logWarning("Fit vertex %1 outside measured range [%2, %3] - using measured minimum", {_bestposfit, rangeMin, rangeMax});
+            logWarning("Fit vertex %1 outside measured range [%2, %3] - using measured minimum", {mBestposfit, rangeMin, rangeMax});
             fitValid = false;
         }
-        logInfo("Polynomial fit reliability (bad / 0.95 / good / 0.99 / excellent)  : R²=%1", {_r2});
+        logInfo("Polynomial fit reliability (bad / 0.95 / good / 0.99 / excellent)  : R²=%1", {mR2});
     }
 
     if (!fitValid)
     {
-        logWarning("Falling back to measured minimum position %1", {_bestpos});
-        _bestposfit = _bestpos;
+        logWarning("Falling back to measured minimum position %1", {mBestpos});
+        mBestposfit = mBestpos;
     }
 
-    logInfo("Moving to best position %1", {(int)_bestposfit});
-    if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", int(_bestposfit)))
+    logInfo("Moving to best position %1", {(int)mBestposfit});
+    if (!sendModNewNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", int(mBestposfit)))
     {
-        pMachine->submitEvent("abort");
+        mMachine->submitEvent("abort");
         return;
     }
-    pMachine->submitEvent("RequestGotoBestDone");
+    mMachine->submitEvent("RequestGotoBestDone");
 }
 
 void Focus::SMRequestExposureBest()
@@ -889,17 +889,17 @@ void Focus::SMRequestExposureBest()
     if (!sendModNewNumber(getString("devices", "camera"), "CCD_EXPOSURE", "CCD_EXPOSURE_VALUE", getEltFloat("parms",
                           "exposure")->value()))
     {
-        pMachine->submitEvent("abort");
+        mMachine->submitEvent("abort");
         return;
     }
     double mFinalPos = 0;
     if (!getModNumber(getString("devices", "focuser"), "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION", mFinalPos))
     {
-        pMachine->submitEvent("abort");
+        mMachine->submitEvent("abort");
         return;
     }
     //getEltFloat("results", "pos")->setValue(mFinalPos, true);
-    pMachine->submitEvent("RequestExposureBestDone");
+    mMachine->submitEvent("RequestExposureBestDone");
 }
 
 void Focus::SMComputeResult()
@@ -907,14 +907,14 @@ void Focus::SMComputeResult()
     //sendMessage("SMComputeResult");
     double ech = getSampling();
     bool const sharp = getBool("focusanalysis", "usesharpness");
-    double finalQuality = sharp ? _sharpnessQuality : (_solver.HFRavg * ech);
+    double finalQuality = sharp ? mSharpnessQuality : (_solver.HFRavg * ech);
     double finalQualityDev = sharp ? 0 : (_solver.HFRavgDev * ech);
     int finalStars = sharp ? 0 : static_cast<int>(_solver.stars.size());
 
     getEltFloat("values", "imgHFR")->setValue(finalQuality, false);
     getEltFloat("values", "imgHFRdev")->setValue(finalQualityDev, true);
     getEltFloat("results", "hfr")->setValue(finalQuality, true);
-    //getEltFloat("results", "pos")->setValue(int(_bestposfit), true);
+    //getEltFloat("results", "pos")->setValue(int(mBestposfit), true);
 
     OST::ImgData dta = getEltImg("image", "image")->value();
     dta.HFRavg = finalQuality;
@@ -923,7 +923,7 @@ void Focus::SMComputeResult()
     getEltImg("image", "image")->setValue(dta, true);
 
     // what should i do here ?
-    pMachine->submitEvent("ComputeResultDone");
+    mMachine->submitEvent("ComputeResultDone");
     getEltPrg("progress", "global")->setPrgValue(100, true);
     getEltPrg("progress", "global")->setDynLabel("Finished", true);
 
@@ -956,7 +956,7 @@ void Focus::SMComputeResult()
         }
 
 
-        getEltFloat("zones", "bestpos")->setValue(_zoneBestposfit[i], false);
+        getEltFloat("zones", "bestpos")->setValue(mZoneBestposfit[i], false);
         getProperty("zones")->push();
     }
 
@@ -973,10 +973,10 @@ void Focus::SMComputeResult()
         double maxPos = -std::numeric_limits<double>::max();
         for (int i = 0; i < mZoning * mZoning; i++)
         {
-            if (_zoneBestposfit[i] != 0)
+            if (mZoneBestposfit[i] != 0)
             {
-                minPos = std::min(minPos, _zoneBestposfit[i]);
-                maxPos = std::max(maxPos, _zoneBestposfit[i]);
+                minPos = std::min(minPos, mZoneBestposfit[i]);
+                maxPos = std::max(maxPos, mZoneBestposfit[i]);
             }
         }
 
@@ -1003,7 +1003,7 @@ void Focus::SMComputeResult()
         {
             for (int col = 0; col < mZoning; col++)
             {
-                double val = _zoneBestposfit[row * mZoning + col];
+                double val = mZoneBestposfit[row * mZoning + col];
                 QRect cell(col * cellW, row * cellH, cellW, cellH);
 
                 if (val == 0 || maxPos <= minPos)
@@ -1042,13 +1042,13 @@ void Focus::SMComputeResult()
 
         // Bilinear interpolation image
         // Zone (col, row) is treated as a control point at pixel center (col*cellW + cellW/2, row*cellH + cellH/2)
-        // Invalid zones (bestposfit==0) fall back to _bestposfit
+        // Invalid zones (bestposfit==0) fall back to mBestposfit
         auto zoneVal = [&](int col, int row) -> double
         {
             col = std::clamp(col, 0, mZoning - 1);
             row = std::clamp(row, 0, mZoning - 1);
-            double v = _zoneBestposfit[row * mZoning + col];
-            return (v != 0) ? v : _bestposfit;
+            double v = mZoneBestposfit[row * mZoning + col];
+            return (v != 0) ? v : mBestposfit;
         };
 
         QImage tiltInterp(iw, ih, QImage::Format_RGB32);
@@ -1088,7 +1088,7 @@ void Focus::SMComputeResult()
             for (int col = 0; col < mZoning; col++)
             {
                 QRect cell(col * cellW, row * cellH, cellW, cellH);
-                double val = _zoneBestposfit[row * mZoning + col];
+                double val = mZoneBestposfit[row * mZoning + col];
                 painterInterp.setPen(Qt::white);
                 painterInterp.drawText(cell, Qt::AlignCenter, QString::number((int)val));
                 painterInterp.setPen(QPen(QColor(0, 0, 0, 120), 1));
@@ -1105,7 +1105,7 @@ void Focus::SMComputeResult()
         // Global plane fit: z = c[0] + c[1]*col + c[2]*row  (least squares over all valid zones)
         QList<int> validIdx;
         for (int i = 0; i < mZoning * mZoning; i++)
-            if (_zoneBestposfit[i] != 0) validIdx.append(i);
+            if (mZoneBestposfit[i] != 0) validIdx.append(i);
 
         if (validIdx.size() >= 3)
         {
@@ -1123,7 +1123,7 @@ void Focus::SMComputeResult()
                 gsl_matrix_set(X, k, 0, 1.0);
                 gsl_matrix_set(X, k, 1, col);
                 gsl_matrix_set(X, k, 2, row);
-                gsl_vector_set(zv, k, _zoneBestposfit[validIdx[k]]);
+                gsl_vector_set(zv, k, mZoneBestposfit[validIdx[k]]);
             }
 
             gsl_multifit_linear_workspace *ws = gsl_multifit_linear_alloc(n, 3);
@@ -1168,7 +1168,7 @@ void Focus::SMComputeResult()
                 for (int col = 0; col < mZoning; col++)
                 {
                     QRect cell(col * cellW, row * cellH, cellW, cellH);
-                    double val      = _zoneBestposfit[row * mZoning + col];
+                    double val      = mZoneBestposfit[row * mZoning + col];
                     double fitted   = c0 + c1 * col + c2 * row;
                     double residual = (val != 0) ? val - fitted : 0;
                     painterGT.setPen(Qt::white);
@@ -1214,7 +1214,7 @@ void Focus::SMComputeResult()
                 gsl_matrix_set(X, k, 3, x * x);
                 gsl_matrix_set(X, k, 4, y * y);
                 gsl_matrix_set(X, k, 5, x * y);
-                gsl_vector_set(zv, k, _zoneBestposfit[validIdx[k]]);
+                gsl_vector_set(zv, k, mZoneBestposfit[validIdx[k]]);
             }
 
             gsl_multifit_linear_workspace *ws = gsl_multifit_linear_alloc(n, 6);
@@ -1265,7 +1265,7 @@ void Focus::SMComputeResult()
                 for (int col = 0; col < mZoning; col++)
                 {
                     QRect cell(col * cellW, row * cellH, cellW, cellH);
-                    double val      = _zoneBestposfit[row * mZoning + col];
+                    double val      = mZoneBestposfit[row * mZoning + col];
                     double fitted   = quadVal(col, row);
                     double residual = (val != 0) ? val - fitted : 0;
                     painterQ.setPen(Qt::white);
@@ -1300,21 +1300,21 @@ void Focus::SMComputeResult()
 void Focus::SMInitLoopFrame()
 {
     //sendMessage("SMInitLoopFrame");
-    _loopIteration = 0;
-    _loopHFRavg = 99;
-    _loopSamples.clear();
-    _zoneloopHFRavg.clear();
-    _zoneLoopIteration.clear();
+    mLoopIteration = 0;
+    mLoopHFRavg = 99;
+    mLoopSamples.clear();
+    mZoneloopHFRavg.clear();
+    mZoneLoopIteration.clear();
     for (int i = 0; i < mZoning * mZoning; i++)
     {
-        _zoneloopHFRavg.append(99);
-        _zoneLoopIteration.append(0);
-        _zonePosvector.append(std::vector<double>());
-        _zoneHfdvector.append(std::vector<double>());
+        mZoneloopHFRavg.append(99);
+        mZoneLoopIteration.append(0);
+        mZonePosvector.append(std::vector<double>());
+        mZoneHfdvector.append(std::vector<double>());
     }
-    getEltFloat("values", "loopHFRavg")->setValue(_loopHFRavg, true);
+    getEltFloat("values", "loopHFRavg")->setValue(mLoopHFRavg, true);
 
-    pMachine->submitEvent("InitLoopFrameDone");
+    mMachine->submitEvent("InitLoopFrameDone");
 
 }
 
@@ -1323,9 +1323,9 @@ void Focus::SMComputeLoopFrame()
     //sendMessage("SMComputeLoopFrame");
     double ech = getSampling();
     bool const sharp = getBool("focusanalysis", "usesharpness");
-    _loopIteration++;
-    _loopHFRavg = ((_loopIteration - 1) * _loopHFRavg + (sharp ? _sharpnessQuality : _solver.HFRavg * ech)) /
-                  _loopIteration;
+    mLoopIteration++;
+    mLoopHFRavg = ((mLoopIteration - 1) * mLoopHFRavg + (sharp ? mSharpnessQuality : _solver.HFRavg * ech)) /
+                  mLoopIteration;
     // No per-zone sharpness map (v1) - zones simply stay unpopulated in this
     // mode, same as any other frame without enough data (see SMComputeResult's
     // own "val == 0" fallback on the tilt heatmap).
@@ -1335,9 +1335,9 @@ void Focus::SMComputeLoopFrame()
         {
             if (_solver.HFRavgZone[i] != 99)
             {
-                _zoneloopHFRavg[i] = (_zoneLoopIteration[i] * _zoneloopHFRavg[i] + _solver.HFRavgZone[i] * ech) /
-                                     (_zoneLoopIteration[i] + 1);
-                _zoneLoopIteration[i]++;
+                mZoneloopHFRavg[i] = (mZoneLoopIteration[i] * mZoneloopHFRavg[i] + _solver.HFRavgZone[i] * ech) /
+                                     (mZoneLoopIteration[i] + 1);
+                mZoneLoopIteration[i]++;
 
             }
         }
@@ -1347,20 +1347,20 @@ void Focus::SMComputeLoopFrame()
     // of them are in, instead of this function's own imgHFRdev write
     // (removed) just reflecting the last sub-exposure's own intra-image
     // star HFR deviation.
-    _loopSamples.push_back(sharp ? _sharpnessQuality : _solver.HFRavg * ech);
-    getEltFloat("values", "loopHFRavg")->setValue(_loopHFRavg, true);
-    getEltFloat("values", "imgHFR")->setValue(sharp ? _sharpnessQuality : _solver.HFRavg, false);
+    mLoopSamples.push_back(sharp ? mSharpnessQuality : _solver.HFRavg * ech);
+    getEltFloat("values", "loopHFRavg")->setValue(mLoopHFRavg, true);
+    getEltFloat("values", "imgHFR")->setValue(sharp ? mSharpnessQuality : _solver.HFRavg, false);
 
-    //qDebug() << "Loop    " << _loopIteration << "/" << _loopIterations << " = " <<  _solver.HFRavg;
+    //qDebug() << "Loop    " << mLoopIteration << "/" << mLoopIterations << " = " <<  _solver.HFRavg;
 
 
-    if (_loopIteration < _loopIterations )
+    if (mLoopIteration < mLoopIterations )
     {
-        pMachine->submitEvent("NextFrame");
+        mMachine->submitEvent("NextFrame");
     }
     else
     {
-        pMachine->submitEvent("LoopFrameDone");
+        mMachine->submitEvent("LoopFrameDone");
     }
 }
 
@@ -1368,27 +1368,27 @@ void Focus::SMAlert()
 {
     logError("SMAlert");
     setStateEvent(OST::Error, "error", "SMAlert", "SMAlert");
-    pMachine->submitEvent("abort");
+    mMachine->submitEvent("abort");
 }
 
 void Focus::SMFocusDone()
 {
     double ech = getSampling();
     bool const sharp = getBool("focusanalysis", "usesharpness");
-    double finalQuality = sharp ? _sharpnessQuality : (_solver.HFRavg * ech);
+    double finalQuality = sharp ? mSharpnessQuality : (_solver.HFRavg * ech);
     logInfo("Focus done");
     getEltFloat("results", "hfr")->setValue(finalQuality, true);
-    pMachine->stop();
+    mMachine->stop();
     // This is the normal/success path (ComputeResult's onExit) - the
     // transition right after this function returns enters Final_1, whose
     // own onEntry (SMAbort()) must not treat that as a real abort.
-    _normalFocusEnd = true;
+    mNormalFocusEnd = true;
 
-    if (_backlashEstimationRunning)
+    if (mBacklashEstimationRunning)
     {
         // Deferred to the next event-loop iteration - we're still on the
-        // call stack of this very pMachine's own onExit handler, and the
-        // next sweep's startCoarse() deletes pMachine, which a reentrant
+        // call stack of this very mMachine's own onExit handler, and the
+        // next sweep's startCoarse() deletes mMachine, which a reentrant
         // call from here would do out from under its own stop().
         invokeOnMainThread([this]() { onBacklashSweepDone(); });
         return;
@@ -1401,16 +1401,16 @@ void Focus::SMFocusDone()
 }
 
 // Chained from SMFocusDone() while a Backlash estimation run is in
-// progress (issue #293) - _bestposfit is this sweep's own fitted best
+// progress (issue #293) - mBestposfit is this sweep's own fitted best
 // position (SMRequestGotoBest() already finalized it, including its
 // fallback-to-measured-minimum logic, before this runs).
 void Focus::onBacklashSweepDone()
 {
-    if (!_backlashDownPhase)
+    if (!mBacklashDownPhase)
     {
-        _backlashUpResult = _bestposfit;
-        _backlashDownPhase = true;
-        logInfo("Backlash estimation - pass %1/%2, down sweep", {_backlashPass, _backlashPasses});
+        mBacklashUpResult = mBestposfit;
+        mBacklashDownPhase = true;
+        logInfo("Backlash estimation - pass %1/%2, down sweep", {mBacklashPass, mBacklashPasses});
         startCoarse(true);
         return;
     }
@@ -1418,30 +1418,30 @@ void Focus::onBacklashSweepDone()
     // Both sweeps of this pass covered the same absolute range from
     // opposite ends - the gap between their fitted best positions is the
     // mechanism's real backlash for this pass.
-    double gap = _backlashUpResult - _bestposfit;
-    _backlashGaps.append(gap);
+    double gap = mBacklashUpResult - mBestposfit;
+    mBacklashGaps.append(gap);
     logInfo("Backlash estimation - pass %1/%2 result: up=%3 down=%4 gap=%5",
-    {_backlashPass, _backlashPasses, _backlashUpResult, _bestposfit, gap});
+    {mBacklashPass, mBacklashPasses, mBacklashUpResult, mBestposfit, gap});
 
-    if (_backlashPass < _backlashPasses)
+    if (mBacklashPass < mBacklashPasses)
     {
-        _backlashPass++;
-        _backlashDownPhase = false;
-        logInfo("Backlash estimation - pass %1/%2, up sweep", {_backlashPass, _backlashPasses});
+        mBacklashPass++;
+        mBacklashDownPhase = false;
+        logInfo("Backlash estimation - pass %1/%2, up sweep", {mBacklashPass, mBacklashPasses});
         startCoarse(false);
         return;
     }
 
     double mean = 0;
-    for (double g : _backlashGaps) mean += g;
-    mean /= _backlashGaps.size();
+    for (double g : mBacklashGaps) mean += g;
+    mean /= mBacklashGaps.size();
     double dev = 0;
-    if (_backlashGaps.size() > 1)
+    if (mBacklashGaps.size() > 1)
     {
-        for (double g : _backlashGaps) dev += (g - mean) * (g - mean);
-        dev = std::sqrt(dev / (_backlashGaps.size() - 1));
+        for (double g : mBacklashGaps) dev += (g - mean) * (g - mean);
+        dev = std::sqrt(dev / (mBacklashGaps.size() - 1));
         logInfo("Backlash estimation done - mean gap=%1 stddev=%2 over %3 passes (high stddev relative to the mean points to loose/inconsistent backlash rather than a fixed amount of slack)",
-        {mean, dev, (int)_backlashGaps.size()});
+        {mean, dev, (int)mBacklashGaps.size()});
     }
     else
     {
@@ -1451,7 +1451,7 @@ void Focus::onBacklashSweepDone()
     // SMComputeResult() (ComputeResult's onEntry, already run for this
     // last sweep before SMFocusDone()/this function) already re-enabled
     // parms/devices/focusmechanics/focusanalysis/focus controls.
-    _backlashEstimationRunning = false;
+    mBacklashEstimationRunning = false;
     getProperty("actions")->setState(OST::Ok, true);
     getEltBool("actions", "backlashestimation")->setValue(false, true);
     setStateEvent(OST::Ok, "ready", "backlashestimationdone", "backlash estimation finished", mean);
