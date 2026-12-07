@@ -1,7 +1,7 @@
 ---
 title: Installation depuis les paquets .deb
 weight: 93
-description: "Procédure complète sur Ubuntu 22.04 / 24.04 / 26.04 LTS à partir des paquets .deb GitLab"
+description: "Procédure complète sur Ubuntu 26.04 LTS à partir des paquets .deb GitLab"
 ---
 
 {{% notice style="warning" title="Obsolète" %}}
@@ -11,7 +11,7 @@ packaging récents absents). Voir
 procédure actuelle et exacte.
 {{% /notice %}}
 
-Prérequis : Ubuntu Server 22.04 (Jammy), 24.04 (Noble) ou 26.04 (Resolute) vierge, accès sudo, connexion Internet.
+Prérequis : Ubuntu Server 26.04 (Resolute) vierge, accès sudo, connexion Internet.
 
 ---
 
@@ -28,36 +28,12 @@ sudo apt install -y curl wget gnupg2 ca-certificates lsb-release apt-transport-h
 
 INDI est la couche d'abstraction matérielle pilotant caméras, montures, focuseurs et roues à filtres. `ostserver` dépend de `libindi1`, et la plupart des caméras (ZWO, QHY, PlayerOne et autres) ont besoin de leur pilote fourni par `indi-3rdparty-drivers`.
 
-### Ubuntu 26.04 (Resolute)
-
 ```bash
 sudo add-apt-repository -y ppa:mutlaqja/ppa
 sudo add-apt-repository -y universe
 sudo apt update
 sudo apt install -y libindi1 indi-bin gsc indi-3rdparty-libs indi-3rdparty-drivers
 ```
-
-{{% notice style="note" title="22.04 / 24.04 ?" %}}
-Depuis août 2026, `ppa:mutlaqja/ppa` ne publie plus que pour Ubuntu 26.04 — sur 22.04 (Jammy) ou 24.04 (Noble), utilisez plutôt l'archive figée ci-dessous.
-{{% /notice %}}
-
-### Ubuntu 22.04 / 24.04 (archive figée)
-
-```bash
-# Pick the one for your release:
-INDI_TAR=indi-deps-noble.tar      # Ubuntu 24.04 (Noble)
-# INDI_TAR=indi-deps-jammy.tar    # Ubuntu 22.04 (Jammy)
-
-wget "https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/indi-deps/2.2.4/${INDI_TAR}"
-tar xf "${INDI_TAR}"
-sudo apt install -y ./indi-deps/*.deb
-```
-
-`apt` complète automatiquement les dépendances restantes (`libgsl`, `liberfa`, `libpugixml`…) depuis le dépôt `universe` — assurez-vous qu'il est activé (voir §4). Le paquet `gsc` (Global Star Catalog, utilisé par le simulateur CCD d'INDI pour produire un champ d'étoiles réaliste) est inclus dans l'archive.
-
-{{% notice style="note" title="Pas encore de pilotes caméra tiers ici" %}}
-Cette archive figée ne couvre que `libindi1`/`libxisf`/`gsc` — elle n'inclut pas `indi-3rdparty-drivers` (ZWO/QHY/PlayerOne…) pour 22.04/24.04 pour le moment.
-{{% /notice %}}
 
 ---
 
@@ -141,7 +117,7 @@ sudo add-apt-repository universe -y
 sudo apt update
 ```
 
-`libstellarsolver` est embarqué directement dans le paquet — aucune version Qt6 n'est encore publiée indépendamment.
+`libstellarsolver` provient du même `ppa:mutlaqja/ppa`, une build Qt6 publiée en même temps qu'INDI.
 
 ---
 
@@ -150,9 +126,7 @@ sudo apt update
 Un seul paquet fournit le back-end, tous les modules, l'interface web et le câblage nginx entre eux. Téléchargez celui correspondant à votre version d'Ubuntu depuis le GitLab OST :
 
 ```bash
-DEB=ostserver-complete_latest_2604_amd64.deb   # Ubuntu 26.04 (Resolute)
-# DEB=ostserver-complete_latest_2404_amd64.deb # Ubuntu 24.04 (Noble)
-# DEB=ostserver-complete_latest_2204_amd64.deb # Ubuntu 22.04 (Jammy)
+DEB=ostserver-complete_latest_2604_amd64.deb
 
 wget "https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/latest/latest/${DEB}"
 sudo apt install -y "./${DEB}"
@@ -218,9 +192,7 @@ Les modules sont accessibles depuis le menu principal.
 ## Mise à jour
 
 ```bash
-DEB=ostserver-complete_latest_2604_amd64.deb   # Ubuntu 26.04 (Resolute)
-# DEB=ostserver-complete_latest_2404_amd64.deb # Ubuntu 24.04 (Noble)
-# DEB=ostserver-complete_latest_2204_amd64.deb # Ubuntu 22.04 (Jammy)
+DEB=ostserver-complete_latest_2604_amd64.deb
 
 wget "https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/latest/latest/${DEB}"
 sudo apt install -y "./${DEB}"

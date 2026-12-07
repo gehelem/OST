@@ -13,9 +13,7 @@ description: "Installare i simboli di debug, attivare i core dump e analizzare u
 Scaricatelo dalla stessa fonte di `ostserver`/`ostserver-complete`, seguendo la stessa convenzione di nome `<pacchetto>_<canale>_<suffisso>` (vedere [Installazione manuale]({{% relref "manual.it.md" %}})):
 
 ```bash
-DEB=ostserver-dbgsym_latest_2604_amd64.deb   # Ubuntu 26.04 (Resolute)
-# DEB=ostserver-dbgsym_latest_2404_amd64.deb # Ubuntu 24.04 (Noble)
-# DEB=ostserver-dbgsym_latest_2204_amd64.deb # Ubuntu 22.04 (Jammy)
+DEB=ostserver-dbgsym_latest_2604_amd64.deb
 
 wget "https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/latest/latest/${DEB}"
 sudo apt install -y "./${DEB}"

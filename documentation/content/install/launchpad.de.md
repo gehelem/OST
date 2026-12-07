@@ -15,10 +15,6 @@ Voraussetzungen: frisches Ubuntu Server 26.04 (Resolute), sudo-Zugriff, Internet
 
 Diese Methode nutzt das offizielle Launchpad-PPA — `ostserver-complete` wird über `apt` installiert und aktualisiert sich automatisch mit `apt upgrade`.
 
-{{% notice style="note" title="22.04 / 24.04?" %}}
-Das PPA veröffentlicht derzeit nur für Ubuntu 26.04 — unter 22.04 (Jammy) oder 24.04 (Noble) stattdessen das [manuelle .deb-Verfahren]({{% relref "fresh.de.md" %}}) verwenden.
-{{% /notice %}}
-
 ---
 
 ## 1. System aktualisieren
@@ -102,7 +98,7 @@ sudo add-apt-repository universe -y
 sudo apt update
 ```
 
-`libstellarsolver` ist direkt in das Paket eingebettet — es gibt noch keine eigenständig veröffentlichte Qt6-Version.
+`libstellarsolver` stammt aus demselben `ppa:mutlaqja/ppa`, einer Qt6-Build, die zusammen mit INDI veröffentlicht wird.
 
 ---
 

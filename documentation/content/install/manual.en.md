@@ -7,7 +7,7 @@ description: "Full manual procedure, every option explained, for full control ov
 This page walks through everything [Install via script]({{% relref "script.en.md" %}}) does for you automatically, one piece at a time, so you can make your own choice at each step instead. It assumes you are comfortable on a Linux command line.
 
 {{% notice style="note" title="Supported systems" %}}
-Ubuntu 24.04 LTS "Noble" and 26.04 LTS "Resolute" (amd64), Ubuntu 26.04 arm64 (Raspberry Pi), Fedora (amd64), Arch Linux (amd64). Nothing below has been tested outside these.
+Ubuntu 26.04 LTS "Resolute" (amd64/arm64 — arm64 is Raspberry Pi), Fedora (amd64), Arch Linux (amd64). Nothing below has been tested outside these.
 {{% /notice %}}
 
 ---
@@ -16,7 +16,6 @@ Ubuntu 24.04 LTS "Noble" and 26.04 LTS "Resolute" (amd64), Ubuntu 26.04 arm64 (R
 
 | System | Sources |
 |---|---|
-| Ubuntu 24.04 (Noble), amd64 | GitLab only |
 | Ubuntu 26.04 (Resolute), amd64 | GitLab, or the Launchpad PPA |
 | Ubuntu 26.04 (Resolute), arm64 (Raspberry Pi) | Launchpad PPA only - GitLab does not publish an arm64 build |
 | Fedora, amd64 | GitLab only |
@@ -26,7 +25,6 @@ Ubuntu 24.04 LTS "Noble" and 26.04 LTS "Resolute" (amd64), Ubuntu 26.04 arm64 (R
 
 | System | Suffix |
 |---|---|
-| Ubuntu 24.04 | `2404_amd64.deb` |
 | Ubuntu 26.04 | `2604_amd64.deb` |
 | Fedora | `fc_x86_64.rpm` |
 | Arch | `arch_x86_64.pkg.tar.zst` |

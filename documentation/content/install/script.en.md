@@ -25,7 +25,6 @@ installer for that system; no special option is needed.
 
 | System | Where the OST package comes from |
 |---|---|
-| Ubuntu 24.04 LTS "Noble" (amd64) | GitLab |
 | Ubuntu 26.04 LTS "Resolute" (amd64) | GitLab, or the Launchpad PPA — your choice, the script asks |
 | Ubuntu 26.04 LTS "Resolute" (arm64 — Raspberry Pi) | Launchpad PPA only |
 | Fedora Server or Workstation (amd64) | GitLab |
