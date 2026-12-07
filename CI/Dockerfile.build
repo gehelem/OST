@@ -49,3 +49,16 @@ RUN cd /tmp \
 
 # Fail the image build if INDI did not land properly.
 RUN dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libindi-dev)" ge "2.0~"
+
+# StellarSolver Qt6 system package (issue #298) - ppa:mutlaqja/ppa only
+# publishes it for Resolute (26.04); other series' build-job is
+# rules: when: never anyway, so they are left without it.
+RUN . /etc/os-release \
+ && if [ "$VERSION_ID" = "26.04" ]; then \
+        apt-get update \
+     && apt-get install -y software-properties-common \
+     && add-apt-repository -y ppa:mutlaqja/ppa \
+     && apt-get update \
+     && apt-get install -y libstellarsolver-dev \
+     && rm -rf /var/lib/apt/lists/* ; \
+    fi
