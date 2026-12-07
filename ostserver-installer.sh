@@ -14,7 +14,6 @@
 # is live the moment it's on main.
 #
 # Supported systems only (anything else exits with a clear message):
-#   - Ubuntu 24.04 amd64          -> our GitLab packages only
 #   - Ubuntu 26.04 amd64          -> our GitLab packages OR the Launchpad PPA
 #   - Ubuntu 26.04 arm64 (Pi)     -> Launchpad PPA only (no arm64 .deb published)
 #   - Fedora amd64                -> our GitLab packages only
@@ -86,11 +85,18 @@ export OST_INSTALL_USER="$(id -un)"
 # comments, which stay English-only project-wide.
 # ---------------------------------------------------------------------
 declare -A MSG_unsupported_os=(
-    [en]="This installer only supports Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) and Arch (amd64)."
-    [fr]="Cet installeur ne prend en charge que Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) et Arch (amd64)."
-    [de]="Dieser Installer unterstützt nur Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) und Arch (amd64)."
-    [es]="Este instalador solo admite Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) y Arch (amd64)."
-    [it]="Questo programma di installazione supporta solo Ubuntu 24.04/26.04 (amd64), Ubuntu 26.04 (arm64/Raspberry Pi), Fedora (amd64) e Arch (amd64)."
+    [en]="This installer only supports Ubuntu 26.04 (amd64/arm64, arm64 is Raspberry Pi), Fedora (amd64) and Arch (amd64)."
+    [fr]="Cet installeur ne prend en charge que Ubuntu 26.04 (amd64/arm64, arm64 = Raspberry Pi), Fedora (amd64) et Arch (amd64)."
+    [de]="Dieser Installer unterstützt nur Ubuntu 26.04 (amd64/arm64, arm64 ist Raspberry Pi), Fedora (amd64) und Arch (amd64)."
+    [es]="Este instalador solo admite Ubuntu 26.04 (amd64/arm64, arm64 es Raspberry Pi), Fedora (amd64) y Arch (amd64)."
+    [it]="Questo programma di installazione supporta solo Ubuntu 26.04 (amd64/arm64, arm64 è Raspberry Pi), Fedora (amd64) e Arch (amd64)."
+)
+declare -A MSG_legacy_2404_install=(
+    [en]="Ubuntu 24.04 is no longer supported by this installer (StellarSolver's Qt6 system package is only published for 26.04). Your existing ostserver install keeps working as-is - to get new releases, upgrade the machine to Ubuntu 26.04 first, then re-run this script."
+    [fr]="Ubuntu 24.04 n'est plus pris en charge par cet installeur (le paquet système Qt6 de StellarSolver n'est publié que pour 26.04). Votre installation ostserver existante continue de fonctionner telle quelle - pour recevoir les nouvelles versions, passez d'abord la machine en Ubuntu 26.04, puis relancez ce script."
+    [de]="Ubuntu 24.04 wird von diesem Installer nicht mehr unterstützt (das Qt6-Systempaket von StellarSolver wird nur für 26.04 veröffentlicht). Ihre bestehende ostserver-Installation funktioniert unverändert weiter - um neue Versionen zu erhalten, aktualisieren Sie die Maschine zuerst auf Ubuntu 26.04 und führen Sie dieses Skript dann erneut aus."
+    [es]="Ubuntu 24.04 ya no es compatible con este instalador (el paquete del sistema Qt6 de StellarSolver solo se publica para 26.04). Su instalación de ostserver existente sigue funcionando sin cambios - para recibir nuevas versiones, actualice primero la máquina a Ubuntu 26.04 y luego vuelva a ejecutar este script."
+    [it]="Ubuntu 24.04 non è più supportato da questo programma di installazione (il pacchetto di sistema Qt6 di StellarSolver è pubblicato solo per la 26.04). L'installazione ostserver esistente continua a funzionare senza modifiche - per ricevere le nuove versioni, aggiorna prima la macchina a Ubuntu 26.04, poi esegui di nuovo questo script."
 )
 declare -A MSG_unsupported_detected=(
     [en]="Detected: {os} {ver} ({arch})."
@@ -504,12 +510,24 @@ detect_os()
     esac
 }
 
+# A pre-existing managed install (STATE_FILE present) on Ubuntu 24.04 gets
+# a dedicated heads-up instead of the generic "unsupported" exit below -
+# the install itself is untouched and keeps working, only this script's
+# own update path is gone. A fresh install attempt on 24.04 (no state
+# file) just falls through to check_supported_matrix's generic message.
+check_legacy_2404()
+{
+    [ "${OS_ID}:${OS_VERSION_ID}" = "ubuntu:24.04" ] || return 0
+    [ -f "${STATE_FILE}" ] || return 0
+    echo "$(t legacy_2404_install)"
+    exit 0
+}
+
 # Sets SUPPORT_LEVEL to one of: gitlab-only, ppa-or-gitlab, ppa-only, unsupported
 check_supported_matrix()
 {
     SUPPORT_LEVEL="unsupported"
     case "${OS_ID}:${OS_VERSION_ID}:${ARCH}" in
-        ubuntu:24.04:amd64) SUPPORT_LEVEL="gitlab-only" ;;
         ubuntu:26.04:amd64) SUPPORT_LEVEL="ppa-or-gitlab" ;;
         ubuntu:26.04:arm64) SUPPORT_LEVEL="ppa-only" ;;
         fedora:*:amd64)     SUPPORT_LEVEL="gitlab-only" ;;
@@ -799,7 +817,6 @@ choose_profile()
 gitlab_suffix()
 {
     case "${OS_ID}:${OS_VERSION_ID}" in
-        ubuntu:24.04) echo "2404_amd64.deb" ;;
         ubuntu:26.04) echo "2604_amd64.deb" ;;
         fedora:*)     echo "fc_x86_64.rpm" ;;
         arch:*)       echo "arch_x86_64.pkg.tar.zst" ;;
@@ -1359,6 +1376,7 @@ main()
 {
     detect_locale
     detect_os
+    check_legacy_2404
     check_supported_matrix
     ensure_whiptail
     ensure_curl
