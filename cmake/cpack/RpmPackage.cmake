@@ -36,7 +36,7 @@ set(CPACK_RPM_PACKAGE_RELEASE "${OST_DEBIAN_REVISION}")
 # the Complete component. avahi is the running service our avahi-client
 # linkage talks to over D-Bus to publish mDNS discovery - never picked
 # up automatically either, nothing links against the daemon itself.
-set(_requires_common "libindi, avahi")
+set(_requires_common "libindi, stellarsolver-libs, avahi")
 
 # ---------------------------------------------------------------------------
 # ostserver (Runtime component)

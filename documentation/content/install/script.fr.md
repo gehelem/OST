@@ -28,7 +28,6 @@ particulière n'est nécessaire.
 
 | Système | D'où vient le paquet OST |
 |---|---|
-| Ubuntu 24.04 LTS « Noble » (amd64) | GitLab |
 | Ubuntu 26.04 LTS « Resolute » (amd64) | GitLab, ou le PPA Launchpad — à votre choix, le script vous le demande |
 | Ubuntu 26.04 LTS « Resolute » (arm64 — Raspberry Pi) | PPA Launchpad uniquement |
 | Fedora Server ou Workstation (amd64) | GitLab |

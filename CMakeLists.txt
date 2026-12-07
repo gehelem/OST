@@ -34,21 +34,12 @@ find_package(OpenCV REQUIRED)
 find_package(WCSLIB REQUIRED)
 find_package(QT NAMES Qt6 COMPONENTS Gui Widgets Core Concurrent Network WebSockets Sql Scxml StateMachine Xml REQUIRED)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Gui Widgets Core Concurrent Network WebSockets Sql Scxml StateMachine Xml)
-add_subdirectory(libs/stellarsolver)
-set(STELLARSOLVER_INCLUDE_DIR
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/stellarsolver/stellarsolver
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/stellarsolver/stellarsolver/astrometry/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/stellarsolver/stellarsolver/astrometry/include/astrometry
-    ${CMAKE_BINARY_DIR}/libs/stellarsolver
-)
-set(STELLARSOLVER_LIBRARIES stellarsolver)
-# Installed into BOTH components, same reasoning as OST_RUNTIME_TARGETS
-# below: "Complete" ships its own full, independent copy of everything
-# Runtime needs (issue #229) - otherwise dpkg-shlibdeps can't find this
-# private/bundled .so from inside the Complete package tree and CPack
-# fails ("cannot find library libstellarsolver6.so.2", confirmed 2026-10-08).
-install(TARGETS stellarsolver LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime)
-install(TARGETS stellarsolver LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Complete)
+# System package (ppa:mutlaqja/ppa on Debian/Ubuntu, native on Arch/Fedora,
+# issue #298) - CONFIG forces the package's own StellarSolverConfig.cmake,
+# bypassing cmake_modules/FindStellarSolver.cmake (legacy Module-mode finder,
+# would otherwise shadow it since both are named for the same package).
+find_package(StellarSolver REQUIRED CONFIG)
+get_target_property(STELLARSOLVER_INCLUDE_DIR StellarSolver::stellarsolver INTERFACE_INCLUDE_DIRECTORIES)
 find_library(avahi-client-lib avahi-client REQUIRED)
 find_library(avahi-common-lib avahi-common REQUIRED)
 find_path(avahi-client-includes avahi-client/client.h REQUIRED)
@@ -73,7 +64,7 @@ include_directories(${INDI_INCLUDE_DIR})
 include_directories(${CFITSIO_INCLUDE_DIR})
 include_directories(${GSL_INCLUDE_DIRS})
 include_directories(${Qt${QT_VERSION_MAJOR}_DIR})
-include_directories(${STELLARSOLVER_INCLUDE_DIR})
+include_directories(${STELLARSOLVER_INCLUDE_DIR} ${STELLARSOLVER_INCLUDE_DIR}/astrometry)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/QtZeroConf)
 
 include(CMakeCommon)
@@ -314,7 +305,7 @@ target_link_libraries(ostbasemodule
     Qt${QT_VERSION_MAJOR}::Concurrent
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Sql
-    ${STELLARSOLVER_LIBRARIES}
+    StellarSolver::stellarsolver
     ${CFITSIO_LIBRARIES} ${NOVA_LIBRARIES}
     ${GSL_LIBRARIES} ${ZLIB_LIBRARY}
     ${OpenCV_LIBS}
@@ -336,7 +327,7 @@ target_link_libraries(ostsolverhost
     ostbasemodule
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Concurrent
-    ${STELLARSOLVER_LIBRARIES}
+    StellarSolver::stellarsolver
     Threads::Threads
     z
 )
@@ -366,7 +357,7 @@ target_link_libraries(ostindimodule
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Concurrent
     Qt${QT_VERSION_MAJOR}::Widgets
-    ${STELLARSOLVER_LIBRARIES}
+    StellarSolver::stellarsolver
     ${INDI_LIBRARIES} ${CFITSIO_LIBRARIES} ${NOVA_LIBRARIES}
     ${GSL_LIBRARIES} ${ZLIB_LIBRARY}
     Threads::Threads

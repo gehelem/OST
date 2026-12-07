@@ -8,7 +8,7 @@ dnf -y install \
     gcc-c++ make cmake git file rpm-build \
     qt6-qtbase-devel qt6-qtwebsockets-devel qt6-qtscxml-devel qt6-qttools-devel \
     mesa-libGL-devel \
-    libindi-devel libnova-devel gsl-devel wcslib-devel cfitsio-devel \
+    libindi-devel stellarsolver-devel libnova-devel gsl-devel wcslib-devel cfitsio-devel \
     avahi-devel zlib-devel eigen3-devel LibRaw-devel libsecret-devel opencv-devel \
     extra-cmake-modules
 

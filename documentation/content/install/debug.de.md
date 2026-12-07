@@ -13,9 +13,7 @@ description: "Debug-Symbole installieren, Core Dumps aktivieren und einen Abstur
 Laden Sie es von derselben Quelle herunter wie `ostserver`/`ostserver-complete`, nach derselben Namenskonvention `<paket>_<kanal>_<suffix>` (siehe [Manuelle Installation]({{% relref "manual.de.md" %}})):
 
 ```bash
-DEB=ostserver-dbgsym_latest_2604_amd64.deb   # Ubuntu 26.04 (Resolute)
-# DEB=ostserver-dbgsym_latest_2404_amd64.deb # Ubuntu 24.04 (Noble)
-# DEB=ostserver-dbgsym_latest_2204_amd64.deb # Ubuntu 22.04 (Jammy)
+DEB=ostserver-dbgsym_latest_2604_amd64.deb
 
 wget "https://gitlab.ostserver.fr/api/v4/projects/1/packages/generic/latest/latest/${DEB}"
 sudo apt install -y "./${DEB}"
