@@ -1,18 +1,19 @@
-# Build the per-series OST build images and push them to this project's
-# container registry. Runs only when a pipeline is started with the variable
-# BUILD_CI_IMAGES = true  (Pipelines -> Run pipeline -> Variables), or
-# automatically from check-indi-version (CI/ci-indi-version.yml) when it
-# finds a newer INDI release than CI/indi-version.txt records. Normal
-# push / merge-request pipelines are unaffected either way.
+# Build the OST build image and push it to this project's container
+# registry. Runs only when a pipeline is started with the variable
+# BUILD_CI_IMAGES = true  (Pipelines -> Run pipeline -> Variables). Normal
+# push / merge-request pipelines are unaffected.
 #
-# Produces $CI_REGISTRY_IMAGE/ci-build:{22.04,24.04,26.04,fedora,arch}.
-# Note: Ubuntu 22.04 ships Qt6 6.2 - build-job-2204 is allow_failure until
-# confirmed OST compiles against it.
+# Produces $CI_REGISTRY_IMAGE/ci-build:{26.04,fedora,arch}.
 #
-# Rebuild after editing CI/Dockerfile.build* or bumping the indi-deps
-# bundle version referenced in CI/Dockerfile.build (22.04/24.04 only -
-# 26.04/Fedora/Arch all install INDI from a live repo, see each
-# Dockerfile's own comment).
+# 22.04/24.04 are not built here anymore - build-job-2204/build-job-2404
+# are permanently suspended (rules: when: never), so those two images
+# were only ever rebuilt for nothing on every BUILD_CI_IMAGES=true run
+# (issue #364). CI/Dockerfile.build still supports them (UBUNTU_VERSION
+# build-arg) if either job is ever reactivated - just not invoked here.
+#
+# Rebuild after editing CI/Dockerfile.build (26.04 installs INDI live
+# from ppa:mutlaqja/ppa - see its own comment - so a rebuild is only
+# needed to pick up a newer INDI/GSC, not after every commit).
 #
 # Kaniko is used so no docker-in-docker / privileged runner is required.
 
@@ -23,14 +24,9 @@ build-ci-image:
     entrypoint: [""]
   rules:
     - if: '$BUILD_CI_IMAGES == "true"'
-  parallel:
-    matrix:
-      - SERIES: "22.04"
-        INDI_DEPS_TAR: "indi-deps-jammy.tar"
-      - SERIES: "24.04"
-        INDI_DEPS_TAR: "indi-deps-noble.tar"
-      - SERIES: "26.04"
-        INDI_DEPS_TAR: "indi-deps-resolute.tar"
+  variables:
+    SERIES: "26.04"
+    INDI_DEPS_TAR: "indi-deps-resolute.tar"
   script:
     - mkdir -p /kaniko/.docker
     - |
@@ -44,9 +40,8 @@ build-ci-image:
       --destination "${CI_REGISTRY_IMAGE}/ci-build:${SERIES}"
 
 # Fedora and Arch each get their own Dockerfile (different package
-# manager, no per-series matrix needed - one target apiece) rather than
-# extra rows in build-ci-image's own matrix, which is wired specifically
-# for Dockerfile.build's Ubuntu build-args.
+# manager) rather than reusing build-ci-image above, which is wired
+# specifically for Dockerfile.build's Ubuntu build-args.
 build-ci-image-fedora:
   stage: images
   image:

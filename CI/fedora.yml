@@ -55,7 +55,7 @@ build-job-fedora:
 # suspended jobs in .gitlab-ci.yml - see notes/NOTES-ci-packaging-arch-fedora.md.
 test-job-fedora:
   stage: test
-  image: $CI_REGISTRY_IMAGE/ci-build:fedora
+  image: fedora:latest
   dependencies:
     - build-job-fedora
   variables:

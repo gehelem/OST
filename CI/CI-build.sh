@@ -2,33 +2,12 @@
 #
 # CI - build job
 #
-# Runs in a plain ubuntu:26.04 image (issue #298) - no more custom
-# pre-baked ci-build image, the whole point of that image was working
-# around older series ppa:mutlaqja/ppa stopped publishing for; 26.04
-# itself gets everything live from it, same recipe as
-# .github/workflows/cmake.yml.
+# Runs in $CI_REGISTRY_IMAGE/ci-build:26.04 (CI/Dockerfile.build, built
+# by build-ci-image in CI/ci-images.yml) - build dependencies (INDI live
+# from ppa:mutlaqja/ppa, StellarSolver, the rest of the toolchain) are
+# baked into that image, nothing to install here (issue #364).
 #
 set -e
-
-export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --no-install-recommends ca-certificates wget software-properties-common
-add-apt-repository -y ppa:mutlaqja/ppa
-apt-get update
-apt-get install -y \
-    build-essential cmake git npm file dpkg-dev \
-    qt6-base-dev qt6-websockets-dev qt6-scxml-dev qt6-tools-dev-tools qt6-l10n-tools libgl1-mesa-dev \
-    libindi-dev libstellarsolver-dev libnova-dev libgsl-dev wcslib-dev libcfitsio-dev \
-    libavahi-client-dev libavahi-common-dev \
-    zlib1g-dev libeigen3-dev libraw-dev libsecret-1-dev libopencv-dev \
-    extra-cmake-modules
-
-# Fail early if the PPA did not provide what we need.
-INDI_VERSION=$(dpkg-query -W -f='${Version}' libindi-dev)
-if ! dpkg --compare-versions "${INDI_VERSION}" ge "2.0~"; then
-    echo "ERROR: libindi-dev ${INDI_VERSION} is older than 2.0 - PPA issue?" >&2
-    exit 1
-fi
 
 mkdir -p build media
 cd build
