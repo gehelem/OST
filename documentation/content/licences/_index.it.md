@@ -10,9 +10,10 @@ title: Licenze
 
 ## Contributori
 
-- Gehelem
 - Deufrai
 - Ti Nico
+- Alexandre CARMONE
+- Gehelem
 
 ## Librerie e componenti utilizzati
 

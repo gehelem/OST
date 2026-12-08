@@ -10,9 +10,10 @@ title: Licences
 
 ## Contributeurs
 
-- Gehelem
 - Deufrai
 - Ti Nico
+- Alexandre CARMONE
+- Gehelem
 
 ## Bibliothèques et composants utilisés
 

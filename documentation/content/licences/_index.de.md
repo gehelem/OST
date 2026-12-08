@@ -10,9 +10,10 @@ title: Lizenzen
 
 ## Mitwirkende
 
-- Gehelem
 - Deufrai
 - Ti Nico
+- Alexandre CARMONE
+- Gehelem
 
 ## Verwendete Bibliotheken und Komponenten
 
