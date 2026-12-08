@@ -48,10 +48,16 @@ static const QStringList FOCUSER_CONTROL_PROPERTIES =
 // exposes (confirmed in indi-3rdparty's asi_base.cpp/playerone_base.cpp/
 // svbony_base.cpp) - mirrored whole rather than enumerated, exactly like
 // TELESCOPE_HOME's own variable Find/Set/Go element set, so whatever that
-// connected camera's own driver happens to define just shows up. QHY
-// exposes most of the same ground as its own separate standalone
-// properties (CCD_GAIN, CCD_OFFSET, CCD_AMP_GLOW, READ_MODE, ...) instead -
-// not covered here yet.
+// connected camera's own driver happens to define just shows up. Some
+// drivers (QHY, Touptek's Offset, the stock CCD Simulator) instead split
+// gain/offset into their own standalone property under a name that isn't
+// fixed across vendors (CCD_GAIN/CCD_OFFSET today, something else
+// tomorrow) - rather than whitelisting every name seen so far, those are
+// caught generically by isCameraControlProperty() scanning any other
+// number property for a "gain"/"offset"-named element, same principle as
+// Ekos/KStars' own Camera::registerProperty() (issue #361). CCD_AMP_GLOW/
+// READ_MODE and other, less common vendor-standalone knobs are still not
+// covered.
 static const QStringList CAMERA_CONTROL_PROPERTIES =
 {
     "CCD_TEMPERATURE", "CCD_TEMPERATURE_RAMP", "CCD_BINNING", "CCD_ABORT_EXPOSURE",
@@ -2839,9 +2845,34 @@ bool IndiModule::isCameraControlProperty(INDI::Property property, QString &match
     if (!mWantCameraControls) return false;
     if (QString(property.getDeviceName()) != getString("devices", "camera")) return false;
     QString name = property.getName();
-    if (!CAMERA_CONTROL_PROPERTIES.contains(name)) return false;
-    matchedName = name;
-    return true;
+    if (CAMERA_CONTROL_PROPERTIES.contains(name))
+    {
+        matchedName = name;
+        return true;
+    }
+    // Not one of the known, fixed property names above - but it might
+    // still be a vendor's own standalone gain/offset property under
+    // whatever name that vendor picked (see CAMERA_CONTROL_PROPERTIES'
+    // own comment). Detect that generically by element name/label instead
+    // of trying to keep a whitelist of every vendor's naming in sync.
+    INDI::PropertyNumber n = property;
+    if (n.isValid())
+    {
+        for (unsigned int i = 0; i < n.count(); i++)
+        {
+            QString eltName = QString::fromLocal8Bit(n[i].getName());
+            QString eltLabel = QString::fromLocal8Bit(n[i].getLabel());
+            if (eltName.compare("gain", Qt::CaseInsensitive) == 0 ||
+                eltLabel.compare("gain", Qt::CaseInsensitive) == 0 ||
+                eltName.compare("offset", Qt::CaseInsensitive) == 0 ||
+                eltLabel.compare("offset", Qt::CaseInsensitive) == 0)
+            {
+                matchedName = name;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // Builds the OST mirror of one mount-control INDI property (switch or
@@ -3043,6 +3074,7 @@ void IndiModule::createCameraControlProperties(INDI::Property property, const QS
             {
                 OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
                 v->setValue(n[i].getValue(), false);
+                v->setMinMax(n[i].getMin(), n[i].getMax(), false);
                 v->setStep(n[i].step, false);
                 v->setFormat(n[i].format, false);
                 p->addElt(v);
