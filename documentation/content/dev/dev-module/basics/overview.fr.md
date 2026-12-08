@@ -72,6 +72,13 @@ setMetadata("thisGithash", QString::fromStdString(Version::GIT_SHA1));
 `setMetadata()` est une métadonnée libre, sans déclaration JSON préalable.
 {{% /notice %}}
 
+{{% notice style="tip" title="Opter pour un écran client dédié : setMetadata(\"template\", ...)" %}}
+```cpp
+setMetadata("template", "focus");
+```
+La plupart des modules du core posent une métadonnée `"template"` nommant leur propre type (`"focus"`, `"guider"`, `"sequencer"`...). Cette string n'a aucun sens pour le serveur : pas d'enum, pas de registre, rien côté backend ne la lit ni ne l'impose. Elle n'existe que pour le client qui choisit de regarder `infos.template` et de lui associer un écran sur mesure plutôt que son écran générique (voir côté client [Templates: per-module-type screens with a generic fallback]({{% relref "../../dev-client/client-pattern.fr.md" %}})) — un module sans clé `"template"`, ou avec une valeur qu'aucun client ne reconnaît, continue de s'afficher correctement via cet écran générique. Choisis le nom qui te semble naturel pour le module ; accorde-toi avec le(s) client(s) pour lequel/lesquels tu veux vraiment un écran dédié.
+{{% /notice %}}
+
 ## La chaîne d'événements
 
 Quand un client écrit une valeur (ou déclenche une action), le serveur appelle, dans cet ordre, trois méthodes virtuelles — jamais directement, toujours via un point d'entrée final que le développeur de module ne touche ni ne surcharge jamais :
