@@ -48,14 +48,19 @@ static const QStringList FOCUSER_CONTROL_PROPERTIES =
 // exposes (confirmed in indi-3rdparty's asi_base.cpp/playerone_base.cpp/
 // svbony_base.cpp) - mirrored whole rather than enumerated, exactly like
 // TELESCOPE_HOME's own variable Find/Set/Go element set, so whatever that
-// connected camera's own driver happens to define just shows up. QHY
-// exposes most of the same ground as its own separate standalone
-// properties (CCD_GAIN, CCD_OFFSET, CCD_AMP_GLOW, READ_MODE, ...) instead -
-// not covered here yet.
+// connected camera's own driver happens to define just shows up. QHY and
+// Touptek instead split some of this ground into their own standalone
+// CCD_GAIN/CCD_OFFSET properties (Touptek: Gain stays inside CCD_CONTROLS,
+// but Offset is a separate CCD_OFFSET - confirmed in indi-3rdparty's
+// indi-toupbase/indi_toupbase.cpp) - listed here too so they get mirrored
+// the same way instead of silently missing from the Controls panel
+// (issue #361). CCD_AMP_GLOW/READ_MODE and other, less common vendor-
+// standalone knobs are still not covered.
 static const QStringList CAMERA_CONTROL_PROPERTIES =
 {
     "CCD_TEMPERATURE", "CCD_TEMPERATURE_RAMP", "CCD_BINNING", "CCD_ABORT_EXPOSURE",
-    "CCD_FRAME", "CCD_FRAME_RESET", "CCD_CONTROLS", "CCD_CONTROLS_MODE"
+    "CCD_FRAME", "CCD_FRAME_RESET", "CCD_CONTROLS", "CCD_CONTROLS_MODE",
+    "CCD_GAIN", "CCD_OFFSET"
 };
 
 IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
@@ -3043,6 +3048,7 @@ void IndiModule::createCameraControlProperties(INDI::Property property, const QS
             {
                 OST::ElementFloat* v = new OST::ElementFloat(n[i].getName(), n[i].label, QString::number(i), n[i].label);
                 v->setValue(n[i].getValue(), false);
+                v->setMinMax(n[i].getMin(), n[i].getMax(), false);
                 v->setStep(n[i].step, false);
                 v->setFormat(n[i].format, false);
                 p->addElt(v);
