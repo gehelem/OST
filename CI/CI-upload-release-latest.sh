@@ -28,6 +28,7 @@ curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-db
 [ -f ostserver-devel_latest_fc_x86_64.rpm ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-devel_latest_fc_x86_64.rpm "${PACKAGE_REGISTRY_LATEST}/ostserver-devel_latest_fc_x86_64.rpm"
 [ -f ostserver-complete_latest_fc_x86_64.rpm ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_latest_fc_x86_64.rpm "${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_fc_x86_64.rpm"
 [ -f ostserver_latest_arch_x86_64.pkg.tar.zst ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver_latest_arch_x86_64.pkg.tar.zst "${PACKAGE_REGISTRY_LATEST}/ostserver_latest_arch_x86_64.pkg.tar.zst"
+[ -f ostserver-dev_latest_arch_x86_64.pkg.tar.zst ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-dev_latest_arch_x86_64.pkg.tar.zst "${PACKAGE_REGISTRY_LATEST}/ostserver-dev_latest_arch_x86_64.pkg.tar.zst"
 [ -f ostserver-complete_latest_arch_x86_64.pkg.tar.zst ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ostserver-complete_latest_arch_x86_64.pkg.tar.zst "${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_arch_x86_64.pkg.tar.zst"
 [ -f documentation/${DOC_FILE_LATEST} ] && curl --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file documentation/${DOC_FILE_LATEST} "${PACKAGE_REGISTRY_LATEST}/${DOC_FILE_LATEST}"
 # Only built on a push to main (CI/android.yml's own rules - never during
@@ -52,6 +53,7 @@ ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dbgsym_latest_2604_amd64.deb
 [ -f ostserver-devel_latest_fc_x86_64.rpm ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-devel_latest_fc_x86_64.rpm\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-devel_latest_fc_x86_64.rpm\"}"
 [ -f ostserver-complete_latest_fc_x86_64.rpm ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_latest_fc_x86_64.rpm\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_fc_x86_64.rpm\"}"
 [ -f ostserver_latest_arch_x86_64.pkg.tar.zst ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver_latest_arch_x86_64.pkg.tar.zst\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver_latest_arch_x86_64.pkg.tar.zst\"}"
+[ -f ostserver-dev_latest_arch_x86_64.pkg.tar.zst ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-dev_latest_arch_x86_64.pkg.tar.zst\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-dev_latest_arch_x86_64.pkg.tar.zst\"}"
 [ -f ostserver-complete_latest_arch_x86_64.pkg.tar.zst ] && ASSETS="$ASSETS --assets-link {\"name\":\"ostserver-complete_latest_arch_x86_64.pkg.tar.zst\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/ostserver-complete_latest_arch_x86_64.pkg.tar.zst\"}"
 [ -f documentation/${DOC_FILE_LATEST} ] && ASSETS="$ASSETS --assets-link {\"name\":\"${DOC_FILE_LATEST}\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/${DOC_FILE_LATEST}\"}"
 [ -f ${APK_FILE_LATEST} ] && ASSETS="$ASSETS --assets-link {\"name\":\"${APK_FILE_LATEST}\",\"url\":\"${PACKAGE_REGISTRY_LATEST}/${APK_FILE_LATEST}\"}"
