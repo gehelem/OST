@@ -59,7 +59,7 @@ Das INDI-Protokoll selbst bleibt außerhalb des Rahmens (siehe oben), aber ein p
 Die von `defineMeAsFocuser()` gesetzte Aktion `abortfocus` ([Die vorgefertigten Familien]({{% relref "families.de.md" %}})) stoppt die Sequenz **auf OST-Seite** — das `Focus`-Modul des Core befiehlt dem Device niemals `FOCUS_ABORT_MOTION`, es sendet einfach keine neue Position mehr. Zu prüfen, ob der verwendete Treiber einen expliziten Abort während der Bewegung benötigt.
 {{% /notice %}}
 
-## Die sechs Beispiele
+## Die sieben Beispiele
 
 Jedes Beispiel fügt dem vorherigen genau ein Konzept hinzu:
 

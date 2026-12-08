@@ -59,7 +59,7 @@ The INDI protocol itself remains out of scope (see above), but a few vectors com
 The `abortfocus` action set up by `defineMeAsFocuser()` ([Ready-made families]({{% relref "families.en.md" %}})) stops the sequence **on the OST side** — the core `Focus` module never commands `FOCUS_ABORT_MOTION` on the device, it simply stops sending a new position. Check whether the driver in use needs an explicit abort mid-move.
 {{% /notice %}}
 
-## The six examples
+## The seven examples
 
 Each example adds a single new concept to the previous one:
 

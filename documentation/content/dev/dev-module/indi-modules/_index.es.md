@@ -59,7 +59,7 @@ El protocolo INDI en sí mismo queda fuera de alcance (ver más arriba), pero al
 La acción `abortfocus` puesta por `defineMeAsFocuser()` ([Las familias listas para usar]({{% relref "families.es.md" %}})) detiene la secuencia **del lado de OST** — el módulo `Focus` del core nunca comanda `FOCUS_ABORT_MOTION` al device, se limita a dejar de enviar una nueva posición. Hay que verificar si el driver utilizado necesita un abort explícito durante el movimiento.
 {{% /notice %}}
 
-## Los seis ejemplos
+## Los siete ejemplos
 
 Cada ejemplo añade un único concepto al anterior:
 
