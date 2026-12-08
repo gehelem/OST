@@ -62,7 +62,7 @@ RUN . /etc/os-release \
  && tar xf "${INDI_DEPS_TAR}" \
  && apt-get update \
  && if [ "$VERSION_ID" = "26.04" ]; then \
-        apt-get install -y libindi-dev ./indi-deps/gsc*.deb ; \
+        apt-get install -y libindi-dev indi-bin indi-3rdparty-libs indi-3rdparty-drivers ./indi-deps/gsc*.deb ; \
     else \
         apt-get install -y ./indi-deps/*.deb ; \
     fi \

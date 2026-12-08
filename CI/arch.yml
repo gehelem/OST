@@ -35,7 +35,7 @@ build-job-arch:
 
 test-job-arch:
   stage: test
-  image: archlinux:latest
+  image: $CI_REGISTRY_IMAGE/ci-build:arch
   dependencies:
     - build-job-arch
   variables:

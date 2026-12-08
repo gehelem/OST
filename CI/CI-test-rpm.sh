@@ -3,9 +3,13 @@
 # CI - Fedora RPM test job
 # Requires: RPM_FILE_LATEST artifact from build-job-fedora.
 #
+# Runs in $CI_REGISTRY_IMAGE/ci-build:fedora (CI/Dockerfile.build.fedora)
+# - libindi/nodejs/npm are already baked in, only the package under
+# test needs installing here (issue #364).
+#
 set -e
 
-dnf -y install "./${RPM_FILE_LATEST}" libindi nodejs npm
+dnf -y install "./${RPM_FILE_LATEST}"
 
 npm install ws
 

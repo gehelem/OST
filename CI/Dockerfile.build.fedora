@@ -1,9 +1,10 @@
-# OST build environment for Fedora: toolchain + Qt6 + INDI/StellarSolver,
-# all straight from Fedora's own repos (unlike Ubuntu, no PPA/bundle
-# salvage needed here - see CI/Dockerfile.build's own comment for why that
-# one is different). Built and pushed by CI/ci-images.yml, consumed by
-# build-job-fedora/test-job-fedora in CI/fedora.yml as
-# $CI_REGISTRY_IMAGE/ci-build:fedora.
+# OST build+test environment for Fedora: toolchain + Qt6 + INDI/
+# StellarSolver, all straight from Fedora's own repos (unlike Ubuntu, no
+# PPA/bundle salvage needed here - see CI/Dockerfile.build's own comment
+# for why that one is different). One controlled, stable image for both
+# build-job-fedora and test-job-fedora (issue #364) - refreshed on
+# demand (BUILD_CI_IMAGES=true), not re-fetched live on every run. Built
+# and pushed by CI/ci-images.yml as $CI_REGISTRY_IMAGE/ci-build:fedora.
 #
 # Local build:
 #   docker build -f CI/Dockerfile.build.fedora \
@@ -11,13 +12,16 @@
 
 FROM fedora:latest
 
-# Package list kept in sync with what CI/CI-build-rpm.sh used to install
-# on every run.
+# Package list kept in sync with what CI/CI-build-rpm.sh/CI-test-rpm.sh
+# used to install on every run. libindi/nodejs/npm are only needed for
+# the test job (running the built package against indiserver + a real
+# driver, then a small node WebSocket test client) but harmless to bake
+# in alongside the build-only -devel packages.
 RUN dnf -y install \
         gcc-c++ make cmake git file rpm-build \
         qt6-qtbase-devel qt6-qtwebsockets-devel qt6-qtscxml-devel qt6-qttools-devel \
         mesa-libGL-devel \
-        libindi-devel stellarsolver-devel libnova-devel gsl-devel wcslib-devel cfitsio-devel \
+        libindi-devel libindi stellarsolver-devel libnova-devel gsl-devel wcslib-devel cfitsio-devel \
         avahi-devel zlib-devel eigen3-devel LibRaw-devel libsecret-devel opencv-devel \
-        extra-cmake-modules \
+        extra-cmake-modules nodejs npm \
  && dnf clean all

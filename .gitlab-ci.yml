@@ -178,7 +178,7 @@ test-job-2404:
 
 test-job-2604:
   stage: test
-  image: ubuntu:26.04
+  image: $CI_REGISTRY_IMAGE/ci-build:26.04
   dependencies:
     - build-job-2604
   variables:
