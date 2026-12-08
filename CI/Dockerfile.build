@@ -76,6 +76,7 @@ RUN dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libindi-dev)" ge "2
 # rules: when: never anyway, so they are left without it.
 RUN . /etc/os-release \
  && if [ "$VERSION_ID" = "26.04" ]; then \
-        apt-get install -y libstellarsolver-dev \
+        apt-get update \
+     && apt-get install -y libstellarsolver-dev \
      && rm -rf /var/lib/apt/lists/* ; \
     fi
