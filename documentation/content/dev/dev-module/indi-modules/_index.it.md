@@ -25,9 +25,9 @@ Il funzionamento del client INDI in sé — protocollo, ciclo di vita device/pro
 `IndiModule` intercetta da solo i callback grezzi di `INDI::BaseClient` (`newDevice`, `newProperty`, `removeProperty`, `updateProperty`) per fare la propria contabilità interna (aggiornare la lista di valori dei device, la connessione automatica all'avvio...), poi chiama una versione pubblica, virtuale, pensata per essere sovrascritta dal modulo concreto:
 
 ```
-newDevice()       (privé, IndiModule)  →  onNewDevice()       (virtuel, à surcharger)
-newProperty()     (privé, IndiModule)  →  onNewProperty()     (virtuel, à surcharger)
-removeProperty()  (privé, IndiModule)  →  onRemoveProperty()  (virtuel, à surcharger)
+newDevice()       (privato, IndiModule)  →  onNewDevice()       (virtuale, da sovrascrivere)
+newProperty()     (privato, IndiModule)  →  onNewProperty()     (virtuale, da sovrascrivere)
+removeProperty()  (privato, IndiModule)  →  onRemoveProperty()  (virtuale, da sovrascrivere)
 ```
 
 `updateProperty()` è un'eccezione: è **protetto**, non privato, precisamente perché un modulo che ha bisogno di un accesso più diretto (capture d'immagine, vedi più avanti) possa sovrascriverlo da solo — a condizione di richiamare `IndiModule::updateProperty(property)` per primo, sotto pena di perdere l'aggiornamento automatico di `devices.*` alla connessione.

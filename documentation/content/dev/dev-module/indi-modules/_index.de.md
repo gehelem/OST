@@ -25,9 +25,9 @@ Die Funktionsweise des INDI-Clients selbst — Protokoll, Lebenszyklus von Devic
 `IndiModule` fängt selbst die rohen Callbacks von `INDI::BaseClient` ab (`newDevice`, `newProperty`, `removeProperty`, `updateProperty`), um seine eigene interne Buchhaltung zu führen (Aktualisierung der Werteliste der Devices, automatische Verbindung beim Start...), und ruft dann eine öffentliche, virtuelle Version auf, die dazu gedacht ist, vom konkreten Modul überschrieben zu werden:
 
 ```
-newDevice()       (privé, IndiModule)  →  onNewDevice()       (virtuel, à surcharger)
-newProperty()     (privé, IndiModule)  →  onNewProperty()     (virtuel, à surcharger)
-removeProperty()  (privé, IndiModule)  →  onRemoveProperty()  (virtuel, à surcharger)
+newDevice()       (privat, IndiModule)  →  onNewDevice()       (virtuell, zu überschreiben)
+newProperty()     (privat, IndiModule)  →  onNewProperty()     (virtuell, zu überschreiben)
+removeProperty()  (privat, IndiModule)  →  onRemoveProperty()  (virtuell, zu überschreiben)
 ```
 
 `updateProperty()` ist eine Ausnahme: es ist **protected**, nicht privat, genau damit ein Modul, das einen direkteren Zugriff braucht (Bildaufnahme, siehe weiter unten), es selbst überschreiben kann — vorausgesetzt, es ruft zuerst `IndiModule::updateProperty(property)` auf, sonst geht die automatische Aktualisierung von `devices.*` bei der Verbindung verloren.

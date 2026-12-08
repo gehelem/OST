@@ -25,9 +25,9 @@ How the INDI client itself works — protocol, device/property lifecycle, BLOBs 
 `IndiModule` itself intercepts `INDI::BaseClient`'s raw callbacks (`newDevice`, `newProperty`, `removeProperty`, `updateProperty`) to do its own internal bookkeeping (refreshing the device list of values, automatic connection at startup...), then calls a public, virtual version meant to be overridden by the concrete module:
 
 ```
-newDevice()       (privé, IndiModule)  →  onNewDevice()       (virtuel, à surcharger)
-newProperty()     (privé, IndiModule)  →  onNewProperty()     (virtuel, à surcharger)
-removeProperty()  (privé, IndiModule)  →  onRemoveProperty()  (virtuel, à surcharger)
+newDevice()       (private, IndiModule)  →  onNewDevice()       (virtual, override me)
+newProperty()     (private, IndiModule)  →  onNewProperty()     (virtual, override me)
+removeProperty()  (private, IndiModule)  →  onRemoveProperty()  (virtual, override me)
 ```
 
 `updateProperty()` is an exception: it's **protected**, not private, precisely so that a module needing more direct access (image capture, see below) can override it itself — provided it calls back `IndiModule::updateProperty(property)` first, or lose the automatic refresh of `devices.*` on connection.
