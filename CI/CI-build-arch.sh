@@ -11,11 +11,8 @@
 #
 set -e
 
-pacman -Syu --noconfirm --needed \
-    base-devel git cmake \
-    qt6-base qt6-tools qt6-scxml qt6-websockets \
-    mesa libnova gsl wcslib cfitsio avahi eigen \
-    libraw libsecret opencv libindi stellarsolver extra-cmake-modules
+# Build dependencies are baked into $CI_REGISTRY_IMAGE/ci-build:arch
+# (CI/Dockerfile.build.arch) - nothing to install here (issue #364).
 
 # makepkg refuses to run as root (by design) - throwaway build user.
 useradd -m builder

@@ -8,10 +8,16 @@
 #     --build-arg INDI_DEPS_TAR=indi-deps-noble.tar \
 #     -t gitlab.ostserver.fr:5050/ost/ostserver/ci-build:24.04 CI/
 #
-# INDI, XISF and GSC come from a pre-built .deb bundle in this project's generic
-# package registry (salvaged from ppa:mutlaqja/ppa, which stopped publishing for
-# anything but 26.04 in August 2026). apt pulls the remaining runtime
-# dependencies from the Ubuntu "universe" pocket.
+# INDI and GSC come from a pre-built .deb bundle in this project's generic
+# package registry on 22.04/24.04 (salvaged from ppa:mutlaqja/ppa, which
+# stopped publishing for anything but 26.04 in August 2026). On 26.04,
+# INDI itself comes straight from that still-live PPA instead (issue
+# #364 - uniform with Fedora/Arch's own live installs, no manual
+# re-salvage needed to pick up a new INDI release); GSC still comes from
+# the bundle on every series regardless, since neither the PPA nor any
+# distro repo publishes it live (see
+# notes/NOTES-ci-packaging-arch-fedora.md). apt pulls the remaining
+# runtime dependencies from the Ubuntu "universe" pocket.
 
 ARG UBUNTU_VERSION=24.04
 FROM ubuntu:${UBUNTU_VERSION}
@@ -26,6 +32,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # qt6-websockets-dev only exists from 24.04; on 22.04 it is libqt6websockets6-dev.
 RUN apt-get update && apt-get install -y \
         build-essential cmake git npm file dpkg-dev ca-certificates wget \
+        software-properties-common \
         qt6-base-dev qt6-scxml-dev qt6-tools-dev-tools qt6-l10n-tools libgl1-mesa-dev \
         libnova-dev libgsl-dev wcslib-dev libcfitsio-dev \
         libavahi-client-dev libavahi-common-dev \
@@ -39,26 +46,36 @@ RUN apt-get update && apt-get install -y \
     fi \
  && rm -rf /var/lib/apt/lists/*
 
-# INDI + XISF + GSC from the salvaged bundle (+ universe for the rest).
-RUN cd /tmp \
+# ppa:mutlaqja/ppa only still publishes live for Resolute (26.04) - added
+# once here, reused below for both INDI and StellarSolver instead of two
+# separate add-apt-repository calls.
+RUN . /etc/os-release \
+ && if [ "$VERSION_ID" = "26.04" ]; then \
+        add-apt-repository -y ppa:mutlaqja/ppa && apt-get update ; \
+    fi
+
+# Bundle still downloaded on every series - GSC always comes from it
+# (see header comment); on 22.04/24.04 INDI comes from it too.
+RUN . /etc/os-release \
+ && cd /tmp \
  && wget -q "${INDI_DEPS_URL}/${INDI_DEPS_TAR}" \
  && tar xf "${INDI_DEPS_TAR}" \
  && apt-get update \
- && apt-get install -y ./indi-deps/*.deb \
+ && if [ "$VERSION_ID" = "26.04" ]; then \
+        apt-get install -y libindi-dev ./indi-deps/gsc*.deb ; \
+    else \
+        apt-get install -y ./indi-deps/*.deb ; \
+    fi \
  && rm -rf "/tmp/${INDI_DEPS_TAR}" /tmp/indi-deps /var/lib/apt/lists/*
 
 # Fail the image build if INDI did not land properly.
 RUN dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libindi-dev)" ge "2.0~"
 
-# StellarSolver Qt6 system package (issue #298) - ppa:mutlaqja/ppa only
-# publishes it for Resolute (26.04); other series' build-job is
+# StellarSolver Qt6 system package (issue #298) - same PPA added above,
+# only published for Resolute (26.04); other series' build-job is
 # rules: when: never anyway, so they are left without it.
 RUN . /etc/os-release \
  && if [ "$VERSION_ID" = "26.04" ]; then \
-        apt-get update \
-     && apt-get install -y software-properties-common \
-     && add-apt-repository -y ppa:mutlaqja/ppa \
-     && apt-get update \
-     && apt-get install -y libstellarsolver-dev \
+        apt-get install -y libstellarsolver-dev \
      && rm -rf /var/lib/apt/lists/* ; \
     fi

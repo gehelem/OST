@@ -4,13 +4,8 @@
 #
 set -e
 
-dnf -y install \
-    gcc-c++ make cmake git file rpm-build \
-    qt6-qtbase-devel qt6-qtwebsockets-devel qt6-qtscxml-devel qt6-qttools-devel \
-    mesa-libGL-devel \
-    libindi-devel stellarsolver-devel libnova-devel gsl-devel wcslib-devel cfitsio-devel \
-    avahi-devel zlib-devel eigen3-devel LibRaw-devel libsecret-devel opencv-devel \
-    extra-cmake-modules
+# Build dependencies are baked into $CI_REGISTRY_IMAGE/ci-build:fedora
+# (CI/Dockerfile.build.fedora) - nothing to install here (issue #364).
 
 echo "libindi-devel $(rpm -q --qf '%{VERSION}' libindi-devel)"
 

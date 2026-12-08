@@ -1,11 +1,12 @@
 # Arch Linux package build + release input (issue #230).
 #
-# Inline pacman for now, same reasoning as CI/fedora.yml: the C++
-# compile dominates the job time, no prebuilt image needed yet.
+# Prebuilt image (CI/Dockerfile.build.arch, built by build-ci-image-arch
+# in CI/ci-images.yml) instead of inline pacman - same reasoning as
+# 26.04's own ci-build image, now applied uniformly (issue #364).
 
 build-job-arch:
   stage: build
-  image: archlinux:latest
+  image: $CI_REGISTRY_IMAGE/ci-build:arch
   variables:
     GIT_DEPTH: "0"      # pkgver is derived from git history (git describe)
     PKG_FILE_LATEST: "ostserver_latest_arch_x86_64.pkg.tar.zst"
@@ -34,7 +35,7 @@ build-job-arch:
 
 test-job-arch:
   stage: test
-  image: archlinux:latest
+  image: $CI_REGISTRY_IMAGE/ci-build:arch
   dependencies:
     - build-job-arch
   variables:
