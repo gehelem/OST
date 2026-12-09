@@ -429,8 +429,9 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
             // so they don't linger under the new equipment set forever.
             if (mWantCameraControls && !mLastCameraDevice.isEmpty())
             {
-                for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+                for (const QString &name : mLastCameraControlProperties)
                     deleteOstProperty(name);
+                mLastCameraControlProperties.clear();
                 mLastCameraDevice.clear();
             }
             if (mWantMountControls && !mLastMountDevice.isEmpty())
@@ -512,19 +513,33 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
                 {
                     // createCameraControlProperties() stores each mirrored
                     // property under its bare INDI property name, not
-                    // prefixed by device name - delete by the same key it
-                    // was actually created under.
-                    for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+                    // prefixed by device name - delete by the same keys it
+                    // was actually created under (mLastCameraControlProperties,
+                    // not the static whitelist - see its own comment).
+                    for (const QString &name : mLastCameraControlProperties)
                         deleteOstProperty(name);
+                    mLastCameraControlProperties.clear();
                 }
                 INDI::BaseDevice dp = getDevice(newCamera.toStdString().c_str());
                 if (dp.isValid())
                 {
-                    for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+                    // Scan every property the device actually defines, not
+                    // just the fixed CAMERA_CONTROL_PROPERTIES names - INDI
+                    // never re-fires newProperty() for an already-connected
+                    // device, so this is the only place a vendor's own
+                    // standalone gain/offset property (e.g. Touptek's
+                    // CCD_OFFSET, matched generically by
+                    // isCameraControlProperty(), issue #361) gets picked up
+                    // when the camera was already connected before being
+                    // selected here.
+                    for (const auto &p : dp.getProperties())
                     {
-                        INDI::Property p = dp.getProperty(name.toStdString().c_str());
-                        if (p.isValid())
-                            createCameraControlProperties(p, name);
+                        QString matchedName;
+                        if (isCameraControlProperty(p, matchedName))
+                        {
+                            createCameraControlProperties(p, matchedName);
+                            mLastCameraControlProperties.append(matchedName);
+                        }
                     }
                 }
                 mLastCameraDevice = newCamera;

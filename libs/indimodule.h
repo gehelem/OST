@@ -530,6 +530,15 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // applies the incoming value before onExternalEventIndi() runs, so
         // the datastore itself no longer has the old one by then.
         QString mLastCameraDevice;
+        // Every INDI property name actually mirrored for mLastCameraDevice -
+        // not just CAMERA_CONTROL_PROPERTIES itself, since
+        // isCameraControlProperty() also generically matches a vendor's own
+        // standalone gain/offset property (issue #361) under whatever name
+        // that vendor picked. Deleting by the static whitelist alone would
+        // leak that one forever once the camera is switched away from.
+        // Mount/focuser/filter have no such generic fallback, so their own
+        // whitelists stay sufficient for deletion.
+        QStringList mLastCameraControlProperties;
         // Same idea as mLastCameraDevice above, for mount/focuser/filter.
         QString mLastMountDevice;
         QString mLastFocuserDevice;
