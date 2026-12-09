@@ -11,11 +11,8 @@
 #
 set -e
 
-pacman -Syu --noconfirm --needed \
-    base-devel git cmake \
-    qt6-base qt6-tools qt6-scxml qt6-websockets \
-    mesa libnova gsl wcslib cfitsio avahi eigen \
-    libraw libsecret opencv libindi stellarsolver extra-cmake-modules
+# Build dependencies are baked into $CI_REGISTRY_IMAGE/ci-build:arch
+# (CI/Dockerfile.build.arch) - nothing to install here (issue #364).
 
 # makepkg refuses to run as root (by design) - throwaway build user.
 useradd -m builder
@@ -58,15 +55,18 @@ chown -R builder:builder "${BUILD_DIR}"
 cd "${BUILD_DIR}"
 su builder -c "makepkg --noconfirm --skipinteg"
 
-PKG_OSTSERVER=$(ls ostserver-*-x86_64.pkg.tar.zst | grep -v complete | head -1)
+PKG_OSTSERVER=$(ls ostserver-*-x86_64.pkg.tar.zst | grep -v -e dev -e complete | head -1)
+PKG_DEV=$(ls ostserver-dev-*-x86_64.pkg.tar.zst | head -1)
 PKG_COMPLETE=$(ls ostserver-complete-*-x86_64.pkg.tar.zst | head -1)
-echo "Packages built: ${PKG_OSTSERVER}  ${PKG_COMPLETE}"
+echo "Packages built: ${PKG_OSTSERVER}  ${PKG_DEV}  ${PKG_COMPLETE}"
 
 cp "${PKG_OSTSERVER}" "${CI_PROJECT_DIR}/${PKG_FILE_LATEST}"
+cp "${PKG_DEV}"       "${CI_PROJECT_DIR}/${PKG_FILE_DEV_LATEST}"
 cp "${PKG_COMPLETE}"  "${CI_PROJECT_DIR}/${PKG_FILE_COMPLETE_LATEST}"
 if [ -n "${CI_COMMIT_TAG}" ]; then
     cp "${PKG_OSTSERVER}" "${CI_PROJECT_DIR}/${PKG_FILE_TAG}"
+    cp "${PKG_DEV}"       "${CI_PROJECT_DIR}/${PKG_FILE_DEV_TAG}"
     cp "${PKG_COMPLETE}"  "${CI_PROJECT_DIR}/${PKG_FILE_COMPLETE_TAG}"
 fi
 
-echo "Build complete: ${PKG_OSTSERVER}  ${PKG_COMPLETE}"
+echo "Build complete: ${PKG_OSTSERVER}  ${PKG_DEV}  ${PKG_COMPLETE}"

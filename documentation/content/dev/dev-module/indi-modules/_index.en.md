@@ -25,9 +25,9 @@ How the INDI client itself works — protocol, device/property lifecycle, BLOBs 
 `IndiModule` itself intercepts `INDI::BaseClient`'s raw callbacks (`newDevice`, `newProperty`, `removeProperty`, `updateProperty`) to do its own internal bookkeeping (refreshing the device list of values, automatic connection at startup...), then calls a public, virtual version meant to be overridden by the concrete module:
 
 ```
-newDevice()       (privé, IndiModule)  →  onNewDevice()       (virtuel, à surcharger)
-newProperty()     (privé, IndiModule)  →  onNewProperty()     (virtuel, à surcharger)
-removeProperty()  (privé, IndiModule)  →  onRemoveProperty()  (virtuel, à surcharger)
+newDevice()       (private, IndiModule)  →  onNewDevice()       (virtual, override me)
+newProperty()     (private, IndiModule)  →  onNewProperty()     (virtual, override me)
+removeProperty()  (private, IndiModule)  →  onRemoveProperty()  (virtual, override me)
 ```
 
 `updateProperty()` is an exception: it's **protected**, not private, precisely so that a module needing more direct access (image capture, see below) can override it itself — provided it calls back `IndiModule::updateProperty(property)` first, or lose the automatic refresh of `devices.*` on connection.
@@ -59,7 +59,7 @@ The INDI protocol itself remains out of scope (see above), but a few vectors com
 The `abortfocus` action set up by `defineMeAsFocuser()` ([Ready-made families]({{% relref "families.en.md" %}})) stops the sequence **on the OST side** — the core `Focus` module never commands `FOCUS_ABORT_MOTION` on the device, it simply stops sending a new position. Check whether the driver in use needs an explicit abort mid-move.
 {{% /notice %}}
 
-## The five examples
+## The seven examples
 
 Each example adds a single new concept to the previous one:
 

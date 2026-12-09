@@ -84,7 +84,7 @@ void HelloIndiCapture::refreshPreview()
 `loadImageFromBlob()` befüllt `_image` (den residenten Frame des Moduls, immer nur einen auf einmal) und wendet bereits den aktuellen Stretch an; `refreshPreview()` muss nur noch ein JPEG im Webroot speichern und seine URL in das Element `image` pushen. `refreshPreview()` wird außerdem automatisch vom Framework erneut aufgerufen, wann immer der Benutzer `imgparms.stretch` ändert — ein Modul, das das benötigt, schreibt diese Methode nur ein einziges Mal.
 
 {{% notice style="warning" title="ImgStats() liefert nur Pixelstatistiken, keinen HFR und keine Sternzählung" %}}
-`ImgStats()` befüllt nur die Felder von `OST::ImgData`, die sich direkt aus den rohen Pixeln berechnen lassen: `min`/`max`/`mean`/`stddev`/`median` pro Kanal, `histogram`, Abmessungen. Die Felder `HFRavg`, `HFRavgDev` und `starsCount` existieren zwar in der Struktur, aber `ImgStats()` lässt sie auf null.
+`ImgStats()` befüllt nur die Felder von `OST::ImgData`, die sich direkt aus den rohen Pixeln berechnen lassen: `min`/`max`/`mean`/`stddev`/`median` pro Kanal, `histogram`, Abmessungen. Die Felder `HFRavg`, `HFRavgDev`, `starsCount` und die solve-bezogenen Felder existieren zwar in der Struktur, aber `ImgStats()` lässt sie auf null.
 
-Jede weiterführende Bildanalyse (Sternerkennung, HFR, Plate Solving...) ist ein fachliches Thema, das jedem Modul selbst zukommt und nicht in den Rahmen dieses Frameworks fällt — es ist nicht Aufgabe dieser Dokumentation, das zu behandeln. Als Inspiration für eine reale Implementierung siehe zum Beispiel das `Focus`-Modul des Core (`src/modules/focus/focus.cpp`), das dies über seine eigene Instanz der Klasse `Solver` (`libs/solver.cpp`) handhabt.
+Genau dafür sind `findStars()`/`solveField()` da — siehe [Sternerkennung und Plate-Solving]({{% relref "solving.de.md" %}}): Sternerkennung/HFR und astrometrisches Plate-Solving, jeweils an `IndiModule`s eigenen `ostsolverhost`-Kindprozess übergeben.
 {{% /notice %}}

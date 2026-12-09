@@ -8,6 +8,13 @@ title: Lizenzen
 - Optionale Module {{% badge style="green" %}}GPL3{{% /badge %}} https://gitlab.ostserver.fr/ost/ostmodules/-/blob/main/LICENSE
 - Web-Oberfläche {{% badge style="green" %}}GPL3{{% /badge %}} https://gitlab.ostserver.fr/ost/osterix/-/blob/master/LICENSE
 
+## Mitwirkende
+
+- Deufrai
+- Ti Nico
+- Alexandre CARMONE
+- Gehelem
+
 ## Verwendete Bibliotheken und Komponenten
 
 - Qt Community Edition {{% badge style="green" %}}LGPL3{{% /badge %}} https://doc.qt.io/qt-6/lgpl.html

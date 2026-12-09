@@ -1,7 +1,9 @@
 # Maintainer: Gilles <gilles@joag.fr>
 #
 # Split package, mirrors the Debian side (cmake/cpack/DebianPackage.cmake,
-# debian/control): "ostserver" (backend only) and "ostserver-complete"
+# debian/control): "ostserver" (backend only), "ostserver-dev" (headers
+# for building OST modules, the Development component - issue #298
+# follow-up, previously missing here entirely) and "ostserver-complete"
 # (same binaries installed a second time + front/'s web UI + nginx wiring,
 # Conflicts/Replaces "ostserver" - never Depends, see that file's own
 # header comment for why).
@@ -14,7 +16,7 @@
 # approach as ostserver_latest_*.deb vs the tagged release ones.
 
 pkgbase=ostserver
-pkgname=('ostserver' 'ostserver-complete')
+pkgname=('ostserver' 'ostserver-dev' 'ostserver-complete')
 pkgver=0.0.15
 pkgrel=1
 arch=('x86_64')
@@ -79,6 +81,13 @@ package_ostserver() {
     install=ostserver.install
 
     DESTDIR="${pkgdir}" cmake --install build --component Runtime
+}
+
+package_ostserver-dev() {
+    pkgdesc='Observatoire Sans Tête - development headers'
+    depends=("ostserver=${pkgver}-${pkgrel}")
+
+    DESTDIR="${pkgdir}" cmake --install build --component Development
 }
 
 package_ostserver-complete() {

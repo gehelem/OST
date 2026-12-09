@@ -72,6 +72,13 @@ setMetadata("thisGithash", QString::fromStdString(Version::GIT_SHA1));
 `setMetadata()` ist ein freies Metadatenfeld, ohne vorherige JSON-Deklaration.
 {{% /notice %}}
 
+{{% notice style="tip" title="Einen eigenen Client-Bildschirm wählen: setMetadata(\"template\", ...)" %}}
+```cpp
+setMetadata("template", "focus");
+```
+Die meisten Core-Module setzen eine `"template"`-Metadata, die ihren eigenen Typ benennt (`"focus"`, `"guider"`, `"sequencer"`...). Diese Zeichenkette hat für den Server überhaupt keine Bedeutung: kein Enum, keine Registry, nichts im Backend liest oder erzwingt sie. Sie existiert nur für den Client, der sich entscheidet, `infos.template` zu prüfen und ihr einen maßgeschneiderten Bildschirm statt seines generischen zuzuordnen (siehe clientseitig [Templates: per-module-type screens with a generic fallback]({{% relref "../../dev-client/client-pattern.de.md" %}})) — ein Modul ohne `"template"`-Schlüssel, oder mit einem Wert, den kein Client erkennt, wird weiterhin korrekt über diesen generischen Bildschirm dargestellt. Wähle den Namen, der für das Modul natürlich erscheint; stimme ihn mit dem/den Client(s) ab, für den/die du wirklich einen eigenen Bildschirm willst.
+{{% /notice %}}
+
 ## Die Ereigniskette
 
 Wenn ein Client einen Wert schreibt (oder eine Aktion auslöst), ruft der Server in dieser Reihenfolge drei virtuelle Methoden auf — nie direkt, immer über einen finalen Einstiegspunkt, den der Modulentwickler niemals berührt oder überschreibt:

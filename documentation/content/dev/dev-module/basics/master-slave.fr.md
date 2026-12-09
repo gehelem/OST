@@ -74,7 +74,8 @@ void HelloMaster::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, Q
     if (ev != OST::EvType::ea || prp != "signals") return;
 
     QJsonObject o = data.toJsonValue().toObject()["e"].toObject();
-    getEltLight("etat", "etat")->setValue(OST::IntToState(o["state"].toInt()), true);
+    getEltLight("fromslave", "state")->setValue(OST::IntToState(o["state"].toInt()), true);
+    getEltString("fromslave", "description")->setValue(o["statedescription"].toString());
 }
 ```
 

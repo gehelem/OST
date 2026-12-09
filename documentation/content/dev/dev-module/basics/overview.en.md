@@ -72,6 +72,13 @@ setMetadata("thisGithash", QString::fromStdString(Version::GIT_SHA1));
 `setMetadata()` is a free-form piece of metadata, with no prior JSON declaration needed.
 {{% /notice %}}
 
+{{% notice style="tip" title="Opting into a dedicated client screen: setMetadata(\"template\", ...)" %}}
+```cpp
+setMetadata("template", "focus");
+```
+Most core modules set a `"template"` metadata key naming their own type (`"focus"`, `"guider"`, `"sequencer"`...). This string has no meaning to the server at all — there is no enum, no registry, nothing enforcing or even reading it anywhere in the backend. It only exists for whichever client chooses to look at `infos.template` and pick a purpose-built screen for it instead of its generic one (see the client-side doc's [Templates: per-module-type screens with a generic fallback]({{% relref "../../dev-client/client-pattern.en.md" %}})) — a module with no `"template"` key, or a value no client recognizes, still renders correctly through that generic screen. Pick whatever name is natural for the module; coordinate it with the client(s) you actually want to build a dedicated screen there.
+{{% /notice %}}
+
 ## The event chain
 
 When a client writes a value (or triggers an action), the server calls, in this order, three virtual methods — never directly, always through a final entry point that a module developer never touches or overrides:

@@ -14,13 +14,13 @@
 # trail (three abandoned attempts at getting a backtrace out of this
 # same sandbox).
 #
-# Inline dnf for now (no prebuilt image): the C++ compile dominates the job
-# time, the dnf layer is ~1-2 min. Bake a CI/Dockerfile.build.rpm + a matrix
-# later if pipeline time becomes a concern.
+# Prebuilt image (CI/Dockerfile.build.fedora, built by build-ci-image-fedora
+# in CI/ci-images.yml) instead of inline dnf - same reasoning as 26.04's
+# own ci-build image, now applied uniformly (issue #364).
 
 build-job-fedora:
   stage: build
-  image: fedora:latest
+  image: $CI_REGISTRY_IMAGE/ci-build:fedora
   variables:
     GIT_DEPTH: "0"      # the version string is derived from git history
     RPM_FILE_LATEST: "ostserver_latest_fc_x86_64.rpm"
@@ -55,7 +55,7 @@ build-job-fedora:
 # suspended jobs in .gitlab-ci.yml - see notes/NOTES-ci-packaging-arch-fedora.md.
 test-job-fedora:
   stage: test
-  image: fedora:latest
+  image: $CI_REGISTRY_IMAGE/ci-build:fedora
   dependencies:
     - build-job-fedora
   variables:

@@ -3,15 +3,13 @@
 # CI - Arch test job
 # Requires: PKG_FILE_LATEST artifact from build-job-arch.
 #
-# libindi (a depends of ostserver/ostserver-complete, pulled in
-# automatically by pacman -U) bundles indiserver + the stock simulator
-# drivers in the one package on Arch - no separate indi-bin-equivalent
-# needed, unlike the Debian CI image's own explicit setup.
+# Runs in $CI_REGISTRY_IMAGE/ci-build:arch (CI/Dockerfile.build.arch) -
+# libindi (bundles indiserver + the stock simulator drivers in the one
+# package on Arch) and nodejs/npm are already baked in, only the
+# package under test needs installing here (issue #364).
 #
 set -e
 
-pacman -Syu --noconfirm
-pacman -S --needed --noconfirm nodejs npm
 pacman -U --noconfirm "${PKG_FILE_LATEST}"
 
 npm install ws

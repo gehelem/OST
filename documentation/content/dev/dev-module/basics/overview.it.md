@@ -72,6 +72,13 @@ setMetadata("thisGithash", QString::fromStdString(Version::GIT_SHA1));
 `setMetadata()` è un metadato libero, senza dichiarazione JSON preliminare.
 {{% /notice %}}
 
+{{% notice style="tip" title="Scegliere una schermata client dedicata: setMetadata(\"template\", ...)" %}}
+```cpp
+setMetadata("template", "focus");
+```
+La maggior parte dei moduli del core impostano una metadata `"template"` che nomina il proprio tipo (`"focus"`, `"guider"`, `"sequencer"`...). Questa stringa non ha alcun significato per il server: nessun enum, nessun registro, niente nel backend la legge o la impone. Esiste solo per il client che decide di guardare `infos.template` e di associarle una schermata su misura invece di quella generica (vedi lato client [Templates: per-module-type screens with a generic fallback]({{% relref "../../dev-client/client-pattern.it.md" %}})) — un modulo senza chiave `"template"`, o con un valore che nessun client riconosce, continua a essere mostrato correttamente tramite quella schermata generica. Scegli il nome che ti sembra naturale per il modulo; coordinati con il/i client per cui vuoi davvero una schermata dedicata.
+{{% /notice %}}
+
 ## La catena di eventi
 
 Quando un client scrive un valore (o attiva un'azione), il server chiama, in questo ordine, tre metodi virtuali — mai direttamente, sempre tramite un punto di ingresso finale che lo sviluppatore del modulo non tocca né sovrascrive mai:

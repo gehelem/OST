@@ -84,7 +84,7 @@ void HelloIndiCapture::refreshPreview()
 `loadImageFromBlob()` fills `_image` (the module's single resident frame) and already applies the current stretch; `refreshPreview()` only has to save a jpeg to the webroot and push its URL into the `image` element. `refreshPreview()` is also called back automatically by the framework whenever the user changes `imgparms.stretch` — a module that needs this only has to write this method once.
 
 {{% notice style="warning" title="ImgStats() only gives pixel statistics, not HFR or star count" %}}
-`ImgStats()` only fills the fields of `OST::ImgData` that can be computed directly from raw pixels: `min`/`max`/`mean`/`stddev`/`median` per channel, `histogram`, dimensions. The `HFRavg`, `HFRavgDev` and `starsCount` fields do exist in the struct, but `ImgStats()` leaves them at zero.
+`ImgStats()` only fills the fields of `OST::ImgData` that can be computed directly from raw pixels: `min`/`max`/`mean`/`stddev`/`median` per channel, `histogram`, dimensions. The `HFRavg`, `HFRavgDev`, `starsCount` and solve-related fields do exist in the struct, but `ImgStats()` leaves them at zero.
 
-Any more advanced image analysis (star detection, HFR, plate solving...) is a business-specific topic, specific to each module, that falls outside this framework's scope — covering it isn't this documentation's job. For inspiration from a real implementation, see for example the core `Focus` module (`src/modules/focus/focus.cpp`), which handles this through its own instance of the `Solver` class (`libs/solver.cpp`).
+Filling them in is exactly what `findStars()`/`solveField()` are for — see [Finding stars and plate-solving]({{% relref "solving.en.md" %}}): star detection/HFR and astrometry plate solving, each handed off to `IndiModule`'s own `ostsolverhost` child process.
 {{% /notice %}}
