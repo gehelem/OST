@@ -73,7 +73,8 @@ Stacker::Stacker(QString name, QString label, QString profile, QVariantMap avail
     // once auto-stretch/levels/color balance land (display-only, see
     // notes/NOTES-backend-stacker-module.md).
     mPreProcessWorker = new IngestWorker("pre-process", mPreProcessQueue, mAlignStackQueue, this);
-    mAlignStackWorker = new StackWorker("align+stack", mAlignStackQueue, mPostProcessQueue, &mEpoch, this);
+    mAlignStackWorker = new StackWorker("align+stack", mAlignStackQueue, mPostProcessQueue, &mEpoch,
+                                         getWebroot(), getModuleName(), this);
     mPostProcessWorker = new PassthroughWorker("post-process", mPostProcessQueue, mSaveQueue, this);
     mSaveWorker = new SaveWorker("save", mSaveQueue, nullptr, this);
 

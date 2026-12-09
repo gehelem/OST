@@ -5,9 +5,10 @@
 #include <opencvframealigner.h>
 
 StackWorker::StackWorker(QString name, StackQueue *input, StackQueue *output,
-                          const std::atomic<quint64> *epoch, QObject *parent)
+                          const std::atomic<quint64> *epoch, QString webroot, QString label,
+                          QObject *parent)
     : QueueWorker(name, input, output, parent)
-    , mSepAligner(std::make_unique<SepFrameAligner>())
+    , mSepAligner(std::make_unique<SepFrameAligner>(std::move(webroot), std::move(label)))
     , mOpenCvAligner(std::make_unique<OpenCvFrameAligner>())
     , mEpoch(epoch)
 {

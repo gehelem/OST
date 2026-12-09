@@ -1,4 +1,5 @@
 #include "sepframealigner.h"
+#include <solverprofiles.h>
 #include <fitsio.h>
 #include <QEventLoop>
 #include <QTimer>
@@ -7,6 +8,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+
+using namespace SolverHostProtocol;
 
 namespace
 {
@@ -204,14 +207,26 @@ bool matchTriangles(const QList<FITSImage::Star> &frameStars, const QList<FITSIm
 
 }
 
+SepFrameAligner::SepFrameAligner(QString webroot, QString label)
+    : mWebroot(std::move(webroot)), mLabel(std::move(label))
+{
+}
+
+SolverHostClient *SepFrameAligner::solverClient() const
+{
+    if (!mSolverClient)
+        mSolverClient = std::make_unique<SolverHostClient>(mWebroot, mLabel);
+    return mSolverClient.get();
+}
+
 QList<FITSImage::Star> SepFrameAligner::detectStars(const cv::Mat &image, int maxStars) const
 {
-    // ResetSolver() on the full-resolution buffer, no pre-scaling of
-    // our own - same as focus/guider/inspector/sequencer, proven to
-    // work on real camera frames already. The Parameters tuning below
-    // (initialKeep) is the normal, sanctioned customization path -
-    // same mechanism Focus::buildStarDetectionParameters() already
-    // uses - not a second-guess of the call itself.
+    // Full-resolution buffer, no pre-scaling of our own - same as
+    // focus/guider/inspector/sequencer, proven to work on real camera
+    // frames already. The Parameters tuning below (initialKeep) is the
+    // normal, sanctioned customization path - same mechanism Focus::
+    // buildStarDetectionParameters() already uses - not a second-guess
+    // of the call itself.
     FITSImage::Statistic stats;
     stats.width = uint16_t(image.cols);
     stats.height = uint16_t(image.rows);
@@ -221,14 +236,7 @@ QList<FITSImage::Star> SepFrameAligner::detectStars(const cv::Mat &image, int ma
     stats.bytesPerPixel = sizeof(float);
     stats.dataType = TFLOAT;
 
-    Solver solver;
-    solver.ResetSolver(stats, image.data);
-
-    // Same ResetSolver()/FindStars(stellarSolverProfiles[0]) base as
-    // focus/guider/inspector/sequencer, but with Parameters::initialKeep
-    // capped - same customization mechanism Focus::
-    // buildStarDetectionParameters() already uses for its own detection
-    // tuning. initialKeep (default: effectively unlimited) is what
+    // initialKeep (default: effectively unlimited) is what
     // StellarSolver's own extraction loop uses to cap how many sources
     // get full per-star processing (HFR, deblending) - unlike keepNum,
     // which only truncates the list afterwards, once that work is
@@ -236,21 +244,58 @@ QList<FITSImage::Star> SepFrameAligner::detectStars(const cv::Mat &image, int ma
     // generous 5x margin leaves room for the odd spurious detection
     // without asking SEP to fully characterize every one of the
     // (possibly hundreds of) fainter sources a real deep frame has.
-    Parameters params = solver.stellarSolverProfiles[0];
+    Parameters params = builtInSolverProfiles()[0];
     params.initialKeep = maxStars * 5;
 
-    // FindStars() is async; this nested loop just blocks the calling
-    // (align+stack worker) thread until the signal fires, same idea as
-    // any synchronous wrapper over a Qt async API. The timeout is a
-    // safety net only - ssReadySEP() fires successSEP unconditionally,
-    // even with zero stars found, so this shouldn't normally trigger.
+    SolverHostClient *client = solverClient();
+    QString shmPath = client->writeAnalysisBuffer(image.data, pixelBufferSize(stats));
+
+    QJsonObject req;
+    req["cmd"] = "findstars";
+    req["imagePath"] = shmPath;
+    req["stats"] = statisticToJson(stats);
+    req["zones"] = 1;
+    req["params"] = parametersToJson(params);
+
+    // send() is async; this nested loop just blocks the calling
+    // (align+stack worker) thread until the reply arrives, same idea as
+    // any synchronous wrapper over a Qt async API. responded/stars are
+    // captured by reference into the callback stored inside client -
+    // safe only because the timeout branch below unconditionally
+    // releases the client (discarding the callback unfired) before
+    // returning, so it can never run after this stack frame is gone.
+    QList<FITSImage::Star> stars;
+    bool responded = false;
     QEventLoop loop;
-    QObject::connect(&solver, &Solver::successSEP, &loop, &QEventLoop::quit);
-    QTimer::singleShot(10000, &loop, &QEventLoop::quit);
-    solver.FindStars(params);
+    client->send(req, [&stars, &responded, &loop](const QJsonObject &resp)
+    {
+        if (resp["ok"].toBool())
+        {
+            for (const auto &v : resp["stars"].toArray())
+                stars.append(starFromJson(v.toObject()));
+        }
+        responded = true;
+        loop.quit();
+    });
+
+    // Safety net only, same 10s margin the old in-process version used
+    // - this child is kept warm across calls (unlike IndiModule's
+    // one-shot callers), so the normal case answers in well under a
+    // second.
+    QTimer timeoutTimer;
+    timeoutTimer.setSingleShot(true);
+    QObject::connect(&timeoutTimer, &QTimer::timeout, &loop, &QEventLoop::quit);
+    timeoutTimer.start(10000);
     loop.exec();
 
-    QList<FITSImage::Star> stars = solver.stars;
+    if (!responded)
+    {
+        // Wedged - discard the callback unfired and kill the child
+        // rather than risk it answering later into a destroyed loop;
+        // the next detectStars() call lazily respawns a fresh one.
+        client->release();
+    }
+
     std::sort(stars.begin(), stars.end(), [](const FITSImage::Star & a, const FITSImage::Star & b)
     {
         return a.flux > b.flux;
