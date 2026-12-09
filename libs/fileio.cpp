@@ -1,4 +1,5 @@
 #include "fileio.h"
+#include <new>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QtConcurrent>
@@ -14,6 +15,21 @@ fileio::~fileio()
 {
     delete[] m_ImageBuffer;
     m_ImageBuffer = nullptr;
+}
+
+// Pixel buffers use 4 bytes for 32-bit images, but for cfitsio TULONG/TLONG
+// mean 8-byte long on 64-bit systems. Use the 4-byte types for cfitsio I/O.
+static int cfitsioBufferType(int dataType)
+{
+    switch (dataType)
+    {
+        case TULONG:
+            return TUINT;
+        case TLONG:
+            return TINT;
+        default:
+            return dataType;
+    }
 }
 
 void fileio::deleteImageBuffer()
@@ -151,17 +167,18 @@ bool fileio::loadFits(QString fileName, bool solveOptionsFromHeader)
 
     m_ImageBufferSize = stats.samples_per_channel * stats.channels * static_cast<uint16_t>(stats.bytesPerPixel);
     deleteImageBuffer();
-    m_ImageBuffer = new uint8_t[m_ImageBufferSize];
+    m_ImageBuffer = new (std::nothrow) uint8_t[m_ImageBufferSize];
     if (m_ImageBuffer == nullptr)
     {
         logIssue(QString("FITSData: Not enough memory for image_buffer channel. Requested: %1 bytes ").arg(m_ImageBufferSize));
+        m_ImageBufferSize = 0;
         fits_close_file(fptr, &status);
         return false;
     }
 
     long nelements = stats.samples_per_channel * stats.channels;
 
-    if (fits_read_img(fptr, static_cast<uint16_t>(stats.dataType), 1, nelements, nullptr, m_ImageBuffer, &anynullptr, &status))
+    if (fits_read_img(fptr, cfitsioBufferType(stats.dataType), 1, nelements, nullptr, m_ImageBuffer, &anynullptr, &status))
     {
         logIssue("Error reading image.");
         fits_close_file(fptr, &status);
@@ -183,6 +200,13 @@ bool fileio::loadFits(QString fileName, bool solveOptionsFromHeader)
     {
         if (bayered)
             debayer();
+        // Debayer allocation failure leaves no buffer
+        if (m_ImageBuffer == nullptr)
+        {
+            logIssue("Not enough memory to debayer image.");
+            fits_close_file(fptr, &status);
+            return false;
+        }
 
         if (solveOptionsFromHeader)
             getSolverOptionsFromFITS();
@@ -269,10 +293,11 @@ bool fileio::loadOtherFormat(QString fileName)
     stats.samples_per_channel = stats.width * stats.height;
     m_ImageBufferSize = stats.samples_per_channel * stats.channels * static_cast<uint16_t>(stats.bytesPerPixel);
     deleteImageBuffer();
-    m_ImageBuffer = new uint8_t[m_ImageBufferSize];
+    m_ImageBuffer = new (std::nothrow) uint8_t[m_ImageBufferSize];
     if (m_ImageBuffer == nullptr)
     {
         logIssue(QString("FITSData: Not enough memory for image_buffer channel. Requested: %1 bytes ").arg(m_ImageBufferSize));
+        m_ImageBufferSize = 0;
         return false;
     }
 
@@ -391,17 +416,18 @@ bool fileio::loadBlob(INDI::PropertyBlob pblob, int histoSize, int i, bool justL
 
     m_ImageBufferSize = stats.samples_per_channel * stats.channels * static_cast<uint16_t>(stats.bytesPerPixel);
     deleteImageBuffer();
-    m_ImageBuffer = new uint8_t[m_ImageBufferSize];
+    m_ImageBuffer = new (std::nothrow) uint8_t[m_ImageBufferSize];
     if (m_ImageBuffer == nullptr)
     {
         logIssue(QString("FITSData: Not enough memory for image_buffer channel. Requested: %1 bytes ").arg(m_ImageBufferSize));
+        m_ImageBufferSize = 0;
         fits_close_file(fptr, &status);
         return false;
     }
 
     long nelements = stats.samples_per_channel * stats.channels;
 
-    if (fits_read_img(fptr, static_cast<uint16_t>(stats.dataType), 1, nelements, nullptr, m_ImageBuffer, &anynullptr, &status))
+    if (fits_read_img(fptr, cfitsioBufferType(stats.dataType), 1, nelements, nullptr, m_ImageBuffer, &anynullptr, &status))
     {
         logIssue("Error reading image.");
         fits_close_file(fptr, &status);
@@ -413,6 +439,13 @@ bool fileio::loadBlob(INDI::PropertyBlob pblob, int histoSize, int i, bool justL
 
         parseHeader();
         if(checkDebayer()) debayer();
+        // Debayer allocation failure leaves no buffer
+        if (m_ImageBuffer == nullptr)
+        {
+            logIssue("Not enough memory to debayer image.");
+            fits_close_file(fptr, &status);
+            return false;
+        }
         CalcStats(histoSize);
     }
 
@@ -489,7 +522,7 @@ bool fileio::debayer_8bit()
     dc1394error_t error_code;
 
     uint32_t rgb_size = stats.samples_per_channel * 3 * stats.bytesPerPixel;
-    auto * destinationBuffer = new uint8_t[rgb_size];
+    auto * destinationBuffer = new (std::nothrow) uint8_t[rgb_size];
 
     auto * bayer_source_buffer      = reinterpret_cast<uint8_t *>(m_ImageBuffer);
     auto * bayer_destination_buffer = reinterpret_cast<uint8_t *>(destinationBuffer);
@@ -528,11 +561,12 @@ bool fileio::debayer_8bit()
 
     if (m_ImageBufferSize != rgb_size)
     {
-        delete[] m_ImageBuffer;
-        m_ImageBuffer = new uint8_t[rgb_size];
+        deleteImageBuffer();
+        m_ImageBuffer = new (std::nothrow) uint8_t[rgb_size];
 
         if (m_ImageBuffer == nullptr)
         {
+            m_ImageBufferSize = 0;
             delete[] destinationBuffer;
             logIssue("Unable to allocate memory for temporary bayer buffer.");
             return false;
@@ -570,7 +604,7 @@ bool fileio::debayer_16bit()
     dc1394error_t error_code;
 
     uint32_t rgb_size = stats.samples_per_channel * 3 * stats.bytesPerPixel;
-    auto * destinationBuffer = new uint8_t[rgb_size];
+    auto * destinationBuffer = new (std::nothrow) uint8_t[rgb_size];
 
     auto * bayer_source_buffer      = reinterpret_cast<uint16_t *>(m_ImageBuffer);
     auto * bayer_destination_buffer = reinterpret_cast<uint16_t *>(destinationBuffer);
@@ -610,10 +644,11 @@ bool fileio::debayer_16bit()
     if (m_ImageBufferSize != rgb_size)
     {
         deleteImageBuffer();
-        m_ImageBuffer = new uint8_t[rgb_size];
+        m_ImageBuffer = new (std::nothrow) uint8_t[rgb_size];
 
         if (m_ImageBuffer == nullptr)
         {
+            m_ImageBufferSize = 0;
             delete[] destinationBuffer;
             logIssue("Unable to allocate memory for temporary bayer buffer.");
             return false;
@@ -1047,7 +1082,7 @@ bool fileio::saveAsFITS(QString fileName, FITSImage::Statistic &imageStats, uint
     }
 
     /* Write Data */
-    if (fits_write_img(fptr, imageStats.dataType, 1, nelements, const_cast<void *>(reinterpret_cast<const void *>(imageBuffer)),
+    if (fits_write_img(fptr, cfitsioBufferType(imageStats.dataType), 1, nelements, const_cast<void *>(reinterpret_cast<const void *>(imageBuffer)),
                        &status))
     {
         fits_report_error(stderr, status);

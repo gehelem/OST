@@ -19,7 +19,7 @@
 # actually works (-std=gnu17, see gsc/arch/PKGBUILD's own comment).
 
 build-job-gsc-arch:
-  stage: build
+  stage: assets
   image: archlinux:latest
   rules:
     - if: '$BUILD_GSC_PACKAGES == "true"'
@@ -31,7 +31,7 @@ build-job-gsc-arch:
     expire_in: never
 
 build-job-gsc-fedora:
-  stage: build
+  stage: assets
   image: fedora:latest
   rules:
     - if: '$BUILD_GSC_PACKAGES == "true"'

@@ -433,7 +433,16 @@ void Dummy::newBLOB(INDI::PropertyBlob pblob)
 
 
         _image = QSharedPointer<fileio>::create();
-        _image->loadBlob(pblob, 0);
+        if (!_image->loadBlob(pblob, 0))
+        {
+            logWarning("Unable to load image from %1", {QString(pblob.getDeviceName())});
+            invokeOnMainThread([this]()
+            {
+                getProperty("actions2")->setState(OST::Ok, true);
+                getProperty("testimage")->push();
+            });
+            return;
+        }
 
         // Issue #294 - fire-and-forget: this write doesn't gate anything
         // below, deferred onto the main thread like the final write.

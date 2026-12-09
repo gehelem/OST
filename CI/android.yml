@@ -12,7 +12,7 @@
 # own CI already made (sideload-only build, not a Play Store release).
 
 build-job-android:
-  stage: build
+  stage: assets
   variables:
     APK_FILE_TAG: "ostcore_${CI_COMMIT_TAG}.apk"
   # Node + JDK + Android SDK/build-tools all in one, the common choice for

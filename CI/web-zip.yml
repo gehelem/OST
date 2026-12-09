@@ -8,7 +8,7 @@
 # other build job here.
 
 build-web-zip:
-  stage: build
+  stage: assets
   image: node:20
   variables:
     WWW_ZIP_LATEST: "ostcore_latest_www.zip"
