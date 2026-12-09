@@ -2,7 +2,6 @@
 #define FOCUS_MODULE_h_
 #include <indimodule.h>
 #include <fileio.h>
-#include <solver.h>
 #include <imagequality.h>
 #include <QScxmlStateMachine>
 

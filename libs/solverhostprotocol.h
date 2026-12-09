@@ -10,9 +10,16 @@
 //
 // Reuses StellarSolver's own structs (FITSImage::Statistic/Star/Solution,
 // SSolver::Parameters) as the API's logical contract instead of inventing
-// new DTOs - Parameters in particular serializes through its own
-// convertToMap()/convertFromMap() (exported by libstellarsolver6.so)
-// instead of a hand-written field list.
+// new DTOs - all of them are plain, header-only structs (every field has
+// its own in-class default, no out-of-line method needed to read/write
+// them), which is why this shared header - included by both sides of the
+// IPC boundary, i.e. every module process via indimodule.h, not just
+// solverhost.cpp - can keep using their real types without pulling
+// libstellarsolver6.so itself into every module (issue #259). Parameters
+// used to serialize through its own convertToMap()/convertFromMap()
+// (real, out-of-line class methods) - parametersToJson()/
+// parametersFromJson() below do that field-by-field by hand instead, so
+// this header has no out-of-line StellarSolver call left at all.
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -107,12 +114,92 @@ inline qint64 pixelBufferSize(const FITSImage::Statistic &s)
 
 inline QJsonObject parametersToJson(const SSolver::Parameters &p)
 {
-    return QJsonObject::fromVariantMap(SSolver::Parameters::convertToMap(p));
+    QJsonObject o;
+    o["listName"] = p.listName;
+    o["description"] = p.description;
+    o["apertureShape"] = static_cast<int>(p.apertureShape);
+    o["kron_fact"] = p.kron_fact;
+    o["subpix"] = p.subpix;
+    o["r_min"] = p.r_min;
+    o["inflags"] = p.inflags;
+    o["magzero"] = p.magzero;
+    o["minarea"] = p.minarea;
+    o["deblend_thresh"] = p.deblend_thresh;
+    o["deblend_contrast"] = p.deblend_contrast;
+    o["clean"] = p.clean;
+    o["clean_param"] = p.clean_param;
+    o["convFilterType"] = static_cast<int>(p.convFilterType);
+    o["fwhm"] = p.fwhm;
+    o["partition"] = p.partition;
+    o["threshold_offset"] = p.threshold_offset;
+    o["threshold_bg_multiple"] = p.threshold_bg_multiple;
+    o["maxSize"] = p.maxSize;
+    o["minSize"] = p.minSize;
+    o["maxEllipse"] = p.maxEllipse;
+    o["initialKeep"] = p.initialKeep;
+    o["keepNum"] = p.keepNum;
+    o["removeBrightest"] = p.removeBrightest;
+    o["removeDimmest"] = p.removeDimmest;
+    o["saturationLimit"] = p.saturationLimit;
+    o["multiAlgorithm"] = static_cast<int>(p.multiAlgorithm);
+    o["inParallel"] = p.inParallel;
+    o["solverTimeLimit"] = p.solverTimeLimit;
+    o["minwidth"] = p.minwidth;
+    o["maxwidth"] = p.maxwidth;
+    o["resort"] = p.resort;
+    o["autoDownsample"] = p.autoDownsample;
+    o["downsample"] = p.downsample;
+    o["search_parity"] = p.search_parity;
+    o["search_radius"] = p.search_radius;
+    o["logratio_tosolve"] = p.logratio_tosolve;
+    o["logratio_tokeep"] = p.logratio_tokeep;
+    o["logratio_totune"] = p.logratio_totune;
+    return o;
 }
 
 inline SSolver::Parameters parametersFromJson(const QJsonObject &o)
 {
-    return SSolver::Parameters::convertFromMap(o.toVariantMap());
+    SSolver::Parameters p;
+    p.listName = o["listName"].toString();
+    p.description = o["description"].toString();
+    p.apertureShape = static_cast<SSolver::Shape>(o["apertureShape"].toInt());
+    p.kron_fact = o["kron_fact"].toDouble();
+    p.subpix = o["subpix"].toInt();
+    p.r_min = o["r_min"].toDouble();
+    p.inflags = static_cast<short>(o["inflags"].toInt());
+    p.magzero = o["magzero"].toDouble();
+    p.minarea = o["minarea"].toDouble();
+    p.deblend_thresh = o["deblend_thresh"].toInt();
+    p.deblend_contrast = o["deblend_contrast"].toDouble();
+    p.clean = o["clean"].toInt();
+    p.clean_param = o["clean_param"].toDouble();
+    p.convFilterType = static_cast<SSolver::ConvFilterType>(o["convFilterType"].toInt());
+    p.fwhm = o["fwhm"].toDouble();
+    p.partition = o["partition"].toBool();
+    p.threshold_offset = o["threshold_offset"].toDouble();
+    p.threshold_bg_multiple = o["threshold_bg_multiple"].toDouble();
+    p.maxSize = o["maxSize"].toDouble();
+    p.minSize = o["minSize"].toDouble();
+    p.maxEllipse = o["maxEllipse"].toDouble();
+    p.initialKeep = o["initialKeep"].toInt();
+    p.keepNum = o["keepNum"].toInt();
+    p.removeBrightest = o["removeBrightest"].toDouble();
+    p.removeDimmest = o["removeDimmest"].toDouble();
+    p.saturationLimit = o["saturationLimit"].toDouble();
+    p.multiAlgorithm = static_cast<SSolver::MultiAlgo>(o["multiAlgorithm"].toInt());
+    p.inParallel = o["inParallel"].toBool();
+    p.solverTimeLimit = o["solverTimeLimit"].toInt();
+    p.minwidth = o["minwidth"].toDouble();
+    p.maxwidth = o["maxwidth"].toDouble();
+    p.resort = o["resort"].toBool();
+    p.autoDownsample = o["autoDownsample"].toBool();
+    p.downsample = o["downsample"].toInt();
+    p.search_parity = o["search_parity"].toInt();
+    p.search_radius = o["search_radius"].toDouble();
+    p.logratio_tosolve = o["logratio_tosolve"].toDouble();
+    p.logratio_tokeep = o["logratio_tokeep"].toDouble();
+    p.logratio_totune = o["logratio_totune"].toDouble();
+    return p;
 }
 
 inline QJsonObject starToJson(const FITSImage::Star &s)

@@ -495,17 +495,6 @@ void Dummy::updateProperty(INDI::Property property)
     }
 }
 
-void Dummy::OnSucessSEP()
-{
-    getProperty("actions2")->setState(OST::Ok, true);
-    OST::ImgData dta = getEltImg("testimage", "image1")->value();
-    dta.HFRavg = _solver.HFRavg;
-    dta.starsCount = _solver.stars.size();
-    getEltImg("testimage", "image1")->setValue(dta, true);
-    disconnect(&_solver, &Solver::successSEP, this, &Dummy::OnSucessSEP);
-    disconnect(&_solver, &Solver::solverLog, this, &Dummy::OnSolverLog);
-
-}
 void Dummy::OnNewImage()
 {
     logDebug("New image");
@@ -533,42 +522,6 @@ void Dummy::OnNewImage()
     }
 }
 
-void Dummy::OnSolveFinished()
-{
-    logInfo("Solver finished");
-}
-void Dummy::OnSucessSolve()
-{
-    logInfo("Solver sucess");
-
-    if (_solver.stellarSolver.failed())
-    {
-        logWarning("Solver failed");
-        getProperty("actions2")->setState(OST::Error, true);
-        OST::ImgData dta = getEltImg("testimage", "image1")->value();
-        dta.isSolved = false;
-        dta.solverRA = 0;
-        dta.solverDE = 0;
-        getEltImg("testimage", "image1")->setValue(dta, true);
-    }
-    else
-    {
-        getProperty("actions2")->setState(OST::Ok, true);
-        OST::ImgData dta = getEltImg("testimage", "image1")->value();
-        dta.isSolved = true;
-        dta.solverRA = _solver.stellarSolver.getSolution().ra;
-        dta.solverDE = _solver.stellarSolver.getSolution().dec;
-        getEltImg("testimage", "image1")->setValue(dta, true);
-    }
-    disconnect(&_solver, &Solver::successSolve, this, &Dummy::OnSucessSolve);
-    disconnect(&_solver, &Solver::solverLog, this, &Dummy::OnSolverLog);
-
-}
-void Dummy::OnSolverLog(QString text)
-{
-    //sendMessage(text);
-    qDebug() << text;
-}
 void Dummy::updateSearchList(void)
 {
     QString s = getString("search", "search");

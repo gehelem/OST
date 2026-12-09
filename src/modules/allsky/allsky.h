@@ -2,7 +2,6 @@
 #define ALLSKY_MODULE_h_
 #include <indimodule.h>
 #include <fileio.h>
-#include <solver.h>
 
 
 #if defined(ALLSKY_MODULE)
@@ -43,7 +42,6 @@ class MODULE_INIT Allsky : public IndiModule
 
         QImage mImageStacked;
         bool mFirstStack = true;
-        Solver mSolver;
         FITSImage::Statistic mStats;
         long mIndex;
         QProcess *mProcess;

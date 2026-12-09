@@ -25,6 +25,7 @@
 
 #include "guider.h"
 #include "version.cc"
+#include <solverprofiles.h>
 #include <QRandomGenerator>
 #include <QPainter>
 
@@ -2001,7 +2002,7 @@ void Guider::SMFindStars()
     armWatchdog();   // waiting for the SEP extraction to finish
     findStars([this]()
     {
-        return StellarSolver::getBuiltInProfiles()[0];
+        return builtInSolverProfiles()[0];
     });
 }
 

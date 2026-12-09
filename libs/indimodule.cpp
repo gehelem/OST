@@ -75,10 +75,6 @@ IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap
     mCaptureTimeoutTimer->setSingleShot(true);
     connect(mCaptureTimeoutTimer, &QTimer::timeout, this, &IndiModule::onCaptureTimeout);
 
-    mSolverTimeoutTimer = new QTimer(this);
-    mSolverTimeoutTimer->setSingleShot(true);
-    connect(mSolverTimeoutTimer, &QTimer::timeout, this, &IndiModule::onSolverTimeout);
-
     setMetadata("baseindiGithash", QString::fromStdString(Version::GIT_SHA1));
     setMetadata("baseindiGitdate", QString::fromStdString(Version::GIT_DATE));
     setMetadata("baseindiGitmessage", QString::fromStdString(Version::GIT_COMMIT_SUBJECT));
@@ -2016,163 +2012,22 @@ bool IndiModule::loadImageFromFits(const QString &path, const std::function<void
 
 using namespace SolverHostProtocol;
 
-QProcess *IndiModule::ensureSolverProcess()
+SolverHostClient *IndiModule::solverClient()
 {
-    if (mSolverProc)
-        return mSolverProc;
-
-    // findStars()/solveField() can call this from a thread other than
-    // this module's own (same reasoning as mSolverTimeoutTimer's own
-    // comment) - QProcess is a QObject parented to `this`, so creating it
-    // from the wrong thread hits Qt's own parent/child thread-affinity
-    // check ("Cannot create children for a parent that is in a different
-    // thread"). Bounced onto this module's own thread and blocked on,
-    // rather than just the timer-arming call as before - the caller needs
-    // the real pointer back immediately to write the request to it.
-    if (QThread::currentThread() != thread())
-    {
-        QProcess *result = nullptr;
-        QMetaObject::invokeMethod(this, [this, &result]() { result = ensureSolverProcess(); }, Qt::BlockingQueuedConnection);
-        return result;
-    }
-
-    mSolverProc = new QProcess(this);
-    mSolverProc->setProcessChannelMode(QProcess::SeparateChannels);
-#ifdef Q_OS_UNIX
-    // setChildProcessModifier() (Qt 6.0, Unix-only - not the newer Qt 6.6
-    // setUnixProcessParameters()/CloseFileDescriptors) runs between
-    // fork() and exec(), async-signal-safe calls only. Marking every
-    // descriptor above stderr close-on-exec here, parent-side, closes a
-    // gap solverhost.cpp's own startup cleanup cannot: nothing in the
-    // child - not the dynamic loader, not Qt's static initializers, not
-    // a crash before main() even runs - ever sees the server's sockets.
-    // solverhost.cpp's own cleanup stays as a second guard.
-    mSolverProc->setChildProcessModifier([]()
-    {
-#ifdef CLOSE_RANGE_CLOEXEC
-        if (::close_range(3, ~0U, CLOSE_RANGE_CLOEXEC) == 0)
-            return;
-#endif
-        const long maxFd = ::sysconf(_SC_OPEN_MAX);
-        for (long fd = 3; fd < maxFd; ++fd)
-            ::fcntl(int(fd), F_SETFD, FD_CLOEXEC);
-    });
-#endif
-    connect(mSolverProc, &QProcess::readyReadStandardOutput, this, &IndiModule::onSolverProcessOutput);
-    // A crash (or kill from outside releaseSolver(), e.g. an OOM kill)
-    // must not leave a caller waiting forever for a signal that will
-    // never come - same spirit as issue #276's capture-timeout watchdog.
-    connect(mSolverProc, &QProcess::finished, this,
-            [this](int, QProcess::ExitStatus status)
-    {
-        // Any exit (crash or clean) while a request is still in flight
-        // means that request's response will never arrive - the process
-        // is gone either way, so the two cases get the same handling,
-        // only the message differs.
-        if (mPendingSolverCallback)
-        {
-            mSolverTimeoutTimer->stop();
-            auto cb = mPendingSolverCallback;
-            mPendingSolverCallback = nullptr;
-            QJsonObject err;
-            err["ok"] = false;
-            err["error"] = status == QProcess::CrashExit ? "solver process crashed" : "solver process exited unexpectedly";
-            cb(err);
-        }
-        // This handler only ever runs for a death releaseSolver() did not
-        // cause (it disconnects this very signal first) - mSolverProc
-        // must not keep pointing at an already-dead process, or the next
-        // ensureSolverProcess() call would hand callers a QProcess that
-        // can never respond again instead of spawning a fresh one.
-        // cb() may call releaseSolver(), which already deletes the process
-        if (mSolverProc)
-        {
-            mSolverProc->deleteLater();
-            mSolverProc = nullptr;
-        }
-    });
-    QString logPath = getWebroot() + "/" + getModuleName() + "_solver.log";
-    mSolverProc->start(QCoreApplication::applicationDirPath() + "/ostsolverhost",
-                        QStringList() << "--logfile=" + logPath);
-    mSolverProc->waitForStarted(5000);
-    return mSolverProc;
-}
-
-QString IndiModule::writeAnalysisBuffer(const uint8_t *buffer, qint64 size)
-{
-    QString path = QString("/dev/shm/ostsolver-%1-%2.raw").arg(getModuleName()).arg(QCoreApplication::applicationPid());
-    QFile f(path);
-    f.open(QIODevice::WriteOnly);
-    f.write(reinterpret_cast<const char *>(buffer), size);
-    return path;
-}
-
-void IndiModule::onSolverProcessOutput()
-{
-    QProcess *proc = qobject_cast<QProcess *>(sender());
-    if (!proc)
-        return;
-    mSolverRecvBuf += proc->readAllStandardOutput();
-    int nl;
-    while ((nl = mSolverRecvBuf.indexOf('\n')) >= 0)
-    {
-        QByteArray line = mSolverRecvBuf.left(nl);
-        mSolverRecvBuf.remove(0, nl + 1);
-        if (line.trimmed().isEmpty())
-            continue;
-        QJsonObject obj = QJsonDocument::fromJson(line).object();
-        if (obj.contains("hello"))
-        {
-            // Sent once, right after spawn - see solverhost.cpp's own
-            // main(). A mismatch means this binary and the child's are
-            // from different builds (a partial upgrade, or a stale
-            // ostsolverhost left in the install directory) - refuse it
-            // outright instead of risking JSON both sides parse but
-            // interpret differently.
-            int ver = obj["version"].toInt(-1);
-            if (ver != SolverHostProtocol::kProtocolVersion)
-            {
-                logWarning(QString("Solver process protocol version mismatch (got %1, expected %2) - killing it")
-                           .arg(ver).arg(SolverHostProtocol::kProtocolVersion));
-                if (mPendingSolverCallback)
-                {
-                    mSolverTimeoutTimer->stop();
-                    auto cb = mPendingSolverCallback;
-                    mPendingSolverCallback = nullptr;
-                    QJsonObject err;
-                    err["ok"] = false;
-                    err["error"] = "solver protocol version mismatch";
-                    cb(err);
-                }
-                releaseSolver();
-            }
-            continue;
-        }
-        if (!mPendingSolverCallback)
-            continue;
-        if (obj["id"].toInt(-1) != mPendingSolverRequestId)
-        {
-            logWarning(QString("Ignoring unexpected solver output (request id mismatch): %1")
-                       .arg(QString::fromUtf8(line.left(200))));
-            continue;
-        }
-        mSolverTimeoutTimer->stop();
-        auto cb = mPendingSolverCallback;
-        mPendingSolverCallback = nullptr;
-        cb(obj);
-    }
+    if (!mSolverClient)
+        mSolverClient = new SolverHostClient(getWebroot(), getModuleName(), this);
+    return mSolverClient;
 }
 
 bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int zones)
 {
     // Can be reached from a thread other than this module's own (e.g. a
     // BLOB arriving while a loop measures frames one after another, or a
-    // state machine step off an INDI property update) - proc->write()
-    // below touches the QProcess's own QSocketNotifiers, which (like the
-    // QObject-creation issue ensureSolverProcess() itself already guards
-    // against) only ever work from the object's own thread. The whole
-    // body is bounced in one go rather than just that one call, since
-    // callers (polar.cpp/sequencer.cpp) need the real return value back
+    // state machine step off an INDI property update) - solverClient()'s
+    // own send() bounces itself cross-thread, but mAnalysisImage/currentImage()
+    // below are this module's own model state, so the whole body is
+    // bounced in one go rather than just the IPC call, since callers
+    // (polar.cpp/sequencer.cpp) need the real return value back
     // synchronously too.
     if (QThread::currentThread() != thread())
     {
@@ -2186,23 +2041,19 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
     if (!mAnalysisImage)
         return false;
 
-    QProcess *proc = ensureSolverProcess();
+    SolverHostClient *client = solverClient();
     FITSImage::Statistic stats = mAnalysisImage->getStats();
-    QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
-    mPendingShmPath = shmPath;
-    mPendingSolverRequestId = ++mNextSolverRequestId;
+    QString shmPath = client->writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
 
     QJsonObject req;
     req["cmd"] = "findstars";
-    req["id"] = mPendingSolverRequestId;
     req["imagePath"] = shmPath;
     req["stats"] = statisticToJson(stats);
     req["zones"] = zones;
     req["params"] = parametersToJson(buildParams());
 
-    mPendingSolverCallback = [this, shmPath](const QJsonObject &resp)
+    client->send(req, [this](const QJsonObject &resp)
     {
-        QFile::remove(shmPath);
         if (resp["ok"].toBool())
         {
             _solver.stars.clear();
@@ -2253,16 +2104,11 @@ bool IndiModule::findStars(const std::function<Parameters()> &buildParams, int z
         // running it out-of-process (issue #277) is that nothing stays
         // resident between uses; leaving it alive "for reuse" would also
         // mean a later rebuilt binary never takes effect until something
-        // happens to call releaseSolver() some other way (confirmed live:
-        // a rebuilt ostsolverhost kept being ignored by an already-running
+        // happens to release it some other way (confirmed live: a
+        // rebuilt ostsolverhost kept being ignored by an already-running
         // child that a prior call had left alive).
         releaseSolver();
-    };
-
-    proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
-    // Already on this module's own thread at this point (the bounce at
-    // the top of this function guarantees it) - a direct call.
-    mSolverTimeoutTimer->start(kParentSolverTimeoutMs);
+    });
     return true;
 }
 
@@ -2282,17 +2128,14 @@ bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildReque
     if (!mAnalysisImage)
         return false;
 
-    QProcess *proc = ensureSolverProcess();
+    SolverHostClient *client = solverClient();
     FITSImage::Statistic stats = mAnalysisImage->getStats();
-    QString shmPath = writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
-    mPendingShmPath = shmPath;
-    mPendingSolverRequestId = ++mNextSolverRequestId;
+    QString shmPath = client->writeAnalysisBuffer(mAnalysisImage->getImageBuffer(), pixelBufferSize(stats));
 
     SolveFieldRequest sreq = buildRequest();
 
     QJsonObject req;
     req["cmd"] = "solvefield";
-    req["id"] = mPendingSolverRequestId;
     req["imagePath"] = shmPath;
     req["stats"] = statisticToJson(stats);
     req["params"] = parametersToJson(sreq.params);
@@ -2315,9 +2158,8 @@ bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildReque
         req["searchDecDeg"] = sreq.searchDecDeg;
     }
 
-    mPendingSolverCallback = [this, shmPath](const QJsonObject &resp)
+    client->send(req, [this](const QJsonObject &resp)
     {
-        QFile::remove(shmPath);
         if (resp["ok"].toBool())
         {
             _solver.solution = solutionFromJson(resp["solution"].toObject());
@@ -2330,63 +2172,14 @@ bool IndiModule::solveField(const std::function<SolveFieldRequest()> &buildReque
         // See findStars()'s own comment - kill right after this one job,
         // never left alive "for reuse".
         releaseSolver();
-    };
-
-    proc->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + "\n");
-    // Already on this module's own thread at this point (the bounce at
-    // the top of this function guarantees it) - a direct call.
-    mSolverTimeoutTimer->start(kParentSolverTimeoutMs);
+    });
     return true;
-}
-
-void IndiModule::onSolverTimeout()
-{
-    if (!mPendingSolverCallback)
-        return;
-    auto cb = mPendingSolverCallback;
-    mPendingSolverCallback = nullptr;
-    QJsonObject err;
-    err["ok"] = false;
-    err["error"] = "solver process unresponsive";
-    cb(err);
-    releaseSolver();
 }
 
 void IndiModule::releaseSolver()
 {
-    mSolverTimeoutTimer->stop();
-    if (!mSolverProc)
-        return;
-    // Disconnect first: readyReadStandardOutput/finished could otherwise
-    // still fire once more (any already-queued event) with mSolverProc
-    // already nulled out below - confirmed worth guarding explicitly
-    // after tonight's earlier crash from a related ordering mistake.
-    disconnect(mSolverProc, nullptr, this, nullptr);
-    // Only reached with mPendingSolverCallback still set when it was
-    // discarded unfired (an abort) - every path that actually invokes it
-    // already deletes mPendingShmPath's file itself.
-    if (mPendingSolverCallback && !mPendingShmPath.isEmpty())
-        QFile::remove(mPendingShmPath);
-    mPendingSolverCallback = nullptr;
-    QProcess *proc = mSolverProc;
-    mSolverProc = nullptr;
-    // kill() is async and the child is normally still alive here (blocked
-    // reading its next stdin command) - deleting proc right away raced its
-    // actual exit (confirmed live: QProcess: Destroyed while process is
-    // still running). Deleting from the process's own finished() instead
-    // guarantees it is really gone; a crashed child is already
-    // NotRunning by the time releaseSolver() runs (via the finished
-    // handler in ensureSolverProcess()), so finished() would never fire
-    // again - delete it directly in that case instead.
-    if (proc->state() == QProcess::NotRunning)
-    {
-        proc->deleteLater();
-    }
-    else
-    {
-        connect(proc, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), proc, &QObject::deleteLater);
-        proc->kill();
-    }
+    if (mSolverClient)
+        mSolverClient->release();
 }
 
 bool IndiModule::giveMeAnImage()

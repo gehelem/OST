@@ -2,7 +2,6 @@
 #define DUMMY_MODULE_h_
 #include <indimodule.h>
 #include <fileio.h>
-#include <solver.h>
 
 #if defined(DUMMY_MODULE)
 #  define MODULE_INIT Q_DECL_EXPORT
@@ -25,10 +24,6 @@ class MODULE_INIT Dummy : public IndiModule
 
 
     public slots:
-        void OnSucessSEP();
-        void OnSucessSolve();
-        void OnSolveFinished();
-        void OnSolverLog(QString text);
         void OnNewImage();
     private:
         void newBLOB(INDI::PropertyBlob pblob);
@@ -36,7 +31,6 @@ class MODULE_INIT Dummy : public IndiModule
 
         QString _camera;
         QSharedPointer<fileio> _image;
-        Solver _solver;
         FITSImage::Statistic stats;
         void updateProperty(INDI::Property property) override;
         void updateSearchList(void);

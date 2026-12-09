@@ -2,7 +2,6 @@
 #define POLAR_MODULE_h_
 #include <indimodule.h>
 #include <fileio.h>
-#include <solver.h>
 
 #if defined(POLAR_MODULE)
 #  define MODULE_INIT Q_DECL_EXPORT
