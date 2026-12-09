@@ -604,7 +604,7 @@ bool Navigator::switchFilterIfNeeded()
 
     mWaitingFilter = true;
     logInfo("Switching to filter %1 before solving", {getEltInt("filter", "index")->getLov().value(targetIndex)});
-    sendModNewNumber(filterDevice, "FILTER_SLOT", "FILTER_SLOT_VALUE", targetIndex);
+    moveFilter(targetIndex); // already confirmed valid/different above (issue #362)
     return true;
 }
 void Navigator::doCapture()
@@ -1234,19 +1234,11 @@ void Navigator::refreshFilterLov()
         // as sequencer.cpp's own refreshFilterLov()).
         getEltInt("filter", "index")->lovClear();
 
-        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-        if (!dp.isValid())
-            return;
-
-        INDI::PropertyText txt = dp.getText("FILTER_NAME");
-        if (!txt.isValid())
-            return;
-
-        for (unsigned int i = 0; i < txt.count(); i++)
-        {
-            // INDI FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's
-            // i-th (0-based) text element.
-            getEltInt("filter", "index")->lovAdd((int)(i + 1), txt[i].getText());
-        }
+        // filterWheelLov() (issue #362) does the FILTER_NAME parsing
+        // centrally - shared with giveMeAFilterWheel()'s own FILTER_SLOT
+        // mirror.
+        QMap<int, QString> lov = filterWheelLov();
+        for (auto it = lov.constBegin(); it != lov.constEnd(); ++it)
+            getEltInt("filter", "index")->lovAdd(it.key(), it.value());
     });
 }

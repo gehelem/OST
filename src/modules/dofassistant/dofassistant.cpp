@@ -598,7 +598,7 @@ void Dofassistant::requestFilter(int slot, std::function<void()> onReady)
         onReady();
         return;
     }
-    if (!getEltInt("liveflatsequence", "filter")->getLov().contains(slot))
+    if (!filterWheelLov().contains(slot))
     {
         // Stale slot (wheel now reports fewer filters than when the grid
         // line was created) - skip the filter change rather than send a
@@ -612,7 +612,7 @@ void Dofassistant::requestFilter(int slot, std::function<void()> onReady)
     mWaitingFilter = true;
     mFilterReadyCallback = onReady;
     setStateEvent(OST::Busy, "filter", "waitfilter", "Waiting for filter wheel");
-    sendModNewNumber(filterDevice, "FILTER_SLOT", "FILTER_SLOT_VALUE", slot);
+    moveFilter(slot); // filterWheelLov() already confirmed slot is valid (issue #362)
 }
 
 void Dofassistant::refreshFilterLov()
@@ -630,17 +630,12 @@ void Dofassistant::refreshFilterLov()
         // on the read-only "liveflatsequence" grid.
         getEltInt("liveflatsequence", "filter")->lovClear();
 
-        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-        if (!dp.isValid())
-            return;
-
-        INDI::PropertyText txt = dp.getText("FILTER_NAME");
-        if (!txt.isValid())
-            return;
-
-        // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
-        for (int i = 0; i < txt.count(); i++)
-            getEltInt("liveflatsequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+        // filterWheelLov() (issue #362) does the FILTER_NAME parsing
+        // centrally - shared with giveMeAFilterWheel()'s own FILTER_SLOT
+        // mirror.
+        QMap<int, QString> lov = filterWheelLov();
+        for (auto it = lov.constBegin(); it != lov.constEnd(); ++it)
+            getEltInt("liveflatsequence", "filter")->lovAdd(it.key(), it.value());
     });
 }
 
@@ -668,20 +663,15 @@ void Dofassistant::refreshFlatFilterSwitches()
         for (const QString &key : pm->getElts()->keys())
             pm->deleteElt(key);
 
-        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-        if (!dp.isValid())
-            return;
-
-        INDI::PropertyText txt = dp.getText("FILTER_NAME");
-        if (!txt.isValid())
-            return;
-
-        // FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's i-th text.
-        for (int i = 0; i < txt.count(); i++)
+        // filterWheelLov() (issue #362) does the FILTER_NAME parsing
+        // centrally - shared with giveMeAFilterWheel()'s own FILTER_SLOT
+        // mirror.
+        QMap<int, QString> lov = filterWheelLov();
+        for (auto it = lov.constBegin(); it != lov.constEnd(); ++it)
         {
-            int slot = i + 1;
+            int slot = it.key();
             QString key = "slot" + QString::number(slot);
-            OST::ElementBool *b = new OST::ElementBool(key, txt[i].getText(), QString::number(slot), "");
+            OST::ElementBool *b = new OST::ElementBool(key, it.value(), QString::number(slot), "");
             b->setAutoUpdate(true);
             b->setDirectEdit(true);
             b->setValue(previousSelection.value(slot, false), false);

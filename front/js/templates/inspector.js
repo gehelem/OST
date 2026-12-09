@@ -36,6 +36,7 @@ import { buildScaffoldTemplate } from "./scaffold.js";
 import { buildImageGridPanel } from "../imagelayer.js";
 import { buildFocusControlsPanel } from "../focuscontrolpanel.js";
 import { buildCameraControlsPanel } from "../cameracontrolpanel.js";
+import { buildFilterControlsPanel } from "../filtercontrolpanel.js";
 import { openFileSelectDialog } from "../fileselectdialog.js";
 import { el } from "../dom.js";
 
@@ -131,6 +132,15 @@ export const mount = buildScaffoldTemplate(
       icon: "camera", iconOnly: true, collapsed: true,
       customProps: ["devices"],
       custom: (client, moduleName) => buildCameraControlsPanel(client, moduleName),
+    },
+    // Filter wheel controls (issue #362) - reusable panel body
+    // (filtercontrolpanel.js), built on giveMeAFilterWheel()'s own generic
+    // mirror, same spirit as focuscontrols/cameracontrols just above.
+    {
+      id: "filtercontrols", title: "filtercontrols.title", x: 1460, y: 580, w: 260,
+      icon: "filter_alt", iconOnly: true, collapsed: true,
+      customProps: ["devices"],
+      custom: (client, moduleName) => buildFilterControlsPanel(client, moduleName),
     },
     // "Select a file to reload" (fileselect property, inspector.cpp's J2
     // handler) was otherwise only reachable through the generic default

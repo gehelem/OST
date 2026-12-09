@@ -50,6 +50,7 @@ import { el, themeColor } from "../dom.js";
 import * as Panels from "../panels.js";
 import { t } from "../i18n.js";
 import { buildFocusControlsPanel } from "../focuscontrolpanel.js";
+import { buildFilterControlsPanel } from "../filtercontrolpanel.js";
 
 if (window.Chart && window.Chart.registerables) {
   try { window.Chart.register(...window.Chart.registerables); } catch (e) { /* already done */ }
@@ -292,6 +293,14 @@ export function mount(client, moduleName) {
       const b = Panels.make({ id: "focuscontrols", title: t("focuscontrols.title"), x: 350, y: 580, w: 260, collapsed: true });
       b.appendChild(track(buildFocusControlsPanel(client, moduleName)));
       quickNavEntries.push({ id: "focuscontrols", label: t("focuscontrols.title"), icon: "straighten", iconOnly: true });
+    }
+    // Filter wheel controls (issue #362) - reusable panel body
+    // (filtercontrolpanel.js), built on giveMeAFilterWheel()'s own generic
+    // mirror, same spirit as focuscontrols just above.
+    if (has("devices")) {
+      const b = Panels.make({ id: "filtercontrols", title: t("filtercontrols.title"), x: 630, y: 580, w: 260, collapsed: true });
+      b.appendChild(track(buildFilterControlsPanel(client, moduleName)));
+      quickNavEntries.push({ id: "filtercontrols", label: t("filtercontrols.title"), icon: "filter_alt", iconOnly: true });
     }
     // No small "Image" quick-stats panel/button here (Gilles, 2026-10-03:
     // "supprime le bouton 'image' et la fenetre associee") - the

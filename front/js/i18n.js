@@ -331,6 +331,9 @@ const STRINGS = {
   "focuscontrols.title": { en: "Focuser controls", fr: "Contrôles focuser", de: "Fokussteuerung", it: "Controlli focheggiatore", es: "Controles de enfocador" },
   "focuscontrols.advanced": { en: "Advanced", fr: "Avancé", de: "Erweitert", it: "Avanzate", es: "Avanzado" },
 
+  // ---- filtercontrolpanel.js --------------------------------------------------
+  "filtercontrols.title": { en: "Filter wheel controls", fr: "Contrôles roue à filtres", de: "Filterradsteuerung", it: "Controlli ruota portafiltri", es: "Controles de rueda de filtros" },
+
   // ---- cameracontrolpanel.js --------------------------------------------------
   "cameracontrols.title": { en: "Camera controls", fr: "Contrôles caméra", de: "Kamerasteuerung", it: "Controlli camera", es: "Controles de cámara" },
 

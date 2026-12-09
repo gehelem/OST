@@ -393,6 +393,37 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // Same reasoning as disableMountControls()/enableMountControls().
         void disableCameraControls();
         void enableCameraControls();
+        // Same mechanism as giveMeAFocuser() - calls giveMeADevice("filter",
+        // ...) itself. Unlike mount/focuser, the mirrored control is a
+        // single property (FILTER_SLOT, the current slot, writable): the
+        // slot <-> name LOV is built centrally from FILTER_NAME rather than
+        // mirroring FILTER_NAME itself as a separate property (issue #362) -
+        // FILTER_NAME is a variable-length text vector, not a switch/number
+        // one, so it doesn't fit the generic mirror createMountControlProperties()/
+        // createFocusControlProperties() share. moveFilter() below replaces
+        // each caller's own sendModNewNumber(..., "FILTER_SLOT",
+        // "FILTER_SLOT_VALUE", ...).
+        void giveMeAFilterWheel();
+        // Same reasoning as disableMountControls()/enableMountControls().
+        void disableFilterControls();
+        void enableFilterControls();
+        // Returns false without sending anything if no filter wheel is
+        // assigned, it isn't reachable, or the slot/name isn't in the
+        // current FILTER_NAME-derived LOV (stale grid line, wheel resized/
+        // renamed since) - same guard sequencer.cpp/dofassistant.cpp each
+        // had to hand-roll independently.
+        bool moveFilter(int slot);
+        bool moveFilter(const QString &name);
+        // Slot -> name map built from the "filter" device's own FILTER_NAME
+        // (1-based: slot i+1 is named by FILTER_NAME's i-th text) - the same
+        // parsing giveMeAFilterWheel()'s own FILTER_SLOT mirror uses
+        // internally, exposed standalone so a module with its own
+        // bespoke filter LOV (sequencer.cpp's grid columns, dofassistant.cpp's
+        // flat-filter switches, navigator.cpp's selection LOV) can keep it in
+        // sync without re-parsing FILTER_NAME itself (issue #362) - does NOT
+        // require giveMeAFilterWheel() to have been called. Empty if no
+        // filter device is configured/reachable, or it has no FILTER_NAME.
+        QMap<int, QString> filterWheelLov();
         bool setFocalLengthAndDiameter();
         bool setFocalLengthAndDiameter(QString device, double fl, double diam);
 
@@ -474,12 +505,21 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         bool mWantMountControls = false;
         bool mWantFocuserControls = false;
         bool mWantCameraControls = false;
+        bool mWantFilterControls = false;
         bool isMountControlProperty(INDI::Property property, QString &matchedName);
         void createMountControlProperties(INDI::Property property, const QString &name);
         bool isFocusControlProperty(INDI::Property property, QString &matchedName);
         void createFocusControlProperties(INDI::Property property, const QString &name);
         bool isCameraControlProperty(INDI::Property property, QString &matchedName);
         void createCameraControlProperties(INDI::Property property, const QString &name);
+        // isFilterControlProperty() only ever matches FILTER_SLOT itself -
+        // FILTER_NAME is never mirrored as its own property (see
+        // giveMeAFilterWheel()'s own comment), just watched separately
+        // (newProperty()/updateProperty() below) to keep FILTER_SLOT's LOV
+        // in sync via refreshFilterWheelLov().
+        bool isFilterControlProperty(INDI::Property property, QString &matchedName);
+        void createFilterControlProperties(INDI::Property property, const QString &name);
+        void refreshFilterWheelLov();
         // Picking a different "devices"."camera" while already connected
         // never disconnects/reconnects INDI (unlike an "equipments" profile
         // switch, which does and so gets a fresh newProperty() for
@@ -490,9 +530,10 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // applies the incoming value before onExternalEventIndi() runs, so
         // the datastore itself no longer has the old one by then.
         QString mLastCameraDevice;
-        // Same idea as mLastCameraDevice above, for mount/focuser.
+        // Same idea as mLastCameraDevice above, for mount/focuser/filter.
         QString mLastMountDevice;
         QString mLastFocuserDevice;
+        QString mLastFilterDevice;
 
         // serveractions.conserv/disconserv only ever mean "is the server
         // actually connected right now" - set from this single place so
