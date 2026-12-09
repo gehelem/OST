@@ -45,7 +45,7 @@ Focus::Focus(QString name, QString label, QString profile, QVariantMap available
     defineMeAsFocuser();
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
     giveMeAFocuser();
-    giveMeADevice("filter", "Filter wheel", INDI::BaseDevice::FILTER_INTERFACE);
+    giveMeAFilterWheel();
 
     // Issue #293 - the backlash diagnostic is specific to this module's
     // own sweep orchestration (startBacklashEstimation()/SMFocusDone()),
