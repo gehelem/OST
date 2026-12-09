@@ -2,7 +2,7 @@
 # documentation/CI/CI-build.sh) so it ships as
 # documentation.ostserver.fr/api/ - no new domain/DNS needed.
 build-doxygen:
-  stage: build
+  stage: assets
   image: ubuntu:26.04
   script:
     - apt-get update && apt-get install -y --no-install-recommends doxygen graphviz
@@ -17,7 +17,7 @@ build-doxygen:
     - if: '$CI_PIPELINE_SOURCE == "push"'
 
 build-doc:
-  stage: build
+  stage: assets
   image: "hugomods/hugo:exts-0.122.0"
   needs:
     - build-doxygen
