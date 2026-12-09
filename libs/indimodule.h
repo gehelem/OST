@@ -414,6 +414,16 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // had to hand-roll independently.
         bool moveFilter(int slot);
         bool moveFilter(const QString &name);
+        // Slot -> name map built from the "filter" device's own FILTER_NAME
+        // (1-based: slot i+1 is named by FILTER_NAME's i-th text) - the same
+        // parsing giveMeAFilterWheel()'s own FILTER_SLOT mirror uses
+        // internally, exposed standalone so a module with its own
+        // bespoke filter LOV (sequencer.cpp's grid columns, dofassistant.cpp's
+        // flat-filter switches, navigator.cpp's selection LOV) can keep it in
+        // sync without re-parsing FILTER_NAME itself (issue #362) - does NOT
+        // require giveMeAFilterWheel() to have been called. Empty if no
+        // filter device is configured/reachable, or it has no FILTER_NAME.
+        QMap<int, QString> filterWheelLov();
         bool setFocalLengthAndDiameter();
         bool setFocalLengthAndDiameter(QString device, double fl, double diam);
 

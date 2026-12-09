@@ -3166,16 +3166,9 @@ void IndiModule::createFilterControlProperties(INDI::Property property, const QS
         OST::ElementInt* v = new OST::ElementInt(n[0].getName(), n[0].label, "0", n[0].label);
         v->setLovConstrained(true);
         v->setDirectEdit(true);
-        INDI::BaseDevice dp = getDevice(dev.toStdString().c_str());
-        if (dp.isValid())
-        {
-            INDI::PropertyText txt = dp.getText("FILTER_NAME");
-            if (txt.isValid())
-            {
-                for (unsigned int i = 0; i < txt.count(); i++)
-                    v->lovAdd((int)(i + 1), txt[i].getText());
-            }
-        }
+        QMap<int, QString> lov = filterWheelLov();
+        for (auto it = lov.constBegin(); it != lov.constEnd(); ++it)
+            v->lovAdd(it.key(), it.value());
         v->setValue((int)n[0].getValue(), false);
         p->addElt(v);
         createProperty(p);
@@ -3197,17 +3190,29 @@ void IndiModule::refreshFilterWheelLov()
     invokeOnMainThread([this]()
     {
         if (!getStore().contains("FILTER_SLOT")) return;
-        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-        if (!dp.isValid()) return;
-        INDI::PropertyText txt = dp.getText("FILTER_NAME");
-        if (!txt.isValid()) return;
+        QMap<int, QString> lov = filterWheelLov();
+        if (lov.isEmpty()) return;
 
         OST::ElementInt* v = getEltInt("FILTER_SLOT", "FILTER_SLOT_VALUE");
         if (!v) return;
         v->lovClear();
-        for (unsigned int i = 0; i < txt.count(); i++)
-            v->lovAdd((int)(i + 1), txt[i].getText());
+        for (auto it = lov.constBegin(); it != lov.constEnd(); ++it)
+            v->lovAdd(it.key(), it.value());
     });
+}
+
+// See this method's own doc comment (indimodule.h) - standalone, does not
+// require giveMeAFilterWheel() to have been called.
+QMap<int, QString> IndiModule::filterWheelLov()
+{
+    QMap<int, QString> lov;
+    INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+    if (!dp.isValid()) return lov;
+    INDI::PropertyText txt = dp.getText("FILTER_NAME");
+    if (!txt.isValid()) return lov;
+    for (unsigned int i = 0; i < txt.count(); i++)
+        lov[(int)(i + 1)] = txt[i].getText();
+    return lov;
 }
 
 void IndiModule::disableFilterControls()
@@ -3226,8 +3231,13 @@ bool IndiModule::moveFilter(int slot)
     QString filterDevice = getString("devices", "filter");
     if (filterDevice.isEmpty() || !getDevice(filterDevice.toStdString().c_str()).isValid() || slot <= 0)
         return false;
-    if (getStore().contains("FILTER_SLOT")
-            && !getEltInt("FILTER_SLOT", "FILTER_SLOT_VALUE")->getLov().contains(slot))
+    // Does not require giveMeAFilterWheel() to have been called - validates
+    // against filterWheelLov() directly rather than the FILTER_SLOT mirror's
+    // own LOV, so callers with their own bespoke filter LOV (sequencer.cpp,
+    // dofassistant.cpp, navigator.cpp) can use this without opting into the
+    // generic mirror too.
+    QMap<int, QString> lov = filterWheelLov();
+    if (!lov.isEmpty() && !lov.contains(slot))
     {
         logWarning("moveFilter: slot %1 is not valid on this wheel - not sending FILTER_SLOT", {QString::number(slot)});
         return false;
@@ -3237,8 +3247,7 @@ bool IndiModule::moveFilter(int slot)
 }
 bool IndiModule::moveFilter(const QString &name)
 {
-    if (!getStore().contains("FILTER_SLOT")) return false;
-    int slot = getEltInt("FILTER_SLOT", "FILTER_SLOT_VALUE")->getLov().key(name, -1);
+    int slot = filterWheelLov().key(name, -1);
     if (slot < 0) return false;
     return moveFilter(slot);
 }

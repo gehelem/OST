@@ -293,19 +293,15 @@ void Sequencer::SMFilterStep()
         return;
     }
 
-    if (!getEltInt("livesequence", "filter")->getLov().contains(filterIndex))
-    {
-        // Stale slot (e.g. the wheel now reports fewer filters than when
-        // this line was configured) - never guess, never send an
-        // out-of-range slot to the driver (issue #240). Stay here and let
-        // this state's own FilterTimeout watchdog (sequencer.scxml) route
-        // to Error instead.
-        logWarning("Filter slot %1 is not valid on this wheel - not sending FILTER_SLOT", {QString::number(filterIndex)});
+    // moveFilter() (issue #362) validates against the same slot<->name LOV
+    // and logs why on failure - a stale slot (e.g. the wheel now reports
+    // fewer filters than when this line was configured) must never guess,
+    // never send an out-of-range slot to the driver (issue #240): stay
+    // here on false and let this state's own FilterTimeout watchdog
+    // (sequencer.scxml) route to Error instead.
+    if (!moveFilter(filterIndex))
         return;
-    }
-
     // INDI FILTER_SLOT OK → updateProperty() submits FilterReady
-    sendModNewNumber(filterDevice, "FILTER_SLOT", "FILTER_SLOT_VALUE", filterIndex);
 }
 
 void Sequencer::SMFocusGate()
@@ -1423,21 +1419,15 @@ void Sequencer::refreshFilterLov()
         getEltInt("focusprofiles", "filter")->lovClear();
         getEltInt("livesequence", "filter")->lovClear();
 
-        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
-        if (!dp.isValid())
-            return;
-
-        INDI::PropertyText txt = dp.getText("FILTER_NAME");
-        if (!txt.isValid())
-            return;
-
-        for (unsigned int i = 0; i < txt.count(); i++)
+        // filterWheelLov() (issue #362) does the FILTER_NAME parsing
+        // centrally - shared with giveMeAFilterWheel()'s own FILTER_SLOT
+        // mirror.
+        QMap<int, QString> lov = filterWheelLov();
+        for (auto it = lov.constBegin(); it != lov.constEnd(); ++it)
         {
-            // INDI FILTER_SLOT is 1-based: slot i+1 is named by FILTER_NAME's
-            // i-th (0-based) text element.
-            getEltInt("sequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
-            getEltInt("focusprofiles", "filter")->lovAdd((int)(i + 1), txt[i].getText());
-            getEltInt("livesequence", "filter")->lovAdd((int)(i + 1), txt[i].getText());
+            getEltInt("sequence", "filter")->lovAdd(it.key(), it.value());
+            getEltInt("focusprofiles", "filter")->lovAdd(it.key(), it.value());
+            getEltInt("livesequence", "filter")->lovAdd(it.key(), it.value());
         }
     });
 }
