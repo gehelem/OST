@@ -584,6 +584,28 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
             }
         }
 
+        // Same principle as the focuser block above, for the filter wheel -
+        // just FILTER_SLOT itself, rebuilt with a LOV freshly read from the
+        // new device's own FILTER_NAME (createFilterControlProperties()'s
+        // own comment).
+        if (mWantFilterControls && event.prpkey == "devices" && event.eltkey == "filter")
+        {
+            QString newFilter = eltval["value"].toString();
+            if (newFilter != mLastFilterDevice)
+            {
+                if (!mLastFilterDevice.isEmpty())
+                    deleteOstProperty("FILTER_SLOT");
+                INDI::BaseDevice dp = getDevice(newFilter.toStdString().c_str());
+                if (dp.isValid())
+                {
+                    INDI::Property p = dp.getProperty("FILTER_SLOT");
+                    if (p.isValid())
+                        createFilterControlProperties(p, "FILTER_SLOT");
+                }
+                mLastFilterDevice = newFilter;
+            }
+        }
+
         if (event.prpkey == "devicesactions")
         {
             if (!isServerConnected())
@@ -708,6 +730,15 @@ void IndiModule::newProperty(INDI::Property pProperty)
         createFocusControlProperties(pProperty, matchedName);
     if (isCameraControlProperty(pProperty, matchedName))
         createCameraControlProperties(pProperty, matchedName);
+    if (isFilterControlProperty(pProperty, matchedName))
+        createFilterControlProperties(pProperty, matchedName);
+    // FILTER_NAME is never mirrored as its own property (see
+    // giveMeAFilterWheel()'s own comment) - just watched here to keep
+    // FILTER_SLOT's LOV in sync, including the case where it is defined
+    // before FILTER_SLOT itself.
+    if (mWantFilterControls && QString(pProperty.getDeviceName()) == getString("devices", "filter")
+            && QString(pProperty.getName()) == "FILTER_NAME")
+        refreshFilterWheelLov();
 
     onNewProperty(pProperty);
 }
@@ -813,6 +844,34 @@ void IndiModule::updateProperty (INDI::Property property)
         }
     }
 
+    QString filterMatchedName;
+    if (isFilterControlProperty(property, filterMatchedName))
+    {
+        QString devpro = filterMatchedName;
+        if (getStore().contains(devpro))
+        {
+            INDI::PropertyNumber n = property;
+            QVariantMap values;
+            if (n.isValid())
+                for (unsigned int i = 0; i < n.count(); i++) values[n[i].getName()] = n[i].getValue();
+            OST::State newState = OST::IntToState(property.getState());
+            invokeOnMainThread([this, devpro, values, newState]()
+            {
+                OST::PropertyMulti* p = getProperty(devpro);
+                if (!p) return;
+                if (!values.isEmpty()) p->setAll(values);
+                if (p->state() != newState) p->setState(newState, true);
+            });
+        }
+    }
+    // See the same check in newProperty() above - a driver that (re)defines
+    // FILTER_NAME once connected (sequencer.cpp/dofassistant.cpp/
+    // navigator.cpp each had to catch this independently) must still
+    // refresh FILTER_SLOT's LOV here, not just on first definition.
+    if (mWantFilterControls && QString(property.getDeviceName()) == getString("devices", "filter")
+            && QString(property.getName()) == "FILTER_NAME")
+        refreshFilterWheelLov();
+
     // Issue #276 - generic exposure progress + capture timeout watchdog,
     // only while requestCapture() has one actually outstanding.
     if (mIsImager && mCaptureTimeoutTimer->isActive()
@@ -881,6 +940,11 @@ void IndiModule::removeProperty(INDI::Property property)
         invokeOnMainThread([this, name]() { deleteOstProperty(name); });
     }
     if (isCameraControlProperty(property, matchedName))
+    {
+        QString name = matchedName;
+        invokeOnMainThread([this, name]() { deleteOstProperty(name); });
+    }
+    if (isFilterControlProperty(property, matchedName))
     {
         QString name = matchedName;
         invokeOnMainThread([this, name]() { deleteOstProperty(name); });
@@ -2831,6 +2895,12 @@ void IndiModule::giveMeCameraControls()
     mWantCameraControls = true;
 }
 
+void IndiModule::giveMeAFilterWheel()
+{
+    mWantFilterControls = true;
+    giveMeADevice("filter", "Filter wheel", INDI::BaseDevice::FILTER_INTERFACE);
+}
+
 // Mount and focuser controls are deliberately NOT a single generic
 // "device control" mechanism sharing one matcher/one builder - that
 // shared version computed its own mount/focuser distinction by comparing
@@ -2895,6 +2965,15 @@ bool IndiModule::isCameraControlProperty(INDI::Property property, QString &match
         }
     }
     return false;
+}
+
+bool IndiModule::isFilterControlProperty(INDI::Property property, QString &matchedName)
+{
+    if (!mWantFilterControls) return false;
+    if (QString(property.getDeviceName()) != getString("devices", "filter")) return false;
+    if (QString(property.getName()) != "FILTER_SLOT") return false;
+    matchedName = "FILTER_SLOT";
+    return true;
 }
 
 // Builds the OST mirror of one mount-control INDI property (switch or
@@ -3055,6 +3134,113 @@ void IndiModule::enableFocusControls()
     {
         if (getStore().contains(name)) getProperty(name)->enable();
     }
+}
+
+// Builds the OST mirror of FILTER_SLOT - unlike createMountControlProperties()/
+// createFocusControlProperties(), always exactly one property with exactly
+// one element (FILTER_SLOT_VALUE), so no generic switch/number loop: just
+// that one ElementInt, LOV-constrained and directly editable (same
+// reasoning as ABS_FOCUS_POSITION's own setDirectEdit(true)), with its LOV
+// populated right away from this device's current FILTER_NAME (issue #362).
+void IndiModule::createFilterControlProperties(INDI::Property property, const QString &name)
+{
+    if (getStore().contains(name)) return;
+    invokeOnMainThread([this, property, name]()
+    {
+        QString dev = property.getDeviceName();
+        if (getStore().contains(name)) return;
+
+        INDI::PropertyNumber n = property;
+        if (!n.isValid() || n.count() == 0)
+        {
+            logWarning("%1 - %2/%3 is not a number property, ignoring", {QString("giveMeAFilterWheel"), dev, name});
+            return;
+        }
+
+        OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
+                OST::IntToPermission(property.getPermission()),
+                "filtercontrol", "Filter wheel controls", "0", false, false);
+        p->setFreeValue(dev);
+        p->setState(OST::IntToState(property.getState()), false);
+
+        OST::ElementInt* v = new OST::ElementInt(n[0].getName(), n[0].label, "0", n[0].label);
+        v->setLovConstrained(true);
+        v->setDirectEdit(true);
+        INDI::BaseDevice dp = getDevice(dev.toStdString().c_str());
+        if (dp.isValid())
+        {
+            INDI::PropertyText txt = dp.getText("FILTER_NAME");
+            if (txt.isValid())
+            {
+                for (unsigned int i = 0; i < txt.count(); i++)
+                    v->lovAdd((int)(i + 1), txt[i].getText());
+            }
+        }
+        v->setValue((int)n[0].getValue(), false);
+        p->addElt(v);
+        createProperty(p);
+    });
+}
+
+// Re-populates FILTER_SLOT's own LOV from FILTER_NAME - called whenever
+// FILTER_NAME is (re)defined (newProperty()/updateProperty() below),
+// including the "redefined in place once the driver's saved config loads"
+// case sequencer.cpp/dofassistant.cpp/navigator.cpp each had to discover
+// and fix independently (issue #362). A no-op before FILTER_SLOT's own
+// mirror exists yet - createFilterControlProperties() above already reads
+// FILTER_NAME fresh at creation time, so there is nothing stale to fix in
+// that case.
+void IndiModule::refreshFilterWheelLov()
+{
+    if (!mWantFilterControls) return;
+    if (!getStore().contains("FILTER_SLOT")) return;
+    invokeOnMainThread([this]()
+    {
+        if (!getStore().contains("FILTER_SLOT")) return;
+        INDI::BaseDevice dp = getDevice(getString("devices", "filter").toStdString().c_str());
+        if (!dp.isValid()) return;
+        INDI::PropertyText txt = dp.getText("FILTER_NAME");
+        if (!txt.isValid()) return;
+
+        OST::ElementInt* v = getEltInt("FILTER_SLOT", "FILTER_SLOT_VALUE");
+        if (!v) return;
+        v->lovClear();
+        for (unsigned int i = 0; i < txt.count(); i++)
+            v->lovAdd((int)(i + 1), txt[i].getText());
+    });
+}
+
+void IndiModule::disableFilterControls()
+{
+    if (!mWantFilterControls) return;
+    if (getStore().contains("FILTER_SLOT")) getProperty("FILTER_SLOT")->disable();
+}
+void IndiModule::enableFilterControls()
+{
+    if (!mWantFilterControls) return;
+    if (getStore().contains("FILTER_SLOT")) getProperty("FILTER_SLOT")->enable();
+}
+
+bool IndiModule::moveFilter(int slot)
+{
+    QString filterDevice = getString("devices", "filter");
+    if (filterDevice.isEmpty() || !getDevice(filterDevice.toStdString().c_str()).isValid() || slot <= 0)
+        return false;
+    if (getStore().contains("FILTER_SLOT")
+            && !getEltInt("FILTER_SLOT", "FILTER_SLOT_VALUE")->getLov().contains(slot))
+    {
+        logWarning("moveFilter: slot %1 is not valid on this wheel - not sending FILTER_SLOT", {QString::number(slot)});
+        return false;
+    }
+    sendModNewNumber(filterDevice, "FILTER_SLOT", "FILTER_SLOT_VALUE", slot);
+    return true;
+}
+bool IndiModule::moveFilter(const QString &name)
+{
+    if (!getStore().contains("FILTER_SLOT")) return false;
+    int slot = getEltInt("FILTER_SLOT", "FILTER_SLOT_VALUE")->getLov().key(name, -1);
+    if (slot < 0) return false;
+    return moveFilter(slot);
 }
 
 // Builds the OST mirror of one camera-control INDI property (switch or
