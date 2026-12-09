@@ -3042,6 +3042,10 @@ void IndiModule::disableMountControls()
     if (!mWantMountControls) return;
     for (const QString &name : MOUNT_CONTROL_PROPERTIES)
     {
+        // TELESCOPE_ABORT_MOTION stays enabled - disabling it along with
+        // everything else would remove the user's own way to bail out of
+        // whatever automated routine called this (issue #363).
+        if (name == "TELESCOPE_ABORT_MOTION") continue;
         if (getStore().contains(name)) getProperty(name)->disable();
     }
 }
@@ -3124,6 +3128,10 @@ void IndiModule::disableFocusControls()
     if (!mWantFocuserControls) return;
     for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
     {
+        // FOCUS_ABORT_MOTION stays enabled - disabling it along with
+        // everything else would remove the user's own way to bail out of
+        // whatever automated routine called this (issue #363).
+        if (name == "FOCUS_ABORT_MOTION") continue;
         if (getStore().contains(name)) getProperty(name)->disable();
     }
 }
@@ -3312,6 +3320,10 @@ void IndiModule::disableCameraControls()
     if (!mWantCameraControls) return;
     for (const QString &name : CAMERA_CONTROL_PROPERTIES)
     {
+        // CCD_ABORT_EXPOSURE stays enabled - disabling it along with
+        // everything else would remove the user's own way to bail out of
+        // whatever automated routine called this (issue #363).
+        if (name == "CCD_ABORT_EXPOSURE") continue;
         if (getStore().contains(name)) getProperty(name)->disable();
     }
 }
