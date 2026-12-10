@@ -51,6 +51,31 @@ sed \
     arch/PKGBUILD > "${BUILD_DIR}/PKGBUILD"
 cp arch/ostserver.install arch/ostserver-complete.install "${BUILD_DIR}/"
 
+# Pin the runtime deps whose soname Arch's rolling repos can break under
+# this one build (issue #289 - confirmed: an opencv update after this
+# .pkg.tar.zst was built and published left it unable to find
+# libopencv_imgproc.so.501 at startup, since the committed PKGBUILD's
+# depends=('opencv') is satisfied by whatever version pacman has *now*,
+# not the one this binary actually links against). The committed
+# arch/PKGBUILD itself (the AUR package) stays unversioned on purpose -
+# an AUR install always rebuilds from source against whatever is
+# actually present, so pinning there would only make installs fail for
+# no reason. This generic-package-registry artifact has no such luck:
+# pin each one to the exact version this build container has right now,
+# appended after the sourced file so it overrides the array above.
+# stellarsolver is here too: ostsolverhost links it directly (issue #259
+# moved that link out of every other binary, not out of this one).
+ABI_SENSITIVE_DEPS=(libnova gsl wcslib cfitsio avahi libsecret opencv libraw libindi stellarsolver)
+{
+    echo "_depends_common=("
+    echo "    'qt6-base' 'qt6-websockets' 'qt6-scxml'"
+    for pkg in "${ABI_SENSITIVE_DEPS[@]}"; do
+        ver=$(pacman -Q "${pkg}" | awk '{print $2}')
+        echo "    '${pkg}=${ver}'"
+    done
+    echo ")"
+} >> "${BUILD_DIR}/PKGBUILD"
+
 chown -R builder:builder "${BUILD_DIR}"
 cd "${BUILD_DIR}"
 su builder -c "makepkg --noconfirm --skipinteg"
