@@ -302,6 +302,11 @@ void Basemodule::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QS
 {
 
 }
+void Basemodule::onInterModuleRequestFailed(const QString &pTargetModule, OST::ExtEvent pEvent)
+{
+    logError("otherModule call to %1 failed: target not found or ambiguous (%2)",
+             {pTargetModule, OST::ExtEvToString(pEvent.ev)});
+}
 
 /**
  * @brief INDI module event handler (Hook 2/3)

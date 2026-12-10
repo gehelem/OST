@@ -2525,11 +2525,13 @@ void Controller::onInterModuleRequest(OST::ExtEvent event)
     if (modules.size() == 0)
     {
         logError("Controller::onInterModuleRequest - module not found : %1", {event.mod});
+        if (pSenderModule) pSenderModule->onInterModuleRequestFailed(event.mod, event);
         return;
     }
     if (modules.size() > 1)
     {
         logError("Controller::onInterModuleRequest - problem finding module : %1 %2 ", {event.mod, modules.size()});
+        if (pSenderModule) pSenderModule->onInterModuleRequestFailed(event.mod, event);
         return;
     }
 
