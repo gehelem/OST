@@ -36,6 +36,10 @@ const CAMERA_PROPS = [
   { name: "CCD_CONTROLS", framed: true },
   { name: "CCD_CONTROLS_MODE", framed: true },
 ];
+const KNOWN_NAMES = new Set(CAMERA_PROPS.map((p) => p.name));
+// createCameraControlProperties() (indimodule.cpp) sets this level1 on
+// every camera control mirror.
+const CAMERA_LEVEL1 = "cameracontrol";
 
 // Rebuilds the whole body whenever the configured camera device changes -
 // same reasoning as mountcontrolpanel.js's own buildMountControlsPanel().
@@ -66,6 +70,36 @@ export function buildCameraControlsPanel(client, moduleName) {
     for (const { name, framed } of CAMERA_PROPS) {
       wrap.appendChild(track(renderProperty(client, moduleName, name, { framed })));
     }
+
+    // Draw the other mirrors of this camera. The backend also mirrors
+    // the gain/offset properties that have a vendor-specific name
+    // (CCD_OFFSET on Touptek, CCD_GAIN/CCD_OFFSET on QHY and the CCD
+    // Simulator). These names are not in CAMERA_PROPS, so find them by
+    // their level1. They are created and deleted after the panel is
+    // built. Subscribe to topics.module(): it fires when a property is
+    // added or removed, not when a value changes.
+    const extras = el("div", { class: "camera-controls-extras" });
+    wrap.appendChild(extras);
+    const extraDisposers = [];
+    let extraNames = "";
+    function disposeExtras() { while (extraDisposers.length) extraDisposers.pop()(); }
+    disposers.push(disposeExtras);
+    disposers.push(client.subscribe(client.topics.module(moduleName), (mod) => {
+      const names = Object.entries((mod && mod.properties) || {})
+        .filter(([name, prop]) => prop && prop.level1 === CAMERA_LEVEL1 && !KNOWN_NAMES.has(name))
+        .map(([name]) => name)
+        .sort();
+      const joined = names.join("\n");
+      if (joined === extraNames) return;
+      extraNames = joined;
+      disposeExtras();
+      extras.innerHTML = "";
+      for (const name of names) {
+        const node = renderProperty(client, moduleName, name, { framed: true });
+        if (node._dispose) extraDisposers.push(node._dispose);
+        extras.appendChild(node);
+      }
+    }));
 
     innerDispose = () => { while (disposers.length) disposers.pop()(); };
   }
