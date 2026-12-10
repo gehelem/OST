@@ -532,10 +532,7 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
                     {
                         QString matchedName;
                         if (isCameraControlProperty(p, matchedName))
-                        {
                             createCameraControlProperties(p, matchedName);
-                            mLastCameraControlProperties.append(matchedName);
-                        }
                     }
                 }
                 mLastCameraDevice = newCamera;
@@ -953,7 +950,11 @@ void IndiModule::removeProperty(INDI::Property property)
     if (isCameraControlProperty(property, matchedName))
     {
         QString name = matchedName;
-        invokeOnMainThread([this, name]() { deleteOstProperty(name); });
+        invokeOnMainThread([this, name]()
+        {
+            deleteOstProperty(name);
+            mLastCameraControlProperties.removeAll(name);
+        });
     }
     if (isFilterControlProperty(property, matchedName))
     {
@@ -3082,6 +3083,10 @@ void IndiModule::createCameraControlProperties(INDI::Property property, const QS
     {
         QString dev = property.getDeviceName();
         if (getStore().contains(name)) return;
+        // This code runs later, on the main thread. The user can select
+        // another camera before it runs. In that case, do not create the
+        // mirror: it belongs to the old camera.
+        if (dev != getString("devices", "camera")) return;
 
         OST::PropertyMulti* p = new OST::PropertyMulti(name, property.getLabel(),
                 OST::IntToPermission(property.getPermission()),
@@ -3120,6 +3125,11 @@ void IndiModule::createCameraControlProperties(INDI::Property property, const QS
             return;
         }
         createProperty(p);
+        // Record the mirror here, because every mirror is created here.
+        // The cleanup on a camera or equipment change uses this list. A
+        // mirror that is not in the list is never deleted.
+        if (!mLastCameraControlProperties.contains(name)) mLastCameraControlProperties.append(name);
+        mLastCameraDevice = dev;
     });
 }
 
