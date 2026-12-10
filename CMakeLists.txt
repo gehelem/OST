@@ -33,16 +33,18 @@ find_package(GSL REQUIRED)
 # Scoped to what inspector/stacker actually call (issue #258) - a bare
 # find_package(OpenCV REQUIRED) pulls every module the installed build
 # ships (55 on a typical distro package), linked wholesale into
-# ostbasemodule and therefore every OST module process.
-find_package(OpenCV REQUIRED COMPONENTS core imgproc features2d calib3d)
-# OpenCV 5.0 (confirmed: Arch's current package) moved contourArea()/
-# boundingRect() out of imgproc into a new "geometry" module that
-# doesn't exist at all on OpenCV 4.x (Ubuntu's version) - inspector.cpp
-# already version-guards the header for this, so mirror it here rather
-# than hardcoding geometry into the required list above and breaking
-# every OpenCV 4.x build.
+# ostbasemodule and therefore every OST module process. Component names
+# aren't known until the version is (OpenCV 5, confirmed on Arch's
+# opencv5 package, renames calib3d to calib and features2d to features,
+# and moves contourArea()/boundingRect() out of imgproc into a new
+# geometry module - inspector.cpp already version-guards the header for
+# this), so probe the version first with no COMPONENTS, then request the
+# real list.
+find_package(OpenCV REQUIRED)
 if(OpenCV_VERSION_MAJOR GREATER_EQUAL 5)
-    find_package(OpenCV REQUIRED COMPONENTS core imgproc features2d calib3d geometry)
+    find_package(OpenCV REQUIRED COMPONENTS core imgproc features calib geometry)
+else()
+    find_package(OpenCV REQUIRED COMPONENTS core imgproc features2d calib3d)
 endif()
 find_package(WCSLIB REQUIRED)
 find_package(QT NAMES Qt6 COMPONENTS Gui Widgets Core Concurrent Network WebSockets Sql Scxml StateMachine Xml REQUIRED)
