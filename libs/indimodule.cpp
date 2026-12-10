@@ -64,6 +64,15 @@ static const QStringList CAMERA_CONTROL_PROPERTIES =
     "CCD_FRAME", "CCD_FRAME_RESET", "CCD_CONTROLS", "CCD_CONTROLS_MODE"
 };
 
+// Returns true if the name or the label of an INDI number element is
+// equal to `key` ("gain" or "offset"). The comparison ignores case.
+// isCameraControlProperty() and requestCapture() both use this rule.
+static bool isCameraNumberElement(const char *eltName, const char *eltLabel, const char *key)
+{
+    return QString::fromLocal8Bit(eltName).compare(key, Qt::CaseInsensitive) == 0 ||
+           QString::fromLocal8Bit(eltLabel).compare(key, Qt::CaseInsensitive) == 0;
+}
+
 IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
     : Basemodule(name, label, profile, availableModuleLibs)
 {
@@ -1358,82 +1367,52 @@ bool IndiModule::requestCapture(const QString &deviceName, const double &exposur
     }
     setBLOBMode(B_ALSO, deviceName.toStdString().c_str(), nullptr);
     setCaptureFormat(deviceName);
-    // Element names depend on the driver: check they exist before use
-    if(dp.getProperty("CCD_CONTROLS"))
+    // Each driver stores gain and offset in a different property:
+    //   ZWO/PlayerOne/SVBony: CCD_CONTROLS/Gain and CCD_CONTROLS/Offset
+    //   QHY:                  CCD_GAIN/GAIN and CCD_OFFSET/OFFSET
+    //   Touptek:              CCD_CONTROLS/Gain and CCD_OFFSET/OFFSET
+    // Find them by element name or label, with the same rule as
+    // isCameraControlProperty(). Set each one on the first writable
+    // number property that contains it. Send each changed property once.
+    bool gainDone = false;
+    bool offsetDone = false;
+    auto clamp = [this, &deviceName](const char *what, double wanted, double min, double max)
     {
-        INDI::PropertyNumber prop = dp.getNumber("CCD_CONTROLS");
-        auto *gainWidget = prop.findWidgetByName("Gain");
-        auto *offsetWidget = prop.findWidgetByName("Offset");
-        if (gainWidget)
+        if (wanted < min)
         {
-            if (wgain < gainWidget->min)
-            {
-                logWarning("%1 - %2 gain requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, gainWidget->min});
-                wgain = gainWidget->min;
-            }
-            if (wgain > gainWidget->max)
-            {
-                logWarning("%1 - %2 gain requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, gainWidget->max});
-                wgain = gainWidget->max;
-            }
-            gainWidget->value = wgain;
+            logWarning("%1 - %2 %3 requested too low (%4), setting to %5", {QString("requestCapture"), deviceName, QString(what), wanted, min});
+            return min;
         }
-        if (offsetWidget)
+        if (wanted > max)
         {
-            if (woffset < offsetWidget->min)
-            {
-                logWarning("%1 - %2 offset requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, woffset, offsetWidget->min});
-                woffset = offsetWidget->min;
-            }
-            if (woffset > offsetWidget->max)
-            {
-                logWarning("%1 - %2 offset requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, woffset, offsetWidget->max});
-                woffset = offsetWidget->max;
-            }
-            offsetWidget->value = woffset;
+            logWarning("%1 - %2 %3 requested too high (%4), setting to %5", {QString("requestCapture"), deviceName, QString(what), wanted, max});
+            return max;
         }
-        if (gainWidget || offsetWidget)
-            sendNewNumber(prop);
-    }
-    if(dp.getProperty("CCD_GAIN"))
+        return wanted;
+    };
+    for (const auto &p : dp.getProperties())
     {
-        INDI::PropertyNumber prop = dp.getNumber("CCD_GAIN");
-        auto *gainWidget = prop.findWidgetByName("GAIN");
-        if (gainWidget)
+        if (gainDone && offsetDone) break;
+        if (p.getType() != INDI_NUMBER || p.getPermission() == IP_RO) continue;
+        INDI::PropertyNumber prop = p;
+        if (!prop.isValid()) continue;
+        bool changed = false;
+        for (std::size_t i = 0; i < prop.size(); i++)
         {
-            if (wgain < gainWidget->min)
+            if (!gainDone && isCameraNumberElement(prop[i].getName(), prop[i].getLabel(), "gain"))
             {
-                logWarning("%1 - %2 gain requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, gainWidget->min});
-                wgain = gainWidget->min;
+                wgain = clamp("gain", wgain, prop[i].getMin(), prop[i].getMax());
+                prop[i].setValue(wgain);
+                gainDone = changed = true;
             }
-            if (wgain > gainWidget->max)
+            else if (!offsetDone && isCameraNumberElement(prop[i].getName(), prop[i].getLabel(), "offset"))
             {
-                logWarning("%1 - %2 gain requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, wgain, gainWidget->max});
-                wgain = gainWidget->max;
+                woffset = clamp("offset", woffset, prop[i].getMin(), prop[i].getMax());
+                prop[i].setValue(woffset);
+                offsetDone = changed = true;
             }
-            gainWidget->value = wgain;
-            sendNewNumber(prop);
         }
-    }
-    if(dp.getProperty("CCD_OFFSET"))
-    {
-        INDI::PropertyNumber prop = dp.getNumber("CCD_OFFSET");
-        auto *offsetWidget = prop.findWidgetByName("OFFSET");
-        if (offsetWidget)
-        {
-            if (woffset < offsetWidget->min)
-            {
-                logWarning("%1 - %2 offset requested too low (%3), setting to %4", {QString("requestCapture"), deviceName, woffset, offsetWidget->min});
-                woffset = offsetWidget->min;
-            }
-            if (woffset > offsetWidget->max)
-            {
-                logWarning("%1 - %2 offset requested too high (%3), setting to %4", {QString("requestCapture"), deviceName, woffset, offsetWidget->max});
-                woffset = offsetWidget->max;
-            }
-            offsetWidget->value = woffset;
-            sendNewNumber(prop);
-        }
+        if (changed) sendNewNumber(prop);
     }
 
     if (!sendModNewNumber(deviceName, "CCD_EXPOSURE", "CCD_EXPOSURE_VALUE", wexpose))
@@ -2777,12 +2756,8 @@ bool IndiModule::isCameraControlProperty(INDI::Property property, QString &match
     {
         for (unsigned int i = 0; i < n.count(); i++)
         {
-            QString eltName = QString::fromLocal8Bit(n[i].getName());
-            QString eltLabel = QString::fromLocal8Bit(n[i].getLabel());
-            if (eltName.compare("gain", Qt::CaseInsensitive) == 0 ||
-                eltLabel.compare("gain", Qt::CaseInsensitive) == 0 ||
-                eltName.compare("offset", Qt::CaseInsensitive) == 0 ||
-                eltLabel.compare("offset", Qt::CaseInsensitive) == 0)
+            if (isCameraNumberElement(n[i].getName(), n[i].getLabel(), "gain") ||
+                    isCameraNumberElement(n[i].getName(), n[i].getLabel(), "offset"))
             {
                 matchedName = name;
                 return true;
