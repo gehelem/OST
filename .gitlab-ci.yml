@@ -30,13 +30,17 @@ variables:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^[0-9]+\.[0-9]+\.[0-9]+$/'
-    - if: '$CI_PIPELINE_SOURCE == "push"'
+    # Excludes any other tag - release-job-nightly's own "nightly" tag
+    # (moved by every rolling release) would otherwise retrigger this
+    # job on itself, a confusing extra pipeline on every real push.
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null'
 
 .test-rules: &test-rules
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^[0-9]+\.[0-9]+\.[0-9]+$/'
-    - if: '$CI_PIPELINE_SOURCE == "push"'
+    # Same self-retrigger as .build-rules above.
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null'
 
 # 24.04 only builds/tests on an MR-to-main, a push that LANDS on main
 # (a merge, since merging produces its own push pipeline rather than
@@ -260,4 +264,4 @@ release-job-nightly:
   script:
     - sh ./CI/CI-upload-release-nightly.sh
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH && $CI_COMMIT_TAG == null'

@@ -48,4 +48,7 @@ build-job-android:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^[0-9]+\.[0-9]+\.[0-9]+$/'
-    - if: '$CI_PIPELINE_SOURCE == "push"'
+    # Excludes any other tag - see .gitlab-ci.yml's .build-rules comment
+    # (release-job-nightly's own moving "nightly" tag self-retriggers
+    # otherwise, issue #267).
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null'
