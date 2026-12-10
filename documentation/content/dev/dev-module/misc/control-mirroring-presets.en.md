@@ -67,6 +67,39 @@ giveMeAFocuser();
 
 `Inspector` is the only core module exercising this one today, declaring its own camera device first (unlike the mount/focuser mirrors, this one does not call `giveMeADevice()` for you).
 
+### Which INDI properties are mirrored
+
+A camera property is mirrored when one of these two rules matches:
+
+1. Its name is in the fixed list `CAMERA_CONTROL_PROPERTIES` (`libs/indimodule.cpp`): `CCD_TEMPERATURE`, `CCD_TEMPERATURE_RAMP`, `CCD_BINNING`, `CCD_ABORT_EXPOSURE`, `CCD_FRAME`, `CCD_FRAME_RESET`, `CCD_CONTROLS`, `CCD_CONTROLS_MODE`.
+2. It is a number property and one of its elements has the name or the label `gain` or `offset`. The comparison ignores case.
+
+Rule 2 exists because each driver stores gain and offset in a different place:
+
+| Driver | Gain | Offset |
+|---|---|---|
+| ZWO, PlayerOne, SVBony | `CCD_CONTROLS` / `Gain` | `CCD_CONTROLS` / `Offset` |
+| ToupTek | `CCD_CONTROLS` / `Gain` | `CCD_OFFSET` / `OFFSET` |
+| QHY, CCD Simulator | `CCD_GAIN` / `GAIN` | `CCD_OFFSET` / `OFFSET` |
+
+Do not add a vendor property name to the fixed list for gain or offset. Rule 2 finds it.
+
+### How the mirror behaves
+
+- Each mirror uses the INDI property name as its key and has `level1` = `cameracontrol`.
+- `mLastCameraControlProperties` holds the names of all mirrors that exist for the current camera. It is filled in `createCameraControlProperties()` and is the list to use for cleanup, for edits and for enable/disable. The fixed list alone is not sufficient, because it does not contain the properties found by rule 2.
+- When the user edits a mirror, the new value is sent to the INDI property with the same name.
+- When the driver updates a number property, the mirror takes the new values and the new minimum/maximum. Some drivers change the range after the camera connects.
+- When the camera or the equipment changes, all mirrors of the old camera are deleted.
+
+### Frontend
+
+`front/js/cameracontrolpanel.js` draws the properties of its own list `CAMERA_PROPS` first, in that order. Then it draws every other property that has `level1` = `cameracontrol`, sorted by name. A property found by rule 2 appears in the panel with no frontend change.
+
+### Gain and offset for a capture
+
+`requestCapture()` uses rule 2 too. It scans the writable number properties of the camera and sets gain and offset on the first element that matches each one. A value outside the element range is clamped, and a warning is logged.
+
 {{% notice style="info" title="disableCameraControls()/enableCameraControls() have no real usage yet" %}}
 They exist, same signature and intent as the mount/focuser pair above, but no core module calls either today — `Inspector` never runs an automated routine that would need to lock its camera controls out from under a manual click.
 {{% /notice %}}
