@@ -30,7 +30,20 @@ find_package(ZLIB REQUIRED)
 find_package(Threads REQUIRED)
 find_package(Nova REQUIRED)
 find_package(GSL REQUIRED)
-find_package(OpenCV REQUIRED)
+# Scoped to what inspector/stacker actually call (issue #258) - a bare
+# find_package(OpenCV REQUIRED) pulls every module the installed build
+# ships (55 on a typical distro package), linked wholesale into
+# ostbasemodule and therefore every OST module process.
+find_package(OpenCV REQUIRED COMPONENTS core imgproc features2d calib3d)
+# OpenCV 5.0 (confirmed: Arch's current package) moved contourArea()/
+# boundingRect() out of imgproc into a new "geometry" module that
+# doesn't exist at all on OpenCV 4.x (Ubuntu's version) - inspector.cpp
+# already version-guards the header for this, so mirror it here rather
+# than hardcoding geometry into the required list above and breaking
+# every OpenCV 4.x build.
+if(OpenCV_VERSION_MAJOR GREATER_EQUAL 5)
+    find_package(OpenCV REQUIRED COMPONENTS core imgproc features2d calib3d geometry)
+endif()
 find_package(WCSLIB REQUIRED)
 find_package(QT NAMES Qt6 COMPONENTS Gui Widgets Core Concurrent Network WebSockets Sql Scxml StateMachine Xml REQUIRED)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Gui Widgets Core Concurrent Network WebSockets Sql Scxml StateMachine Xml)
