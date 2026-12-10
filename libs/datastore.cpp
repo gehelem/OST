@@ -532,25 +532,43 @@ void Datastore::onPropertyLog(OST::LogLevel l, QString m, QVariantList args)
 
 void Datastore::logDebug(const QString &message, const QVariantList &args)
 {
-    emit logSignal(OST::LogLevel::Debug, message, args, getModuleName());
+    emitLogSignal(OST::LogLevel::Debug, message, args, getModuleName());
 }
 
 void Datastore::logInfo(const QString &message, const QVariantList &args)
 {
-    emit logSignal(OST::LogLevel::Info, message, args, getModuleName());
+    emitLogSignal(OST::LogLevel::Info, message, args, getModuleName());
 }
 
 void Datastore::logWarning(const QString &message, const QVariantList &args)
 {
-    emit logSignal(OST::LogLevel::Warning, message, args, getModuleName());
+    emitLogSignal(OST::LogLevel::Warning, message, args, getModuleName());
 }
 
 void Datastore::logError(const QString &message, const QVariantList &args)
 {
-    emit logSignal(OST::LogLevel::Error, message, args, getModuleName());
+    emitLogSignal(OST::LogLevel::Error, message, args, getModuleName());
 }
 
 void Datastore::logCritical(const QString &message, const QVariantList &args)
 {
-    emit logSignal(OST::LogLevel::Critical, message, args, getModuleName());
+    emitLogSignal(OST::LogLevel::Critical, message, args, getModuleName());
+}
+void Datastore::emitLogSignal(OST::LogLevel level, const QString &message, const QVariantList &args,
+                              const QString &context)
+{
+    if (isSignalConnected(QMetaMethod::fromSignal(&Datastore::logSignal)))
+        emit logSignal(level, message, args, context);
+    else
+        mPendingLogMessages.append({level, message, args, context});
+}
+void Datastore::connectNotify(const QMetaMethod &signal)
+{
+    QObject::connectNotify(signal);
+    if (mLogSignalFlushed || signal != QMetaMethod::fromSignal(&Datastore::logSignal)) return;
+    mLogSignalFlushed = true;
+    const QList<OST::PendingLogMessage> pending = mPendingLogMessages;
+    mPendingLogMessages.clear();
+    for (const OST::PendingLogMessage &p : pending)
+        emit logSignal(p.level, p.message, p.args, p.context);
 }

@@ -20,7 +20,7 @@ void ElementPrg::setPrgValue(const double &v, const bool &emitEvent)
 {
     if ((v < 0) || (v > 100))
     {
-        logMessage(OST::LogLevel::Warning, "Invalid spinner value (%1)", {QString::number(v)});
+        emitLogMessage(OST::LogLevel::Warning, "Invalid spinner value (%1)", {QString::number(v)});
         return;
     }
     PrgData d = value();

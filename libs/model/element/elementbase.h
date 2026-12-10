@@ -307,6 +307,29 @@ class ElementBase: public QObject
         bool mNullable = false;           /*!< Frontend hint: value may be left empty */
         bool mIsNull = false;             /*!< Current value should be treated as absent */
 
+        // Buffered logMessage() calls made before PropertyMulti::addElt()
+        // connects this element's signal to itself (issue #226) - see
+        // emitLogMessage()/connectNotify() below.
+        QList<OST::PendingLogMessage> mPendingLogMessages;
+        bool mLogMessageFlushed = false;
+
+    protected:
+        /**
+         * @brief Emits logMessage(), or buffers it if nothing is connected yet
+         *
+         * A log call made from this element's own constructor happens
+         * before PropertyMulti::addElt() connects logMessage() to itself -
+         * a signal emitted with no receivers is simply dropped. Buffer it
+         * instead; connectNotify() flushes the buffer once addElt() makes
+         * that first connection.
+         */
+        void emitLogMessage(OST::LogLevel level, const QString &message, const QVariantList &args = {});
+
+        /**
+         * @brief Flushes mPendingLogMessages once logMessage() gets its first listener
+         */
+        void connectNotify(const QMetaMethod &signal) override;
+
     public slots:
         /**
          * @brief Slot called when linked LOV changes

@@ -110,6 +110,24 @@ class Basemodule : public DBManager
         virtual void onExternalEventRoot(OST::ExtEvent event) final;
         virtual void onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QString elt, QVariant data, int line);
 
+        /**
+         * @brief Called back when one of this module's own otherModule*() calls didn't reach its target
+         *
+         * Controller::onInterModuleRequest() looks up the target module by
+         * name every time (no typed reference kept) - a wrong name or a
+         * target not currently loaded previously only produced a
+         * Controller-level log, with no way for the calling module to
+         * find out its action (e.g. otherModuleSetValue(slaves.guidermodule,
+         * "actions", "abortguider", true)) never reached its target
+         * (issue #235). Empty by default - override in a module that
+         * needs to react (e.g. abort its own sequence) instead of
+         * continuing as if the call had succeeded.
+         *
+         * @param pTargetModule Name that could not be resolved to exactly one loaded module
+         * @param pEvent The original event this module tried to send
+         */
+        virtual void onInterModuleRequestFailed(const QString &pTargetModule, OST::ExtEvent pEvent);
+
     protected:
         /**
          * @brief Hook for base module event handling

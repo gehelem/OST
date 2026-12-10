@@ -174,7 +174,30 @@ class Datastore : public QObject
         void logError(const QString &message, const QVariantList &args = {});
         void logCritical(const QString &message, const QVariantList &args = {});
 
+        /**
+         * @brief Emits logSignal(), or buffers it if nothing is connected yet
+         *
+         * DBManager::dbInit() (global datastore or a module's own) can log
+         * before Controller connects logSignal() to the logger/wshandler,
+         * a few lines further down the same constructor/loadModule() - a
+         * signal emitted with no receivers is simply dropped. Buffer it
+         * instead; connectNotify() flushes the buffer once that first
+         * connection is made (issue #226).
+         */
+        void emitLogSignal(OST::LogLevel level, const QString &message, const QVariantList &args,
+                           const QString &context);
+
+        /**
+         * @brief Flushes mPendingLogMessages once logSignal() gets its first listener
+         */
+        void connectNotify(const QMetaMethod &signal) override;
+
     private:
+        // Buffered logSignal() calls made before Controller's first
+        // connect() to this instance (issue #226).
+        QList<OST::PendingLogMessage> mPendingLogMessages;
+        bool mLogSignalFlushed = false;
+
         // mStore is read (getProperty()/getStore()) from whatever thread
         // delivers a queued datastoreEvent - typically the Qt main thread -
         // while a module can insert/delete a property from an INDI client
