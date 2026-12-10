@@ -297,6 +297,7 @@
                 "label": "Add GPS localization",
                 "type": "bool",
                 "autoupdate":false,
+                "directedit":true,
                 "order":"10",
                 "value":false
             }

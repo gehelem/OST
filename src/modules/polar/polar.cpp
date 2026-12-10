@@ -552,8 +552,19 @@ void Polar::syncMount(double ra_j2000_deg, double dec_j2000_deg)
     j2000pos.declination    = dec_j2000_deg;
     double jd = ln_get_julian_from_sys();
     INDI::J2000toObserved(&j2000pos, jd, &observed);
-    prop.findWidgetByName("RA")->value  = observed.rightascension;
-    prop.findWidgetByName("DEC")->value = observed.declination;
+    // Issue #265 - findWidgetByName() can return nullptr even when the
+    // property itself is valid, same unguarded-dereference crash risk
+    // already fixed elsewhere (parkmanager/navigator/sequencer, #227/#237).
+    auto *raW = prop.findWidgetByName("RA");
+    auto *decW = prop.findWidgetByName("DEC");
+    if (!raW || !decW)
+    {
+        logWarning("syncMount: RA/DEC widget not found in EQUATORIAL_EOD_COORD");
+        sendModNewSwitch(mount, "ON_COORD_SET", "SLEW", ISS_ON);
+        return;
+    }
+    raW->value  = observed.rightascension;
+    decW->value = observed.declination;
     sendNewNumber(prop);
     if (!sendModNewSwitch(mount, "ON_COORD_SET", "SLEW", ISS_ON))
         logWarning("syncMount: failed to restore SLEW mode");

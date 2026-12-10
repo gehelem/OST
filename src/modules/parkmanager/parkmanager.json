@@ -133,6 +133,7 @@
                 "type": "bool",
                 "label": "Fixed time",
                 "autoupdate":true,
+                "directedit":true,
                 "order": "10"
             },
             "fixedstart": {
@@ -153,12 +154,14 @@
                 "type": "bool",
                 "label": "Dust and dawn",
                 "autoupdate":true,
+                "directedit":true,
                 "order": "40"
             },
             "anytime": {
                 "type": "bool",
                 "label": "Anytime",
                 "autoupdate":true,
+                "directedit":true,
                 "order": "50"
             }
         }

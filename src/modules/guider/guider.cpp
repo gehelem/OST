@@ -648,15 +648,23 @@ void Guider::SMInitInit()
  * This handler initializes counters and seeds the per-pulse reference
  * (mPrevStars) from the initialization phase's star field.
  */
-void Guider::SMInitCal()
+// Clear every action button, then light the one that is now running (same
+// pattern blindpec factored into its own setActionRunning() - issue #265).
+void Guider::setActionRunning(const QString &running)
 {
-    setStateEvent(OST::Busy, "initcal", "initcal", "init calibration start");
-    logInfo("Initializing calibration sequence");
     getEltBool("actions", "calibrate")->setValue(false, false);
     getEltBool("actions", "abortguider")->setValue(false, false);
     getEltBool("actions", "guide")->setValue(false, false);
     getEltBool("actions", "resetcalibration")->setValue(false, false);
-    getEltBool("actions", "calibrate")->setValue(true, true);
+    if (!running.isEmpty())
+        getEltBool("actions", running)->setValue(true, true);
+}
+
+void Guider::SMInitCal()
+{
+    setStateEvent(OST::Busy, "initcal", "initcal", "init calibration start");
+    logInfo("Initializing calibration sequence");
+    setActionRunning("calibrate");
 
     // Reset calibration loop counters
     mCalState = 0;   // Calibration phase (0-2)
@@ -737,11 +745,7 @@ void Guider::SMInitCal()
 void Guider::SMInitGuide()
 {
     setStateEvent(OST::Busy, "guiding", "startguiding", "startguiding");
-    getEltBool("actions", "calibrate")->setValue(false, false);
-    getEltBool("actions", "abortguider")->setValue(false, false);
-    getEltBool("actions", "guide")->setValue(false, false);
-    getEltBool("actions", "resetcalibration")->setValue(false, false);
-    getEltBool("actions", "guide")->setValue(true, true);
+    setActionRunning("guide");
 
     // Clear drift history from calibration phase
     getProperty("drift")->clearGrid();
