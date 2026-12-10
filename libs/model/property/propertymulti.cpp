@@ -657,7 +657,7 @@ void PropertyMulti::OnMessage(LogLevel l, QString m, QVariantList args)
     QVariantList newArgs = args;
     newArgs.prepend(key());
     QString newMessage = "%1 - " + incrementPlaceholders(m);
-    emit logMessage(l, newMessage, newArgs);
+    emitLogMessage(l, newMessage, newArgs);
 }
 
 

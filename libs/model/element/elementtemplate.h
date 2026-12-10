@@ -233,14 +233,14 @@ class ElementTemplateNumeric : public ElementTemplate<T>
             {
                 if (value < mMin)
                 {
-                    emit ElementTemplate<T>::logMessage(LogLevel::Warning,
+                    ElementTemplate<T>::emitLogMessage(LogLevel::Warning,
                                                         "setValue - value too low %1 min= %2",
                     {QString::number(value), QString::number(mMin)});
                     return false;
                 }
                 if (value > mMax)
                 {
-                    emit ElementTemplate<T>::logMessage(LogLevel::Warning,
+                    ElementTemplate<T>::emitLogMessage(LogLevel::Warning,
                                                         "setValue - value too high %1 max= %2",
                     {QString::number(value), QString::number(mMax)});
                     return false;

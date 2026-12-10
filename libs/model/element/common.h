@@ -184,6 +184,26 @@ enum class LogLevel
 };
 
 /**
+ * @struct PendingLogMessage
+ * @brief One log call buffered before its own signal has a first listener (issue #226)
+ *
+ * ElementBase, PropertyBase and Datastore can all log from inside their
+ * own constructor (or anything called from it), before the relay
+ * connect() that forwards the signal to the next level up - that
+ * connect always runs later, once the object is fully built and handed
+ * back to its caller. A signal with no receivers yet drops the call
+ * silently, so each of those three buffers it here instead and flushes
+ * once its first listener connects.
+ */
+struct PendingLogMessage
+{
+    LogLevel level;
+    QString message;
+    QVariantList args;
+    QString context; // only used by Datastore::logSignal, empty elsewhere
+};
+
+/**
  * @enum LovScope
  * @brief Scope of a global LOV — determines who is responsible for its content
  *
