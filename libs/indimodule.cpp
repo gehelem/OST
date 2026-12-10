@@ -833,17 +833,35 @@ void IndiModule::updateProperty (INDI::Property property)
         if (getStore().contains(devpro))
         {
             QVariantMap values;
+            // Element name -> (min, max). A driver can change the range
+            // of a number after the mirror is created. For example,
+            // Touptek sets the real gain/offset range only after the
+            // camera connects. The mirror must use the new range.
+            QMap<QString, QPair<double, double>> ranges;
             INDI::PropertySwitch s = property;
             INDI::PropertyNumber n = property;
             if (s.isValid())
                 for (unsigned int i = 0; i < s.count(); i++) values[s[i].getName()] = (s[i].s == ISS_ON);
             else if (n.isValid())
-                for (unsigned int i = 0; i < n.count(); i++) values[n[i].getName()] = n[i].getValue();
+                for (unsigned int i = 0; i < n.count(); i++)
+                {
+                    values[n[i].getName()] = n[i].getValue();
+                    ranges[n[i].getName()] = qMakePair(n[i].getMin(), n[i].getMax());
+                }
             OST::State newState = OST::IntToState(property.getState());
-            invokeOnMainThread([this, devpro, values, newState]()
+            invokeOnMainThread([this, devpro, values, ranges, newState]()
             {
                 OST::PropertyMulti* p = getProperty(devpro);
                 if (!p) return;
+                // Set the range before the values. setAll() rejects a
+                // value that is outside the current range.
+                for (auto it = ranges.constBegin(); it != ranges.constEnd(); ++it)
+                {
+                    OST::ElementFloat* f = dynamic_cast<OST::ElementFloat*>(p->getElts()->value(it.key(), nullptr));
+                    if (!f) continue;
+                    if (f->min() != it.value().first || f->max() != it.value().second)
+                        f->setMinMax(it.value().first, it.value().second, true);
+                }
                 if (!values.isEmpty()) p->setAll(values);
                 if (p->state() != newState) p->setState(newState, true);
             });
