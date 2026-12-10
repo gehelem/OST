@@ -2,7 +2,6 @@
 #define SEQUENCER_MODULE_h_
 #include <indimodule.h>
 #include <fileio.h>
-#include <solver.h>
 #include <QScxmlStateMachine>
 #include <QScxmlEvent>
 #include <QElapsedTimer>

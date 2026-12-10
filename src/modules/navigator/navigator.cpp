@@ -1,4 +1,5 @@
 #include "navigator.h"
+#include <solverprofiles.h>
 #include <QFileInfo>
 #include <QPainter>
 #include "version.cc"
@@ -404,7 +405,7 @@ void Navigator::OnNewImage()
             req.searchRaDeg = wra;
             req.searchDecDeg = wde;
             int profile = qBound(0, getInt("centeringparams", "sepprofile"), 7);
-            req.params = StellarSolver::getBuiltInProfiles()[profile];
+            req.params = builtInSolverProfiles()[profile];
             return req;
         });
     }
@@ -1049,7 +1050,7 @@ void Navigator::loadFileForCentering(const QString &path)
         req.searchRaDeg = img->ra * 15.0;
         req.searchDecDeg = img->dec;
         int profile = qBound(0, getInt("centeringparams", "sepprofile"), 7);
-        req.params = StellarSolver::getBuiltInProfiles()[profile];
+        req.params = builtInSolverProfiles()[profile];
         return req;
     });
 }

@@ -4,6 +4,7 @@
 #include <baseclient.h>
 #include <basedevice.h>
 #include <fileio.h>
+#include <solverhostclient.h>
 #include <solverhostprotocol.h>
 #include <QJsonObject>
 #include <QMutex>
@@ -436,57 +437,16 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         // #231) still runs for them too.
         void updateProperty (INDI::Property property) override;
 
-    private slots:
-        // Parses one or more complete JSON lines out of mSolverRecvBuf as
-        // they arrive from mSolverProc and dispatches each to
-        // mPendingSolverCallback - see findStars()/solveField() above.
-        void onSolverProcessOutput();
-
     private:
-        // Returns mSolverProc, spawning it first if this is the first
-        // call since construction or since the last releaseSolver().
-        // Thread-safe: bounces itself onto this module's own thread first
-        // if called from another one (own doc comment, indimodule.cpp).
-        QProcess *ensureSolverProcess();
-        // Writes the given raw buffer to a fresh /dev/shm file dedicated
-        // to this module+pid, returning its path - deleted by whichever
-        // mPendingSolverCallback consumes the matching response.
-        QString writeAnalysisBuffer(const uint8_t *buffer, qint64 size);
-
-        QProcess *mSolverProc = nullptr;
-        QByteArray mSolverRecvBuf;
-        // At most one job is ever in flight per child (the child's own
-        // main loop handles one command at a time), so there is only
-        // ever one request to match a response against.
-        std::function<void(const QJsonObject &)> mPendingSolverCallback;
-        // Guards against a stray non-JSON line on the child's stdout
-        // (e.g. a diagnostic print some library sends straight to stdout
-        // instead of stderr) being mistaken for the real response - the
-        // child echoes back whatever id it was sent, and a line whose id
-        // does not match is dropped instead of consuming
-        // mPendingSolverCallback.
-        int mNextSolverRequestId = 1;
-        int mPendingSolverRequestId = -1;
-        // The /dev/shm path behind the request mPendingSolverCallback is
-        // waiting on - mPendingSolverCallback itself already deletes it
-        // on every path that actually invokes it (response, timeout,
-        // crash), but releaseSolver() called directly while a request is
-        // still in flight (e.g. a module-level abort) discards the
-        // callback unfired, which used to leak this file.
-        QString mPendingShmPath;
-        // Covers the whole round-trip, not just the child's own internal
-        // safety net (solverhost.cpp's 20s/30s QTimer inside its own
-        // QEventLoop) - that one only fires once the child reaches its
-        // solve/extraction loop, so a child stuck before that point (or
-        // whose event loop never spins at all) would otherwise leave the
-        // caller waiting forever. findStars()/solveField() may be called
-        // from a thread other than this module's own (same reasoning as
-        // the Shoot()-after-slew fix) - each bounces its own whole body
-        // onto this module's own thread first when that happens (own
-        // comment, indimodule.cpp), so arming/stopping this timer are
-        // always plain direct calls from there on.
-        void onSolverTimeout();
-        QTimer *mSolverTimeoutTimer = nullptr;
+        // Lazily constructs mSolverClient (needs getWebroot()/
+        // getModuleName(), not necessarily ready yet at IndiModule's own
+        // construction time) - findStars()/solveField()/releaseSolver()
+        // all go through this instead of each managing their own
+        // QProcess (issue #259 follow-up to #277: the generic spawn/IPC
+        // plumbing now lives in SolverHostClient, reused as-is by
+        // SepFrameAligner for live-stacking frame alignment).
+        SolverHostClient *solverClient();
+        SolverHostClient *mSolverClient = nullptr;
 
 
         void newDevice      (INDI::BaseDevice dp) override;

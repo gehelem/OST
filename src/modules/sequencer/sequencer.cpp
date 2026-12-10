@@ -1,4 +1,5 @@
 #include "sequencer.h"
+#include <solverprofiles.h>
 #include <QPainter>
 #include <QTimer>
 #include <QStorageInfo>
@@ -892,7 +893,7 @@ void Sequencer::SMFindStars()
     connect(this, &IndiModule::starsFound, this, &Sequencer::OnSucessSEP, Qt::UniqueConnection);
     bool started = findStars([this]()
     {
-        return StellarSolver::getBuiltInProfiles()[0];
+        return builtInSolverProfiles()[0];
     });
     if (!started)
     {

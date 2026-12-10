@@ -2,7 +2,6 @@
 #define INSPECTOR_MODULE_h_
 #include <indimodule.h>
 #include <fileio.h>
-#include <solver.h>
 #include <QPainter>
 #include <opencv2/core.hpp>
 #include <vector>

@@ -2,7 +2,6 @@
 #define NAVIGATOR_MODULE_h_
 #include <indimodule.h>
 #include <fileio.h>
-#include <solver.h>
 
 #include <libastro.h>
 #include <libnova/julian_day.h>

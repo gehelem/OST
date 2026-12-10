@@ -228,8 +228,6 @@ add_library(ostbasemodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/modulejsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.cpp
@@ -253,7 +251,6 @@ set(BASE_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/datastore.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/dbmanager.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/basemodule.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2loganalyzer.h
@@ -305,7 +302,7 @@ target_link_libraries(ostbasemodule
     Qt${QT_VERSION_MAJOR}::Concurrent
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Sql
-    StellarSolver::stellarsolver
+    Qt${QT_VERSION_MAJOR}::Network
     ${CFITSIO_LIBRARIES} ${NOVA_LIBRARIES}
     ${GSL_LIBRARIES} ${ZLIB_LIBRARY}
     ${OpenCV_LIBS}
@@ -318,10 +315,19 @@ add_dependencies(ostbasemodule generate_version)
 # imager-capable module instance (see IndiModule::ensureSolverProcess()/
 # releaseSolver() in indimodule.cpp), killed on demand so its memory is
 # unconditionally reclaimed by the OS instead of relying on malloc_trim()
-# inside the main server process.
+# inside the main server process. Builds libs/solver.h's real in-process
+# StellarSolver wrapper directly into this one executable (issue #259
+# eradicated the real library from every other target) rather than a
+# separate shared library - nothing else needs it anymore now that
+# oststacker's own SepFrameAligner talks to this same process instead of
+# linking StellarSolver itself (see sepframealigner.cpp/
+# solverhostclient.h), so a dedicated .so would only add a new file this
+# dev setup's ldconfig cache would need re-scanning for.
 add_executable(ostsolverhost
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverhost.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverhostprotocol.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solver.h
 )
 target_link_libraries(ostsolverhost
     ostbasemodule
@@ -343,11 +349,16 @@ add_library(ostindimodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.qrc
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverhostclient.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverhostclient.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverprofiles.h
 )
 set(INDI_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/indimodule.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/fileio.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverhostprotocol.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverhostclient.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/solverprofiles.h
 )
 set_target_properties(ostindimodule PROPERTIES PUBLIC_HEADER "${INDI_PUBLIC_HEADERS}")
 
@@ -357,7 +368,6 @@ target_link_libraries(ostindimodule
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Concurrent
     Qt${QT_VERSION_MAJOR}::Widgets
-    StellarSolver::stellarsolver
     ${INDI_LIBRARIES} ${CFITSIO_LIBRARIES} ${NOVA_LIBRARIES}
     ${GSL_LIBRARIES} ${ZLIB_LIBRARY}
     Threads::Threads

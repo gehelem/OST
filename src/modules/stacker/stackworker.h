@@ -35,9 +35,12 @@ class StackWorker : public QueueWorker
 
         // epoch: Stacker's own session counter, read live in process()
         // to drop a stale frame (see Stacker::mEpoch) - never written
-        // here, only compared against StackerFrame::epoch.
+        // here, only compared against StackerFrame::epoch. webroot/
+        // label are forwarded to mSepAligner's own SolverHostClient
+        // (see sepframealigner.h) for its solver log filename.
         StackWorker(QString name, StackQueue *input, StackQueue *output,
-                    const std::atomic<quint64> *epoch, QObject *parent = nullptr);
+                    const std::atomic<quint64> *epoch, QString webroot, QString label,
+                    QObject *parent = nullptr);
 
         void setAlignmentEnabled(bool enabled);
         void setAlignmentBackend(AlignmentBackend backend);

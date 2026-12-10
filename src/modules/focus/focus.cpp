@@ -1,6 +1,7 @@
 #include "focus.h"
 #include "polynomialfit.h"
 #include "version.cc"
+#include <solverprofiles.h>
 #include <cmath>
 #include <algorithm>
 #include <limits>
@@ -664,7 +665,7 @@ void Focus::SMRequestExposure()
 // really be found by testing against real frames, not guessed from here.
 Parameters Focus::buildStarDetectionParameters()
 {
-    Parameters params = StellarSolver::getBuiltInProfiles()[0];
+    Parameters params = builtInSolverProfiles()[0];
     params.listName = "Focus (tuned)";
     params.threshold_bg_multiple = getFloat("focusanalysis", "detthreshold");
     params.minarea               = getInt("focusanalysis", "detminarea");

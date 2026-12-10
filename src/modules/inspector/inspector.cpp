@@ -1,4 +1,5 @@
 #include "inspector.h"
+#include <solverprofiles.h>
 #include <QFileInfo>
 #include <QPainter>
 #include <imagequality.h>
@@ -631,7 +632,7 @@ void Inspector::runInspection(void)
         // HFR/ellipse for each one - "sepprofile" lets this be picked
         // per setup instead of hardcoding one profile for every image.
         int profile = qBound(0, getInt("parameters", "sepprofile"), 7);
-        return StellarSolver::getBuiltInProfiles()[profile];
+        return builtInSolverProfiles()[profile];
     }, qBound(1, getInt("parameters", "zoning"), 64));
 }
 

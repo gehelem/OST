@@ -1,5 +1,6 @@
 #include "polar.h"
 #include "rotations.h"
+#include <solverprofiles.h>
 #include <QPainter>
 #include "version.cc"
 
@@ -874,7 +875,7 @@ void Polar::SMFindStars()
         req.searchDecDeg = mountJ2000.declination;
 
         int profile = qBound(0, getInt("parameters", "sepprofile"), 7);
-        SSolver::Parameters params = StellarSolver::getBuiltInProfiles()[profile];
+        SSolver::Parameters params = builtInSolverProfiles()[profile];
         double fovWidthDeg = mCcdX * mCcdSampling / 3600.0;  // actual horizontal FOV, not diagonal
         params.minwidth = 0.5 * fovWidthDeg;
         params.maxwidth = 1.1 * fovWidthDeg;
