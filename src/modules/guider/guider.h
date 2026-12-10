@@ -194,6 +194,8 @@ class MODULE_INIT Guider  : public IndiModule
         void SMFindStars(void);         ///< Detect stars in image (via Solver)
         void SMComputeFirst(void);      ///< Build reference triangle indices from first image
 
+        void setActionRunning(const QString &running); ///< clear all action bools, light `running` (blindpec pattern)
+
         // CALIBRATION PHASE
         void SMInitCal(void);           ///< Initialize calibration (clear counters)
         void SMRequestPulses(void);     ///< Send N/S/E/W test pulses to mount
