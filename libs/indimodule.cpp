@@ -3134,7 +3134,11 @@ void IndiModule::createCameraControlProperties(INDI::Property property, const QS
 void IndiModule::disableCameraControls()
 {
     if (!mWantCameraControls) return;
-    for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+    // Use mLastCameraControlProperties, not CAMERA_CONTROL_PROPERTIES.
+    // It contains all mirrors of the current camera. The fixed list does
+    // not contain the gain/offset properties found by
+    // isCameraControlProperty().
+    for (const QString &name : mLastCameraControlProperties)
     {
         // CCD_ABORT_EXPOSURE stays enabled - disabling it along with
         // everything else would remove the user's own way to bail out of
@@ -3146,7 +3150,7 @@ void IndiModule::disableCameraControls()
 void IndiModule::enableCameraControls()
 {
     if (!mWantCameraControls) return;
-    for (const QString &name : CAMERA_CONTROL_PROPERTIES)
+    for (const QString &name : mLastCameraControlProperties)
     {
         if (getStore().contains(name)) getProperty(name)->enable();
     }
