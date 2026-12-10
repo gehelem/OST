@@ -138,7 +138,6 @@
         "label": "Focus mechanics",
         "e": {
             "startpos": {
-                "order":"10",
                 "autoupdate":true,
                 "directedit":true,
                 "type":"int",
@@ -166,7 +165,6 @@
                 "format": "99"
             },
             "loopIterations": {
-                "order":"40",
                 "autoupdate":true,
                 "directedit":true,
                 "type":"int",
