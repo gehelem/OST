@@ -5,11 +5,28 @@ namespace  OST
 ElementBase::ElementBase(const QString &key, const QString &label, const QString &order, const QString &hint)
     : mKey(key), mLabel(label), mOrder(order), mHint(hint)
 {
-    if (order == "") logMessage(OST::LogLevel::Warning, "ElementBase %1 order ko (%2)", {label});
+    if (order == "") emitLogMessage(OST::LogLevel::Warning, "ElementBase %1 order ko (%2)", {label});
 }
 ElementBase::~ElementBase()
 {
 
+}
+void ElementBase::emitLogMessage(OST::LogLevel level, const QString &message, const QVariantList &args)
+{
+    if (isSignalConnected(QMetaMethod::fromSignal(&ElementBase::logMessage)))
+        emit logMessage(level, message, args);
+    else
+        mPendingLogMessages.append({level, message, args, QString()});
+}
+void ElementBase::connectNotify(const QMetaMethod &signal)
+{
+    QObject::connectNotify(signal);
+    if (mLogMessageFlushed || signal != QMetaMethod::fromSignal(&ElementBase::logMessage)) return;
+    mLogMessageFlushed = true;
+    const QList<OST::PendingLogMessage> pending = mPendingLogMessages;
+    mPendingLogMessages.clear();
+    for (const OST::PendingLogMessage &p : pending)
+        emit logMessage(p.level, p.message, p.args);
 }
 
 QString ElementBase::key()

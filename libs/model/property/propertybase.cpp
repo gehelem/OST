@@ -11,10 +11,27 @@ PropertyBase::PropertyBase(const QString &key, const QString &label, const Permi
     qRegisterMetaType<OST::EvType>("OST::EvType");
     qRegisterMetaType<OST::LogLevel>("OST::LogLevel");
     qRegisterMetaType<OST::ExtEvent>("OST::ExtEvent");
-    if (order == "") emit logMessage(OST::LogLevel::Warning, "PropertyBase %1 %2 order ko (%3/%4)", {label, key, level1, level2});
+    if (order == "") emitLogMessage(OST::LogLevel::Warning, "PropertyBase %1 %2 order ko (%3/%4)", {label, key, level1, level2});
 }
 PropertyBase::~PropertyBase()
 {
+}
+void PropertyBase::emitLogMessage(OST::LogLevel level, const QString &message, const QVariantList &args)
+{
+    if (isSignalConnected(QMetaMethod::fromSignal(&PropertyBase::logMessage)))
+        emit logMessage(level, message, args);
+    else
+        mPendingLogMessages.append({level, message, args, QString()});
+}
+void PropertyBase::connectNotify(const QMetaMethod &signal)
+{
+    QObject::connectNotify(signal);
+    if (mLogMessageFlushed || signal != QMetaMethod::fromSignal(&PropertyBase::logMessage)) return;
+    mLogMessageFlushed = true;
+    const QList<OST::PendingLogMessage> pending = mPendingLogMessages;
+    mPendingLogMessages.clear();
+    for (const OST::PendingLogMessage &p : pending)
+        emit logMessage(p.level, p.message, p.args);
 }
 
 QString PropertyBase::key()
@@ -83,35 +100,35 @@ void PropertyBase::logDebug(QString m, const QVariantList &args)
     QVariantList newArgs = args;
     newArgs.prepend(key());
     QString newMessage = "%1 - " + incrementPlaceholders(m);
-    emit logMessage(LogLevel::Debug, newMessage, newArgs);
+    emitLogMessage(LogLevel::Debug, newMessage, newArgs);
 }
 void PropertyBase::logInfo(QString m, const QVariantList &args)
 {
     QVariantList newArgs = args;
     newArgs.prepend(key());
     QString newMessage = "%1 - " + incrementPlaceholders(m);
-    emit logMessage(LogLevel::Info, newMessage, newArgs);
+    emitLogMessage(LogLevel::Info, newMessage, newArgs);
 }
 void PropertyBase::logWarning(QString m, const QVariantList &args)
 {
     QVariantList newArgs = args;
     newArgs.prepend(key());
     QString newMessage = "%1 - " + incrementPlaceholders(m);
-    emit logMessage(LogLevel::Warning, newMessage, newArgs);
+    emitLogMessage(LogLevel::Warning, newMessage, newArgs);
 }
 void PropertyBase::logError(QString m, const QVariantList &args)
 {
     QVariantList newArgs = args;
     newArgs.prepend(key());
     QString newMessage = "%1 - " + incrementPlaceholders(m);
-    emit logMessage(LogLevel::Error, newMessage, newArgs);
+    emitLogMessage(LogLevel::Error, newMessage, newArgs);
 }
 void PropertyBase::logCritical(QString m, const QVariantList &args)
 {
     QVariantList newArgs = args;
     newArgs.prepend(key());
     QString newMessage = "%1 - " + incrementPlaceholders(m);
-    emit logMessage(LogLevel::Critical, newMessage, newArgs);
+    emitLogMessage(LogLevel::Critical, newMessage, newArgs);
 }
 QString PropertyBase::getPreIcon1(void)
 {

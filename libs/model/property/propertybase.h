@@ -462,7 +462,29 @@ class PropertyBase: public QObject
         QString mPostIcon2 = "";         /*!< Second postfix icon identifier */
         QString mFreeValue = "";         /*!< Free-form custom data field */
 
+        // Buffered logMessage() calls made before Datastore::createProperty()
+        // connects this property's signal to itself (issue #226) - see
+        // emitLogMessage()/connectNotify() below.
+        QList<OST::PendingLogMessage> mPendingLogMessages;
+        bool mLogMessageFlushed = false;
 
+    protected:
+        /**
+         * @brief Emits logMessage(), or buffers it if nothing is connected yet
+         *
+         * A log call made from this property's own constructor, or
+         * relayed from one of its elements before Datastore::
+         * createProperty() connects, happens before that connect runs -
+         * a signal emitted with no receivers is simply dropped. Buffer
+         * it instead; connectNotify() flushes the buffer once
+         * createProperty() makes that first connection.
+         */
+        void emitLogMessage(OST::LogLevel level, const QString &message, const QVariantList &args = {});
+
+        /**
+         * @brief Flushes mPendingLogMessages once logMessage() gets its first listener
+         */
+        void connectNotify(const QMetaMethod &signal) override;
 
 };
 
