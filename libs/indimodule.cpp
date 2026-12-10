@@ -285,15 +285,13 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
     if (mWantCameraControls && (event.ev == OST::ExtEvType::SV || event.ev == OST::ExtEvType::SA))
     {
         QString camera = getString("devices", "camera");
+        // Accept the fixed list and mLastCameraControlProperties. The
+        // second list contains the gain/offset properties found by
+        // isCameraControlProperty() (CCD_OFFSET, CCD_GAIN...). They are
+        // not in the fixed list.
         QString matchedName;
-        for (const QString &name : CAMERA_CONTROL_PROPERTIES)
-        {
-            if (event.prpkey == name)
-            {
-                matchedName = name;
-                break;
-            }
-        }
+        if (CAMERA_CONTROL_PROPERTIES.contains(event.prpkey) || mLastCameraControlProperties.contains(event.prpkey))
+            matchedName = event.prpkey;
         if (!matchedName.isEmpty())
         {
             INDI::BaseDevice dp = getDevice(camera.toStdString().c_str());
