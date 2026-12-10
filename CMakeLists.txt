@@ -30,7 +30,22 @@ find_package(ZLIB REQUIRED)
 find_package(Threads REQUIRED)
 find_package(Nova REQUIRED)
 find_package(GSL REQUIRED)
+# Scoped to what inspector/stacker actually call (issue #258) - a bare
+# find_package(OpenCV REQUIRED) pulls every module the installed build
+# ships (55 on a typical distro package), linked wholesale into
+# ostbasemodule and therefore every OST module process. Component names
+# aren't known until the version is (OpenCV 5, confirmed on Arch's
+# opencv5 package, renames calib3d to calib and features2d to features,
+# and moves contourArea()/boundingRect() out of imgproc into a new
+# geometry module - inspector.cpp already version-guards the header for
+# this), so probe the version first with no COMPONENTS, then request the
+# real list.
 find_package(OpenCV REQUIRED)
+if(OpenCV_VERSION_MAJOR GREATER_EQUAL 5)
+    find_package(OpenCV REQUIRED COMPONENTS core imgproc features calib geometry)
+else()
+    find_package(OpenCV REQUIRED COMPONENTS core imgproc features2d calib3d)
+endif()
 find_package(WCSLIB REQUIRED)
 find_package(QT NAMES Qt6 COMPONENTS Gui Widgets Core Concurrent Network WebSockets Sql Scxml StateMachine Xml REQUIRED)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Gui Widgets Core Concurrent Network WebSockets Sql Scxml StateMachine Xml)
@@ -228,8 +243,6 @@ add_library(ostbasemodule SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/modulejsondumper.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/utils/elementupdate.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2loganalyzer.cpp
@@ -251,7 +264,6 @@ set(BASE_PUBLIC_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/datastore.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/dbmanager.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/basemodule.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2guidelog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/phd2loganalyzer.h
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/ostguidelog.h
@@ -296,7 +308,6 @@ set(BASE_PUBLIC_HEADERS
 )
 set_target_properties(ostbasemodule PROPERTIES PUBLIC_HEADER "${BASE_PUBLIC_HEADERS}")
 
-target_include_directories(ostbasemodule PRIVATE ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(ostbasemodule
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Concurrent
@@ -305,11 +316,27 @@ target_link_libraries(ostbasemodule
     Qt${QT_VERSION_MAJOR}::Network
     ${CFITSIO_LIBRARIES} ${NOVA_LIBRARIES}
     ${GSL_LIBRARIES} ${ZLIB_LIBRARY}
-    ${OpenCV_LIBS}
     Threads::Threads
     z
 )
 add_dependencies(ostbasemodule generate_version)
+
+# Image sharpness scoring (issue #258 follow-up) - laplacianVarianceSharpness()
+# is the only OpenCV call site left in the shared base, so it gets its own
+# target instead of forcing core+imgproc into every module process through
+# ostbasemodule. Only focus/inspector, the two actual callers, link this.
+add_library(ostimagequality SHARED
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h
+)
+set_target_properties(ostimagequality PROPERTIES PUBLIC_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/libs/imagequality.h")
+target_include_directories(ostimagequality PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(ostimagequality PRIVATE
+    Qt${QT_VERSION_MAJOR}::Core
+    opencv_core
+    opencv_imgproc
+)
+add_dependencies(ostimagequality generate_version)
 
 # Solver helper process (issue #277 follow-up) - one spawned per
 # imager-capable module instance (see IndiModule::ensureSolverProcess()/
@@ -423,6 +450,7 @@ add_library(ostfocus SHARED
 )
 target_link_libraries(ostfocus PRIVATE
     ostindimodule
+    ostimagequality
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Concurrent
     Qt${QT_VERSION_MAJOR}::Widgets
@@ -497,11 +525,13 @@ add_library(ostinspector SHARED
 target_include_directories(ostinspector PRIVATE ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(ostinspector PRIVATE
     ostindimodule
+    ostimagequality
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Concurrent
     Qt${QT_VERSION_MAJOR}::Widgets
     Threads::Threads
-    ${OpenCV_LIBS}
+    opencv_core
+    opencv_imgproc
     z
 )
 target_compile_definitions(ostinspector PRIVATE INSPECTOR_MODULE)
@@ -673,6 +703,7 @@ set(OST_RUNTIME_TARGETS
     ostsolverhost
     ostbasemodule ostindimodule
     ostindipanel
+    ostimagequality
     ostfocus
     ostsequencer
     ostguider
