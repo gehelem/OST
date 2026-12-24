@@ -145,6 +145,18 @@ La corrección DEC puede usar una integral PI (el mismo esquema que RA) o Histé
 | **Compensación mínima / máxima (ms)** | Límites de la estimación adaptativa |
 | **Paso de ajuste (ms)** | Cuánto se retoca la estimación tras cada inversión, según la sub/sobrecorrección medida |
 
+### Compartición de montura
+
+Ajustes utilizados únicamente cuando varios Secuenciadores comparten este módulo (ver *Compartición de montura entre varios secuenciadores* más abajo) — sin relación con el caso de un único Secuenciador.
+
+| Parámetro | Descripción |
+|---|---|
+| **Espera estricta** | Un secuenciador vinculado se congela en cuanto hay un dither/una recalibración/una suspensión pendiente, incluso la que él mismo ha solicitado — no se inicia ninguna toma más hasta que la acción se realice |
+| **Espera permisiva** | (por defecto) Un secuenciador vinculado sigue exponiendo mientras una acción está pendiente, dentro de los límites de abajo, en lugar de congelarse de inmediato |
+| **Tomas adicionales máx (permisiva)** | En modo permisivo, congelar de todos modos tras este número de tomas adicionales, independientemente del propio plazo del secuenciador. 0 para desactivar este límite |
+| **Espera adicional máx (permisiva, minutos)** | En modo permisivo, congelar de todos modos tras esta duración, independientemente del propio plazo del secuenciador. 0 para desactivar este límite |
+| **Plazo de gracia tras vencimiento (minutos)** | Si un secuenciador vinculado todavía no ha confirmado haberse congelado este tiempo después de su plazo previsto (exceso de exposición, hardware bloqueado), forzar la acción de todos modos en lugar de esperar indefinidamente |
+
 ### Inversiones manuales
 
 | Parámetro | Descripción |
@@ -217,6 +229,19 @@ Gráfico de estilo PHD2 que muestra, por corrección:
 | **Abandonar** | Detener inmediatamente la secuencia en curso |
 | **Reiniciar la calibración** | Borrar los datos de calibración guardados |
 | **Dither** | Desplazar aleatoriamente la posición de guiado hasta *Amplitud de dither* |
+
+## Compartición de montura entre varios secuenciadores
+
+Cuando varios módulos Secuenciador pilotan cada uno un tubo óptico sobre la misma montura, pueden compartir un único módulo Guider — cada uno simplemente indica este Guider como *Instancia del módulo de guiado* en sus propios *Módulos esclavos*. Cada Secuenciador se registra automáticamente ante el Guider al iniciar su secuencia, y se da de baja al finalizar, al interrumpirse, o en caso de error — no es necesario configurar ninguna asociación adicional en el lado del Guider.
+
+Las tres acciones que perturban el apuntado — **Dither**, **Reiniciar la calibración**, y una suspensión del guiado (fin de secuencia, error, o durante un enfoque) — pasan entonces por un arbitraje antes de ejecutarse realmente, para no arruinar la toma en curso de otro secuenciador vinculado:
+
+1. El Guider pide a cada secuenciador vinculado que congele sus próximas adquisiciones — sin interrumpir nunca una toma ya en curso, solo impidiendo el inicio de la siguiente.
+2. Según *Espera estricta*/*Espera permisiva* (ver *Compartición de montura* en Parámetros), un secuenciador se congela de inmediato, o solo una vez alcanzado su límite de tomas o de tiempo adicional.
+3. El secuenciador que originó la solicitud queda exento de esta espera: por construcción ya se encuentra en un estado compatible con la acción (entre dos tomas para un dither/una recalibración, o aún sin reanudar la toma para una suspensión ligada al enfoque).
+4. La acción solo se ejecuta realmente una vez que todos los secuenciadores vinculados se han congelado — o, en su defecto, tras el *Plazo de gracia* configurado, para no quedar nunca bloqueado indefinidamente por un secuenciador desconectado o colgado.
+
+Sin ningún secuenciador vinculado, las tres acciones se ejecutan inmediatamente, igual que con un único secuenciador.
 
 ## Análisis de sesión
 

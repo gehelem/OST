@@ -145,6 +145,18 @@ La correction DEC peut utiliser soit une intégrale PI (le même principe que po
 | **Compensation minimale / maximale (ms)** | Bornes de l'estimation adaptative |
 | **Pas d'ajustement (ms)** | De combien l'estimation est retouchée après chaque inversion, selon la sur/sous-correction mesurée |
 
+### Partage de monture
+
+Réglages utilisés uniquement quand plusieurs Séquenceurs partagent ce module (voir *Partage de monture entre plusieurs séquenceurs* plus bas) — sans rapport avec le cas d'un Séquenceur unique.
+
+| Paramètre | Description |
+|---|---|
+| **Attente stricte** | Un séquenceur attaché gèle dès qu'un dither/une recalibration/une suspension est en attente, même celle qu'il a lui-même demandée — plus aucune pose n'est démarrée tant que l'action n'est pas réalisée |
+| **Attente permissive** | (par défaut) Un séquenceur attaché continue d'exposer pendant qu'une action est en attente, dans la limite des plafonds ci-dessous, plutôt que de geler immédiatement |
+| **Poses supplémentaires max (permissive)** | En mode permissif, geler malgré tout après ce nombre de poses supplémentaires, indépendamment de la propre échéance du séquenceur. 0 pour désactiver ce plafond |
+| **Attente supplémentaire max (permissive, minutes)** | En mode permissif, geler malgré tout après cette durée, indépendamment de la propre échéance du séquenceur. 0 pour désactiver ce plafond |
+| **Délai de grâce après échéance (minutes)** | Si un séquenceur attaché n'a toujours pas confirmé avoir gelé ce délai après son échéance prévue (dépassement d'exposition, matériel bloqué), forcer l'action malgré tout plutôt qu'attendre indéfiniment |
+
 ### Inversions manuelles
 
 | Paramètre | Description |
@@ -217,6 +229,19 @@ Graphique de style PHD2 montrant, par correction :
 | **Abandonner** | Arrêter immédiatement la séquence en cours |
 | **Réinitialiser la calibration** | Effacer les données de calibration enregistrées |
 | **Dither** | Décaler aléatoirement la position de guidage jusqu'à *Amplitude de dither* |
+
+## Partage de monture entre plusieurs séquenceurs
+
+Quand plusieurs modules Séquenceur pilotent chacun un tube optique sur la même monture, ils peuvent partager un seul module Guider — chacun indique simplement ce Guider comme *Instance du module de guidage* dans ses propres *Modules esclaves*. Chaque Séquenceur s'enregistre automatiquement auprès du Guider au démarrage de sa séquence, et se désenregistre à la fin, à l'arrêt, ou en cas d'erreur — aucune association supplémentaire à configurer côté Guider.
+
+Les trois actions qui perturbent le pointage — **Dither**, **Réinitialiser la calibration**, et une suspension du guidage (fin de séquence, erreur, ou pendant une mise au point) — passent alors par un arbitrage avant de s'exécuter réellement, pour ne pas gâcher la pose en cours d'un autre séquenceur attaché :
+
+1. Le Guider demande à chaque séquenceur attaché de geler ses prochaines acquisitions — sans jamais interrompre une pose déjà en cours, seulement empêcher le démarrage de la suivante.
+2. Selon *Attente stricte*/*Attente permissive* (voir *Partage de monture* dans les Paramètres), un séquenceur gèle soit immédiatement, soit seulement une fois son plafond de poses ou de temps supplémentaires atteint.
+3. Le séquenceur à l'origine de la demande est dispensé de cette attente : il est par construction déjà dans un état compatible avec l'action (entre deux poses pour un dither/une recalibration, ou pas encore reparti en pose pour une suspension liée à la mise au point).
+4. L'action n'est réellement exécutée qu'une fois tous les séquenceurs attachés gelés — ou, à défaut, après le *Délai de grâce* configuré, pour ne jamais rester bloqué indéfiniment sur un séquenceur déconnecté ou planté.
+
+Sans séquenceur attaché, les trois actions s'exécutent immédiatement, exactement comme pour un seul séquenceur.
 
 ## Analyse de session
 

@@ -145,6 +145,18 @@ La correzione DEC può utilizzare un integrale PI (lo stesso schema di RA) oppur
 | **Compensazione minima / massima (ms)** | Limiti della stima adattiva |
 | **Passo di aggiustamento (ms)** | Di quanto viene ritoccata la stima dopo ogni inversione, in base alla sovra/sotto-correzione misurata |
 
+### Condivisione della montatura
+
+Impostazioni usate solo quando più Sequencer condividono questo modulo (vedi *Condivisione della montatura tra più sequencer* più sotto) — non pertinenti nel caso di un singolo Sequencer.
+
+| Parametro | Descrizione |
+|---|---|
+| **Attesa rigida** | Un sequencer collegato si congela non appena un dither/una ricalibrazione/una sospensione è in attesa, anche quella che ha richiesto lui stesso — nessuna nuova posa viene avviata finché l'azione non è stata eseguita |
+| **Attesa permissiva** | (predefinita) Un sequencer collegato continua a esporre mentre un'azione è in attesa, entro i limiti indicati sotto, invece di congelarsi immediatamente |
+| **Pose supplementari max (permissiva)** | In modalità permissiva, congelarsi comunque dopo questo numero di pose supplementari, indipendentemente dalla scadenza propria del sequencer. 0 per disattivare questo limite |
+| **Attesa supplementare max (permissiva, minuti)** | In modalità permissiva, congelarsi comunque dopo questa durata, indipendentemente dalla scadenza propria del sequencer. 0 per disattivare questo limite |
+| **Periodo di grazia dopo la scadenza (minuti)** | Se un sequencer collegato non ha ancora confermato di essersi congelato questo tempo dopo la sua scadenza prevista (superamento dell'esposizione, hardware bloccato), forzare comunque l'azione invece di attendere indefinitamente |
+
 ### Inversioni manuali
 
 | Parametro | Descrizione |
@@ -217,6 +229,19 @@ Grafico in stile PHD2 che mostra, per ogni correzione:
 | **Annulla** | Fermare immediatamente la sequenza in corso |
 | **Reset calibrazione** | Eliminare i dati di calibrazione salvati |
 | **Dither** | Spostare casualmente la posizione di guida fino a *Ampiezza di dither* |
+
+## Condivisione della montatura tra più sequencer
+
+Quando più moduli Sequencer pilotano ciascuno un tubo ottico sulla stessa montatura, possono condividere un unico modulo Guider — ciascuno indica semplicemente questo Guider come *Istanza del modulo di guida* nei propri *Moduli slave*. Ogni Sequencer si registra automaticamente presso il Guider all'avvio della propria sequenza, e si deregistra alla fine, in caso di interruzione, o in caso di errore — nessuna associazione aggiuntiva da configurare sul lato Guider.
+
+Le tre azioni che disturbano il puntamento — **Dither**, **Reset calibrazione**, e una sospensione della guida (fine sequenza, errore, o durante una messa a fuoco) — passano allora attraverso un arbitraggio prima di essere eseguite realmente, per non rovinare la posa in corso di un altro sequencer collegato:
+
+1. Il Guider chiede a ogni sequencer collegato di congelare le proprie prossime acquisizioni — senza mai interrompere una posa già in corso, impedendo solo l'avvio della successiva.
+2. In base ad *Attesa rigida*/*Attesa permissiva* (vedi *Condivisione della montatura* nei Parametri), un sequencer si congela subito, oppure solo una volta raggiunto il proprio limite di pose o di tempo supplementare.
+3. Il sequencer all'origine della richiesta è dispensato da questa attesa: per costruzione si trova già in uno stato compatibile con l'azione (tra due pose per un dither/una ricalibrazione, oppure non ancora ripartito in posa per una sospensione legata alla messa a fuoco).
+4. L'azione viene realmente eseguita solo una volta che tutti i sequencer collegati si sono congelati — oppure, in mancanza di ciò, dopo il *Periodo di grazia* configurato, per non restare mai bloccati indefinitamente su un sequencer disconnesso o bloccato.
+
+Senza sequencer collegato, le tre azioni vengono eseguite immediatamente, esattamente come con un solo sequencer.
 
 ## Analisi di sessione
 

@@ -280,6 +280,24 @@
         }
     },
 
+    "mountlink": {
+        "level1": "Slaves",
+        "level2": "",
+        "order": "110",
+        "permission": 2,
+        "label": "Mount sharing - guider link (machine use, not a saved setting)",
+        "e": {
+            "holdrequested": {
+                "type":"bool",
+                "directedit":true,
+                "label": "Hold requested",
+                "order":"01",
+                "value":false,
+                "hint": "Written by slaves.guidermodule when it needs the mount undisturbed by another sequencer sharing it - freeze after the current shot until this clears"
+            }
+        }
+    },
+
     "parameters": {
         "level1": "Sequence",
         "level2": "",

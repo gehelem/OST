@@ -133,7 +133,7 @@ Lorsqu'une mise au point automatique est demandée :
 1. Si un profil s'applique (surcharge par filtre, ou repli général), le séquenceur demande au module Focuser de le charger
 2. Le séquenceur envoie l'action `autofocus` au module Focuser désigné
 3. Il met en pause les acquisitions et attend la fin de la mise au point
-4. Si *Suspendre le guidage* est activé, il envoie `abortguider` au module Guider avant la mise au point, puis `guide` ensuite
+4. Si *Suspendre le guidage* est activé, il demande la suspension du guidage avant la mise au point (arbitrée avec d'éventuels autres séquenceurs partageant le même Guider, voir plus bas), puis sa reprise ensuite
 5. Si un temps de stabilisation est configuré, il attend ce délai avant de reprendre
 
 ### Intégration avec le module de guidage
@@ -141,6 +141,7 @@ Lorsqu'une mise au point automatique est demandée :
 - Le guidage est démarré (ou sa présence confirmée) avant le début des expositions, lorsque *Utiliser le guidage* est activé
 - Un dithering est demandé toutes les N poses, puis le séquenceur attend le temps de stabilisation configuré
 - Si le RMS maximal pendant une exposition dépasse le seuil configuré, l'exposition est interrompue et le guideur est recalibré avant de reprendre
+- Si le Guider désigné pilote aussi d'autres séquenceurs (plusieurs tubes sur la même monture), le dithering, la recalibration et les suspensions de guidage ci-dessus sont arbitrés avec eux plutôt qu'exécutés immédiatement — le séquenceur gèle alors brièvement entre deux poses le temps que l'action se fasse, sans jamais perdre une pose en cours. Voir *Partage de monture entre plusieurs séquenceurs* sur la page du module Guider ; sans autre séquenceur attaché au même Guider, rien ne change par rapport à ce qui précède.
 
 ## Progression
 

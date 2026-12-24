@@ -133,7 +133,7 @@ Wenn eine automatische Fokussierung angefordert wird:
 1. Gilt ein Profil (Überschreibung pro Filter oder allgemeiner Rückgriff), fordert der Sequencer das Focuser-Modul auf, es zu laden
 2. Der Sequencer sendet die Aktion `autofocus` an das bezeichnete Focuser-Modul
 3. Er pausiert die Aufnahmen und wartet auf das Ende der Fokussierung
-4. Ist *Guiding pausieren* aktiviert, sendet er vor der Fokussierung `abortguider` an das Guider-Modul und danach `guide`
+4. Ist *Guiding pausieren* aktiviert, fordert er vor der Fokussierung eine Pausierung des Guidings an (abgestimmt mit eventuellen anderen Sequencern, die sich denselben Guider teilen, siehe weiter unten), und danach deren Wiederaufnahme
 5. Ist eine Stabilisierungszeit konfiguriert, wartet er diese Zeit ab, bevor er fortsetzt
 
 ### Integration mit dem Guiding-Modul
@@ -141,6 +141,7 @@ Wenn eine automatische Fokussierung angefordert wird:
 - Das Guiding wird gestartet (oder seine Anwesenheit bestätigt), bevor die Belichtungen beginnen, wenn *Guiding verwenden* aktiviert ist
 - Alle N Belichtungen wird ein Dithering angefordert, danach wartet der Sequencer die konfigurierte Stabilisierungszeit ab
 - Überschreitet das maximale RMS während einer Belichtung den konfigurierten Schwellenwert, wird die Belichtung abgebrochen und der Guider vor der Fortsetzung rekalibriert
+- Steuert der bezeichnete Guider auch andere Sequencer an (mehrere Rohre auf derselben Montierung), werden das Dithering, die Rekalibrierung und die obigen Guiding-Pausierungen mit ihnen abgestimmt, statt sofort ausgeführt zu werden — der Sequencer friert dabei kurz zwischen zwei Belichtungen ein, bis die Aktion erfolgt ist, ohne je eine laufende Belichtung zu verlieren. Siehe *Gemeinsame Nutzung der Montierung durch mehrere Sequencer* auf der Seite des Guider-Moduls; ist kein weiterer Sequencer an denselben Guider angehängt, ändert sich gegenüber dem Vorherigen nichts.
 
 ## Fortschritt
 

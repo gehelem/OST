@@ -133,7 +133,7 @@ When an auto-focus is requested:
 1. If a profile applies (per-filter override, or the general fallback), the sequencer asks the Focuser module to load it
 2. The sequencer sends the `autofocus` action to the designated Focuser module
 3. It pauses acquisitions and waits for the focus run to complete
-4. If *Suspend guiding* is enabled, it sends `abortguider` to the Guider module before focusing, then `guide` afterwards
+4. If *Suspend guiding* is enabled, it requests a guide suspend before focusing (arbitrated with any other sequencer sharing the same Guider, see below), then its resumption afterwards
 5. If a settle time is configured, it waits that delay before resuming
 
 ### Integration with the Guider module
@@ -141,6 +141,7 @@ When an auto-focus is requested:
 - Guiding is started (or confirmed already running) before exposures begin, when *Use guiding* is enabled
 - Dithering is requested every N shots, then the sequencer waits for the configured settle time
 - If the peak RMS during an exposure exceeds the configured threshold, the exposure is aborted and the guider is recalibrated before resuming
+- If the designated Guider is also driving other sequencers (several tubes on the same mount), the dithering, recalibration and guide suspends above are arbitrated with them rather than run immediately — the sequencer briefly freezes between two frames while the action happens, never losing a frame already in progress. See *Mount sharing across several sequencers* on the Guider module page; with no other sequencer attached to the same Guider, nothing changes from the above.
 
 ## Progress
 

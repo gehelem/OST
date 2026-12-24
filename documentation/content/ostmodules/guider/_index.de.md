@@ -145,6 +145,18 @@ Die DEC-Korrektur kann entweder ein PI-Integral (dasselbe Verfahren wie bei RA) 
 | **Minimale / maximale Kompensation (ms)** | Grenzen der adaptiven Schätzung |
 | **Anpassungsschritt (ms)** | Um wie viel die Schätzung nach jeder Umkehr angepasst wird, je nach gemessener Über-/Unterkorrektur |
 
+### Montierung teilen
+
+Einstellungen, die nur gelten, wenn sich mehrere Sequencer dieses Modul teilen (siehe *Gemeinsame Nutzung der Montierung durch mehrere Sequencer* weiter unten) — ohne Bedeutung für einen einzelnen Sequencer.
+
+| Parameter | Beschreibung |
+|---|---|
+| **Striktes Warten** | Ein angehängter Sequencer friert ein, sobald ein Dither/eine Rekalibrierung/eine Pausierung aussteht, selbst wenn er sie selbst angefordert hat — es wird keine weitere Belichtung gestartet, bevor die Aktion ausgeführt wurde |
+| **Nachgiebiges Warten** | (Standard) Ein angehängter Sequencer belichtet weiter, während eine Aktion aussteht, bis zu den untenstehenden Obergrenzen, statt sofort einzufrieren |
+| **Max. zusätzliche Belichtungen (nachgiebig)** | Im nachgiebigen Modus trotzdem nach dieser Anzahl zusätzlicher Belichtungen einfrieren, unabhängig von der eigenen Frist des Sequencers. 0 zum Deaktivieren dieser Obergrenze |
+| **Max. zusätzliche Wartezeit (nachgiebig, Minuten)** | Im nachgiebigen Modus trotzdem nach dieser Dauer einfrieren, unabhängig von der eigenen Frist des Sequencers. 0 zum Deaktivieren dieser Obergrenze |
+| **Nachfrist nach Ablauf (Minuten)** | Hat ein angehängter Sequencer so lange nach seiner vorgesehenen Frist (Belichtungsüberschreitung, blockierte Hardware) immer noch nicht bestätigt, eingefroren zu sein, die Aktion trotzdem erzwingen, statt unbegrenzt zu warten |
+
 ### Manuelle Umkehrungen
 
 | Parameter | Beschreibung |
@@ -217,6 +229,19 @@ Graph im PHD2-Stil, der pro Korrektur zeigt:
 | **Abbrechen** | Die laufende Sequenz sofort abbrechen |
 | **Kalibrierung zurücksetzen** | Gespeicherte Kalibrierdaten löschen |
 | **Dither** | Die Guiding-Position bis zur *Dither-Amplitude* zufällig verschieben |
+
+## Gemeinsame Nutzung der Montierung durch mehrere Sequencer
+
+Wenn mehrere Sequencer-Module jeweils ein optisches Rohr auf derselben Montierung steuern, können sie sich ein einziges Guider-Modul teilen — jeder trägt dieses Guider-Modul einfach als *Instanz des Guiding-Moduls* in seinen eigenen *Slave-Modulen* ein. Jeder Sequencer registriert sich beim Start seiner Sequenz automatisch beim Guider und meldet sich am Ende, bei einem Abbruch oder im Fehlerfall wieder ab — auf Seiten des Guiders ist keine zusätzliche Zuordnung zu konfigurieren.
+
+Die drei Aktionen, die die Ausrichtung stören — **Dither**, **Kalibrierung zurücksetzen** und eine Pausierung des Guidings (Sequenzende, Fehler oder während einer Fokussierung) — durchlaufen dann vor ihrer tatsächlichen Ausführung eine Abstimmung, damit sie nie die laufende Belichtung eines anderen angehängten Sequencers verderben:
+
+1. Der Guider fordert jeden angehängten Sequencer auf, seine nächsten Aufnahmen einzufrieren — ohne jemals eine bereits laufende Belichtung zu unterbrechen, sondern nur den Start der nächsten zu verhindern.
+2. Je nach *Striktes Warten*/*Nachgiebiges Warten* (siehe *Montierung teilen* bei den Parametern) friert ein Sequencer entweder sofort ein, oder erst, sobald seine Obergrenze an zusätzlichen Belichtungen oder zusätzlicher Zeit erreicht ist.
+3. Der Sequencer, von dem die Anforderung ausgeht, ist von diesem Warten befreit: er befindet sich konstruktionsbedingt bereits in einem mit der Aktion vereinbaren Zustand (zwischen zwei Belichtungen bei einem Dither/einer Rekalibrierung, oder noch nicht wieder belichtend bei einer fokussierungsbedingten Pausierung).
+4. Die Aktion wird erst tatsächlich ausgeführt, wenn alle angehängten Sequencer eingefroren sind — oder andernfalls nach Ablauf der konfigurierten *Nachfrist*, damit sie nie unbegrenzt auf einen getrennten oder abgestürzten Sequencer wartet.
+
+Ohne angehängten Sequencer werden alle drei Aktionen sofort ausgeführt, genau wie bei einem einzelnen Sequencer.
 
 ## Sitzungsanalyse
 

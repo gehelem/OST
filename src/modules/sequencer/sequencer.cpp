@@ -67,6 +67,8 @@ Sequencer::Sequencer(QString name, QString label, QString profile, QVariantMap a
     pMachine->connectToState("GuideGate",     QScxmlStateMachine::onEntry(this, &Sequencer::SMGuideGate));
     pMachine->connectToState("DitherGate",    QScxmlStateMachine::onEntry(this, &Sequencer::SMDitherGate));
     pMachine->connectToState("WaitSettle",    QScxmlStateMachine::onEntry(this, &Sequencer::SMWaitSettle));
+    pMachine->connectToState("MountGate",     QScxmlStateMachine::onEntry(this, &Sequencer::SMMountGate));
+    pMachine->connectToState("Held",          QScxmlStateMachine::onEntry(this, &Sequencer::SMHeld));
     pMachine->connectToState("Exposing",      QScxmlStateMachine::onEntry(this, &Sequencer::SMExposing));
     pMachine->connectToState("FindingStars",  QScxmlStateMachine::onEntry(this, &Sequencer::SMFindStars));
     pMachine->connectToState("EvalShot",      QScxmlStateMachine::onEntry(this, &Sequencer::SMEvalShot));
@@ -149,6 +151,9 @@ void Sequencer::onExternalEvent(OST::ExtEvent event)
 
             getProperty("actions")->setState(OST::Busy, true);
 
+            mHoldRequested = false;
+            otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "registersequencer", getModuleName());
+
             mShotsCompleted   = 0;
             mSecondsCompleted = 0.0;
             recomputeSequenceTotals();
@@ -174,6 +179,18 @@ void Sequencer::onExternalEvent(OST::ExtEvent event)
             otherModuleSetValue(getString("slaves", "guidermodule"), "actions", "abortguider", true);
             otherModuleSetValue(getString("slaves", "focusmodule"), "actions", "abortfocus", true);
         }
+    }
+
+    // Mount sharing (issue #368): slaves.guidermodule holds this persistent
+    // (not self-clearing) flag true while it needs the mount undisturbed by
+    // another sequencer sharing it - release only once it clears.
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "mountlink" && event.eltkey == "holdrequested")
+    {
+        mHoldRequested = getBool(event.prpkey, event.eltkey);
+        logInfo("Mount sharing: hold %1 by %2",
+                {mHoldRequested ? "requested" : "released", getString("slaves", "guidermodule")});
+        if (!mHoldRequested && pMachine->isActive("Held"))
+            pMachine->submitEvent("MountReleased");
     }
 
     if (event.prpkey == "devices")
@@ -379,6 +396,19 @@ void Sequencer::SMWaitSettle()
     mSettleTimer->start(settleTime * 1000);
 }
 
+void Sequencer::SMMountGate()
+{
+    //qDebug() << "SMMountGate";
+    pMachine->submitEvent(mHoldRequested ? "MountHeld" : "MountReady");
+}
+
+void Sequencer::SMHeld()
+{
+    //qDebug() << "SMHeld";
+    logInfo("Mount sharing: holding for %1", {getString("slaves", "guidermodule")});
+    otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "sequencerholding", getModuleName());
+}
+
 void Sequencer::SMExposing()
 {
     //qDebug() << "SMExposing";
@@ -484,7 +514,7 @@ void Sequencer::SMFocusing()
         logInfo("Suspending guiding on %1", {getString("slaves", "guidermodule")});
         mGuiderWasSuspended = true;
         mGuiderActive       = false;
-        otherModuleSetValue(getString("slaves", "guidermodule"), "actions", "abortguider", true);
+        otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "requestsuspend", getModuleName());
         // GuideCtrl stays in GuideIdle — GuiderLost is not submitted for an intentional abort
     }
 
@@ -522,17 +552,20 @@ void Sequencer::SMDithering()
     logInfo("Dithering (shot %1 since last dither)", {mShotsSinceDither});
     mShotsSinceDither = 0;
     bumpLiveSequenceCounter("dithercount");
-    otherModuleSetValue(getString("slaves", "guidermodule"), "actions", "dither", true);
+    otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "requestdither", getModuleName());
     // DitherDone submitted by onOtherModuleEvent when guider returns to Busy/"guiding"
 }
 
 void Sequencer::SMRecalibrating()
 {
     //qDebug() << "SMRecalibrating";
+    // Dead code today - nothing ever submits "DoRecal" (see the real,
+    // RMS-triggered recalibration trigger in onOtherModuleEvent's WaitGuide
+    // branch below) - kept in step with it regardless, in case that ever
+    // changes.
     logInfo("RMS-triggered recalibration on %1", {getString("slaves", "guidermodule")});
     bumpLiveSequenceCounter("recalcount");
-    otherModuleSetValue(getString("slaves", "guidermodule"), "actions", "resetcalibration", true);
-    otherModuleSetValue(getString("slaves", "guidermodule"), "actions", "guide", true);
+    otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "requestrecalibration", getModuleName());
     // RecalDone submitted by onOtherModuleEvent when guider returns to Busy/"guiding"
 }
 
@@ -546,6 +579,13 @@ void Sequencer::SMDone()
     logInfo("Sequence completed");
     mElapsedTimer->stop();
 
+    // Mount sharing (issue #368): deregister first - same as every other
+    // terminal state (crash/unload instead of a clean stop is covered
+    // separately, guider-side via onInterModuleRequestFailed) - and before
+    // the suspend request right below, since this sequencer has nothing
+    // left to hold for and would never ack one requested on itself.
+    otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "deregistersequencer", getModuleName());
+
     // Opt-in (issue request, 2026-10-16) - unlike suspendguidingduringfocus
     // above, there is no later resume to track here: the sequence is over,
     // so mGuiderWasSuspended is left untouched.
@@ -553,7 +593,7 @@ void Sequencer::SMDone()
     {
         logInfo("Suspending guiding on %1 after sequence completion", {getString("slaves", "guidermodule")});
         mGuiderActive = false;
-        otherModuleSetValue(getString("slaves", "guidermodule"), "actions", "abortguider", true);
+        otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "requestsuspend", getModuleName());
     }
 
     writeLiveSequenceStats();
@@ -578,6 +618,9 @@ void Sequencer::SMAborted()
         getEltLight("livesequence", "status")->setValue(OST::Error, false);
         getProperty("livesequence")->updateLine(mCurrentLine);
     }
+
+    otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "deregistersequencer", getModuleName());
+
     writeLiveSequenceStats();
     getProperty("actions")->setState(OST::Ok, true);
     getEltBool("actions", "startsequence")->setValue(false, true);
@@ -601,6 +644,10 @@ void Sequencer::SMError()
         getProperty("livesequence")->updateLine(mCurrentLine);
     }
 
+    // Deregister before the suspend request below - same reasoning as
+    // SMDone().
+    otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "deregistersequencer", getModuleName());
+
     // Opt-in, same reasoning as SMDone()'s own suspendguidingaftersequence -
     // unlike a manual abortsequence (onExternalEvent, always stops the
     // guider unconditionally), an error otherwise left it running.
@@ -608,7 +655,7 @@ void Sequencer::SMError()
     {
         logInfo("Suspending guiding on %1 after sequence error", {getString("slaves", "guidermodule")});
         mGuiderActive = false;
-        otherModuleSetValue(getString("slaves", "guidermodule"), "actions", "abortguider", true);
+        otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "requestsuspend", getModuleName());
     }
 
     writeLiveSequenceStats();
@@ -736,8 +783,7 @@ void Sequencer::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QSt
                 // reached (nothing ever submits "DoRecal"), so bump the
                 // counter here instead of in SMRecalibrating().
                 logInfo("Guider stopped — resetting calibration and restarting");
-                otherModuleSetValue(getString("slaves", "guidermodule"), "actions", "resetcalibration", true);
-                otherModuleSetValue(getString("slaves", "guidermodule"), "actions", "guide", true);
+                otherModuleSetValue(getString("slaves", "guidermodule"), "mountlink", "requestrecalibration", getModuleName());
                 bumpLiveSequenceCounter("recalcount");
             }
             else if (mGuiderActive && !mGuiderWasSuspended)

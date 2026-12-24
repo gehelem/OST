@@ -133,7 +133,7 @@ Quando viene richiesta una messa a fuoco automatica:
 1. Se si applica un profilo (sovrascrittura per filtro, o ripiego generale), il sequencer chiede al modulo Focuser di caricarlo
 2. Il sequencer invia l'azione `autofocus` al modulo Focuser designato
 3. Metti in pausa le acquisizioni e attende la fine della messa a fuoco
-4. Se *Sospendere la guida* è attivato, invia `abortguider` al modulo Guider prima della messa a fuoco, poi `guide` successivamente
+4. Se *Sospendere la guida* è attivato, richiede la sospensione della guida prima della messa a fuoco (arbitrata con eventuali altri sequencer che condividono lo stesso Guider, vedi più sotto), poi la sua ripresa successivamente
 5. Se è configurato un tempo di stabilizzazione, attende questo ritardo prima di riprendere
 
 ### Integrazione con il modulo di guida
@@ -141,6 +141,7 @@ Quando viene richiesta una messa a fuoco automatica:
 - La guida viene avviata (o la sua presenza confermata) prima dell'inizio delle esposizioni, quando *Usare la guida* è attivato
 - Un dithering viene richiesto ogni N pose, poi il sequencer attende il tempo di stabilizzazione configurato
 - Se l'RMS massimo durante un'esposizione supera la soglia configurata, l'esposizione viene interrotta e il guider viene ricalibrato prima di riprendere
+- Se il Guider designato pilota anche altri sequencer (più tubi sulla stessa montatura), il dithering, la ricalibrazione e le sospensioni della guida sopra indicate sono arbitrati con loro invece di essere eseguiti immediatamente — il sequencer si congela allora brevemente tra due pose per il tempo necessario all'azione, senza mai perdere una posa in corso. Vedi *Condivisione della montatura tra più sequencer* nella pagina del modulo Guider; senza altri sequencer collegati allo stesso Guider, nulla cambia rispetto a quanto sopra.
 
 ## Avanzamento
 
