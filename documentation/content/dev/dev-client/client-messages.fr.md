@@ -41,6 +41,10 @@ Toutes les clés de commandes client sont en **MAJUSCULES** (ex. `DU`, `SV`, `SA
 | [`CL`](#cl) | Charger une configuration de modules |
 | [`CS`](#cs) | Sauvegarder la configuration courante |
 | [`CD`](#cd) | Supprimer une configuration sauvegardée |
+| [`CE`](#ce) | Créer une configuration sauvegardée vide |
+| [`CA`](#ca) | Ajouter/mettre à jour un module d'une configuration sauvegardée |
+| [`CK`](#ck) | Retirer un module d'une configuration sauvegardée |
+| [`CU`](#cu) | Mettre à jour le setup équipement/optiques d'une configuration sauvegardée |
 | [`FS`](#fs) | Choisir le dossier de fichiers surveillé |
 | [`FA`](#fa) | Ajouter/retirer un élément du webroot à la sélection d'export |
 | [`FC`](#fc) | Vider la sélection d'export |
@@ -57,12 +61,13 @@ Toutes les clés de commandes client sont en **MAJUSCULES** (ex. `DU`, `SV`, `SA
 | [`YS`](#indi) | Arrêter un driver INDI |
 | [`YC`](#indi) | Connecter le périphérique d'un driver INDI |
 | [`YD`](#indi) | Déconnecter le périphérique d'un driver INDI |
-| [`YK`](#indi) | Charger une configuration de drivers INDI sauvegardée |
 | [`YT`](#indi) | Tuer un process INDI brut au niveau OS (diagnostic) |
 | [`YX`](#indi) | Scanner le matériel USB connecté et démarrer les drivers correspondants |
 | [`YQ`](#indi) | Lister les périphériques USB-série connectés pour appairage manuel |
 | [`YW`](#indi) | Confirmer le driver d'un périphérique USB-série |
 | [`YV`](#indi) | Supprimer l'appairage d'un périphérique USB-série |
+| [`YE`](#indi) | Démarrer un équipement (drivers et périphériques) |
+| [`YF`](#indi) | Arrêter un équipement |
 
 ---
 
@@ -512,7 +517,7 @@ Pas de champ `i` : `GR` cible la grille entière, pas une ligne particulière.
 
 ### `CL` — Charger une configuration {#cl}
 
-Charge tous les modules d'une configuration sauvegardée (liste dans `controllerdata.availableconfs`, voir [Contrôleur]({{% relref "controller.fr.md" %}})).
+Charge tous les modules d'une configuration sauvegardée (liste dans `controllerdata.availableconfs`, voir [Contrôleur]({{% relref "controller.fr.md" %}})), puis démarre les drivers de son équipement de la même façon que [`YE`](#indi) — voir [Setups de configuration]({{% relref "controller.fr.md" %}}#configuration-setups). Une configuration sans équipement défini ne démarre aucun driver, et le serveur journalise un avertissement à la place.
 
 ```json
 { "CL": { "name": "modules" } }
@@ -528,14 +533,62 @@ Enregistre l'ensemble des modules actuellement chargés sous le nom donné (`Glo
 { "CS": { "name": "modules" } }
 ```
 
+`setup` (optionnel) est le setup de la configuration : une ligne `equipments` et deux lignes `optics`, par nom. Il est sauvegardé quand `equipment` n'est pas vide ; sans lui, le setup sauvegardé est conservé. Voir [Setups de configuration]({{% relref "controller.fr.md" %}}#configuration-setups).
+
+```json
+{ "CS": { "name": "Sim", "setup": { "equipment": "Sim rig", "optic": "Newton 200", "guideoptic": "Guide 50" } } }
+```
+
 ---
 
 ### `CD` — Supprimer une configuration sauvegardée {#cd}
 
-Supprime une configuration sauvegardée (et son éventuel jeu de drivers INDI sauvegardé) de la base du serveur. Ne touche pas à ce qui est actuellement chargé/en cours d'exécution — seul l'enregistrement sauvegardé disparaît. Si la configuration supprimée était `controllerdata.currentconf`, ce champ est vidé (chaîne vide).
+Supprime une configuration sauvegardée (et son éventuel setup) de la base du serveur. Ne touche pas à ce qui est actuellement chargé/en cours d'exécution — seul l'enregistrement sauvegardé disparaît. Si la configuration supprimée était `controllerdata.currentconf`, ce champ est vidé (chaîne vide).
 
 ```json
 { "CD": { "name": "modules" } }
+```
+
+---
+
+### `CE` — Créer une configuration vide {#ce}
+
+Crée une nouvelle configuration sauvegardée sans aucun module — contrairement à `CS`, qui sauvegarde toujours ce qui est actuellement chargé, ceci écrit directement un enregistrement vide, pour pouvoir ensuite construire la configuration avec `CA` sans perturber ce qui tourne par ailleurs. Refusé (avec une erreur dans le journal serveur) si une configuration de ce nom existe déjà.
+
+`setup`, même forme que celui de `CS`, est obligatoire : une configuration sans module n'existe que par son enregistrement de setup (`equipment`/`optic`/`guideoptic`), un `setup.equipment` non vide est donc requis — la requête est refusée sinon.
+
+```json
+{ "CE": { "name": "Sim", "setup": { "equipment": "Sim rig", "optic": "Newton 200", "guideoptic": "Guide 50" } } }
+```
+
+---
+
+### `CA` — Ajouter/mettre à jour un module d'une configuration {#ca}
+
+Ajoute ou met à jour un module (`label`/`type`/`profile`, mêmes champs que `ML`/`availableconfs`) d'une configuration sauvegardée directement, sans la charger ni toucher à l'instance de module actuellement en cours d'exécution sous ce même label ailleurs. `label` et `type` sont obligatoires ; `profile` peut être vide.
+
+```json
+{ "CA": { "name": "Sim", "label": "guider", "type": "guider", "profile": "default" } }
+```
+
+---
+
+### `CK` — Retirer un module d'une configuration {#ck}
+
+Retire un module (par `label`) d'une configuration sauvegardée directement, même logique que `CA` ci-dessus.
+
+```json
+{ "CK": { "name": "Sim", "label": "guider" } }
+```
+
+---
+
+### `CU` — Mettre à jour le setup d'une configuration {#cu}
+
+Met à jour uniquement le setup `equipment`/`optic`/`guideoptic` d'une configuration sauvegardée (même forme que celui de `CS`), sans toucher à sa liste de modules ni à la session en cours. `setup.equipment` est obligatoire — la requête est refusée sinon, même règle que `CE`.
+
+```json
+{ "CU": { "name": "Sim", "setup": { "equipment": "Sim rig", "optic": "Newton 200", "guideoptic": "Guide 50" } } }
 ```
 
 ---
@@ -680,7 +733,7 @@ Retire toutes les entrées de l'historique provenant d'un ou plusieurs émetteur
 
 ## Contrôle du serveur INDI embarqué {#indi}
 
-`YA` à `YK`, ainsi que `YX`, `YQ`, `YW` et `YV`, ne sont disponibles que lorsque le serveur dispose d'une instance INDI embarquée. `YT` fait exception — voir plus bas.
+`YA` à `YD`, ainsi que `YX`, `YQ`, `YW` et `YV`, ne sont disponibles que lorsque le serveur dispose d'une instance INDI embarquée. `YT` fait exception — voir plus bas.
 
 | Commande | Description |
 |---|---|
@@ -691,23 +744,26 @@ Retire toutes les entrées de l'historique provenant d'un ou plusieurs émetteur
 | `YS` | Arrêter un driver INDI (`{"YS": {"driver": "<binary>"}}`) |
 | `YC` | Connecter le périphérique d'un driver INDI (`{"YC": {"driver": "<binary>"}}`) |
 | `YD` | Déconnecter le périphérique d'un driver INDI (`{"YD": {"driver": "<binary>"}}`) |
-| `YK` | Charger une configuration de drivers INDI sauvegardée (`{"YK": {"name": "<nom de configuration>"}}`) |
 | `YT` | Tuer par PID un process brut `indiserver`/`indi_*` au niveau OS (`{"YT": {"pid": <pid>}}`) |
 | `YX` | Scanner le matériel USB connecté et démarrer tous les drivers correspondant à un périphérique connu (`{"YX": {}}`) |
 | `YQ` | Lister les périphériques USB-série actuellement connectés, pour appairage manuel (`{"YQ": {}}`) |
 | `YW` | Confirmer le driver d'un périphérique USB-série (`{"YW": {"key": "<pairingKey>", "port": "<devnode>", "binary": "<binary>"}}`) |
 | `YV` | Supprimer l'appairage d'un périphérique USB-série (`{"YV": {"key": "<pairingKey>"}}`) |
+| `YE` | Démarrer les drivers d'un équipement et connecter ses périphériques (`{"YE": {"name": "<nom de l'équipement>"}}`) |
+| `YF` | Arrêter les drivers d'un équipement (`{"YF": {"name": "<nom de l'équipement>"}}`) |
 
-`YA` et `YZ` n'ont pas de payload (`{"YA": {}}`). Pour `YL`, `YR`, `YS`, `YC` et `YD`, `driver` est le champ `binary` d'une entrée de `controllerdata.indidrivers`. Pour `YK`, `name` est une clé de `controllerdata.indiconfigurations` (voir [Contrôleur]({{% relref "controller.fr.md" %}})) — elle démarre tous les drivers sauvegardés sous ce nom, indépendamment de `CL`/`CS`, qui regroupent plutôt les drivers actifs dans une configuration de modules. Pour `YT`, `pid` est le champ `pid` d'une entrée de `controllerdata.systemwatcher.indiosprocesses`.
+`YA` et `YZ` n'ont pas de payload (`{"YA": {}}`). Pour `YL`, `YR`, `YS`, `YC` et `YD`, `driver` est le champ `binary` d'une entrée de `controllerdata.indidrivers`. Pour `YT`, `pid` est le champ `pid` d'une entrée de `controllerdata.systemwatcher.indiosprocesses`.
 
 `YX`, `YQ`, `YW` et `YV` sont les commandes de détection automatique du matériel — voir [Détection automatique du matériel]({{% relref "controller.fr.md" %}}#hardware-auto-detect) pour la vue d'ensemble complète. En bref : `YX` n'a pas de payload et démarre le driver correspondant au matériel USB trouvé, exactement comme le ferait `YL`. `YQ` (pas de payload non plus) liste les périphériques USB-série dans `controllerdata.serialdevices`, car un adaptateur générique ne peut pas être identifié à partir de son seul vendor/product id. `YW` enregistre le driver d'un périphérique : `key` et `port` viennent des champs `pairingKey` et `devnode` de l'entrée correspondante de `controllerdata.serialdevices`, `binary` est choisi de la même façon que pour `YL`. `YV` annule un appairage fait par `YW`, uniquement avec `key` - il ne fait qu'oublier l'enregistrement, un driver déjà démarré pour ce périphérique continue de tourner (`YS` l'arrête séparément, si besoin).
+
+`YE` et `YF` prennent le `name` d'une ligne de la grille `equipments` de GlobalDatastore. `YE` démarre le serveur INDI embarqué si besoin, démarre chaque driver de l'équipement l'un après l'autre et connecte ses périphériques. `YF` arrête ces drivers. L'équipement démarré est dans `controllerdata.activeequipment` — voir [Équipements]({{% relref "controller.fr.md" %}}#equipment-rigs).
 
 {{% notice style="tip" title="YW règle aussi le port du périphérique avant sa connexion" %}}
 Une fois que le driver démarré par `YW` enregistre son périphérique, le serveur règle sa propriété INDI `DEVICE_PORT` sur le port apparié avant toute connexion automatique — rien à faire côté client, c'est entièrement géré côté serveur.
 {{% /notice %}}
 
-{{% notice style="tip" title="Charger un driver ne connecte pas son périphérique" %}}
-`YL` ne fait que démarrer le process du driver - le périphérique doit encore être connecté avant d'être utilisable, avec `YC` (la propriété INDI `CONNECTION.CONNECT`). C'est une étape séparée volontairement : INDI modélise lui-même "process actif" et "périphérique connecté" indépendamment. Comme `YA`/`YZ`, `YC`/`YD` n'ont pas d'accusé de réception dédié (voir l'avertissement ci-dessus) : il n'existe actuellement aucun champ `controllerdata` indiquant si le périphérique d'un driver est réellement connecté, seulement si son process est actif (`indiactivedrivers`).
+{{% notice style="tip" title="Charger un driver connecte aussi son périphérique" %}}
+`YL` démarre le process du driver. Quand son périphérique s'enregistre sur le bus, le serveur le connecte de lui-même (propriété INDI `CONNECTION.CONNECT`), puis lui demande de charger sa configuration sauvegardée. `YC`/`YD` restent disponibles pour connecter ou déconnecter à la main. Comme `YA`/`YZ`, `YC`/`YD` n'ont pas d'accusé de réception dédié (voir l'avertissement ci-dessus) : lire `controllerdata.indiactivedrivers[].connection` (`connected`, `connecting`, `disconnected`, `error`, `unknown`) pour savoir si chaque périphérique est connecté, et `controllerdata.indidriverstatus` pour le process du driver.
 {{% /notice %}}
 
 {{% notice style="warning" title="YT fonctionne même quand controllerdata.indiserver vaut N" %}}

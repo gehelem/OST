@@ -55,12 +55,16 @@
    module's own "signals" property, just relocated to the button's corner.
    Absent (.hidden) for modules that never declare a "state" element. */
 .mod-btn-dot { position: absolute; top: 5px; right: 5px; margin-right: 0; }
-/* This module's own worst log level (views.js's renderModbar()) - top-left
-   corner, .mod-btn-dot above already owns top-right. Same .log-badge-dot
-   colour classes as the GlobalDatastore vignette's own equivalent dot
-   (panels.css further down), just repositioned - the compound selector
-   beats that rule's own right-side placement regardless of source order. */
-.mod-btn-log-dot.log-badge-dot { top: 5px; left: 5px; right: auto; margin-right: 0; }
+/* This module's own worst log level (views.js's renderModbar()) - a thin
+   bar flush along the button's bottom edge rather than a corner dot
+   (Gilles, 2026-12-18: a dot there sat right on top of the profile name
+   below and wasn't legible). Same level-warning/error/critical colours as
+   .log-badge-dot (further down), just shaped as a bar instead of a dot -
+   inset from both edges so it clears the button's own rounded corners. */
+.mod-btn-log-bar { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; }
+.mod-btn-log-bar.level-warning { background: var(--warn); box-shadow: 0 0 6px rgba(var(--busy-rgb), 0.5); }
+.mod-btn-log-bar.level-error { background: var(--orange); box-shadow: 0 0 6px rgba(var(--orange-rgb), 0.5); }
+.mod-btn-log-bar.level-critical { background: var(--error); box-shadow: 0 0 6px rgba(var(--error-rgb), 0.5); }
 .mod-btn:hover { color: var(--text-secondary); border-color: var(--accent-dim); }
 .mod-btn:hover .material-icons { transform: scale(1.15); }
 .mod-btn.active {

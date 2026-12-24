@@ -138,13 +138,13 @@ Inspector::Inspector(QString name, QString label, QString profile, QVariantMap a
     if (!getStore().contains("analysis"))
     {
         OST::PropertyMulti* pmAnalysis = new OST::PropertyMulti("analysis", "Analysis display", OST::ReadWrite,
-                "Parameters", "", "", true, false);
+                "Parameters", "", "Parameters300", true, false);
         createProperty(pmAnalysis);
     }
     if (!getStore().contains("collimanalysis"))
     {
         OST::PropertyMulti* pmCollim = new OST::PropertyMulti("collimanalysis", "Collimation analysis",
-                OST::ReadWrite, "Parameters", "", "", true, false);
+                OST::ReadWrite, "Parameters", "", "Parameters400", true, false);
         createProperty(pmCollim);
     }
 

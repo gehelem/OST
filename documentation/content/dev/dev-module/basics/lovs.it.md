@@ -55,7 +55,7 @@ Una lista con nome, dichiarata nella sezione `globallov` dello **stesso** file J
 }
 ```
 
-Una lista mantenuta dal controller stesso, condivisa da **tutti** i moduli del server. Alcune liste controller esistenti: `availableconfs` (configurazioni disponibili), `indiconfigurations`, `optics`, `servers`, `equipments`, `locations`, e due famiglie generate dinamicamente a ogni modulo caricato — `loadedModules-<type>` e `loadedFamilies-<famille>` (vedi [Relazione master/slave]({{% relref "master-slave.it.md" %}})).
+Una lista mantenuta dal controller stesso, condivisa da **tutti** i moduli del server. Alcune liste controller esistenti: `availableconfs` (configurazioni disponibili), `optics`, `servers`, `equipments`, `locations`, e due famiglie generate dinamicamente a ogni modulo caricato — `loadedModules-<type>` e `loadedFamilies-<famille>` (vedi [Relazione master/slave]({{% relref "master-slave.it.md" %}})).
 
 `listOfValuesIsExternal: true` è ciò che fa passare l'ambito da "modulo" a "controller" — senza di esso, `listOfValues` cercherebbe una lista con lo stesso nome nel `globallov` del modulo, non nel controller.
 

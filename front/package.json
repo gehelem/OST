@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "prepare-www": "rm -rf www && mkdir -p www && cp -r index.html js css assets core lib celestial-data www/ && node CI/write-gitdata.js",
+    "test": "node --test tests/*.test.mjs",
     "android:sync": "npm run prepare-www && npx cap sync android",
     "android:build": "npm run android:sync && cd android && ./gradlew assembleDebug"
   },

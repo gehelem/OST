@@ -54,6 +54,22 @@
 .field-cancel-btn { opacity: 0; pointer-events: none; color: var(--btn-danger); }
 .field-cancel-btn.visible { opacity: 1; pointer-events: auto; }
 .field-cancel-btn.visible:hover { color: var(--btn-danger); background: rgba(var(--error-rgb), 0.12); }
+/* Popover menu behind an icon button (dom.js menuButton()). */
+.menu-wrap { position: relative; display: inline-flex; }
+.menu-pop {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 30;
+  display: flex; flex-direction: column; min-width: 200px; padding: 4px;
+  background: var(--bg-panel-solid); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow-pop);
+}
+.menu-item {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%;
+  padding: 6px 10px; border: none; border-radius: var(--radius-sm);
+  background: none; color: var(--text); font: inherit; font-size: 12.5px;
+  text-align: left; white-space: nowrap; cursor: pointer;
+}
+.menu-item:hover, .menu-item:focus-visible { background: var(--bg-hover); }
+.menu-item .material-icons { color: var(--text-muted); }
 .toggle-btn { min-width: 52px; justify-content: center; }
 .toggle-btn.active { background: var(--accent-subtle); border-color: var(--accent); color: var(--accent-strong); box-shadow: 0 0 10px var(--accent-faint); }
 
@@ -93,6 +109,12 @@
 .compound-input { display: inline-flex; gap: 3px; }
 .form-row { display: flex; align-items: center; gap: var(--space-2); margin: 6px 0; flex-wrap: wrap; }
 .form-row label { color: var(--text-muted); font-size: 12px; }
+/* "+ New configuration" / its name field / "Save as" (views.js's
+   buildConfigurationsPanel) stay on one line - unlike every other
+   .form-row, wrapping them onto separate lines reads as three unrelated
+   controls rather than one action. The name field shrinks first if the
+   row is tight, rather than forcing the row wider than its panel. */
+.conf-save-row { flex-wrap: nowrap; }
 
 .slider-wrap { display: inline-flex; align-items: center; gap: 8px; min-width: 160px; }
 input[type="range"] {
@@ -295,6 +317,8 @@ input[type="range"]::-moz-range-thumb {
 .status-dot.status-ok { background: var(--ok); box-shadow: 0 0 8px rgba(var(--ok-rgb), 0.5); }
 .status-dot.status-busy { background: var(--busy); box-shadow: 0 0 8px rgba(var(--busy-rgb), 0.5); animation: pulse-dot 1s ease-in-out infinite; }
 .status-dot.status-error { background: var(--error); box-shadow: 0 0 8px rgba(var(--error-rgb), 0.5); }
+/* Something needs attention but is not broken (e.g. INDI driver up with no device). */
+.status-dot.status-warn { background: var(--orange); box-shadow: 0 0 8px rgba(var(--orange-rgb), 0.5); }
 
 .badge-star { color: var(--warn); margin-left: 4px; }
 
@@ -545,6 +569,14 @@ input[type="range"]::-moz-range-thumb {
 .dialog.wizard-dialog.fullscreen { width: 95vw; max-width: 95vw; height: 90vh; max-height: 90vh; display: flex; flex-direction: column; overflow-y: hidden; }
 .wizard-dialog.fullscreen .wizard-body { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
 
+/* City search modal (js/citysearch.js) - country select + name search,
+   reuses the device picker's own list/row look (device-picker-list/
+   device-row) for the result rows. */
+.dialog.citysearch-dialog { width: 480px; }
+.citysearch-dialog .form-row select { flex: 0 1 auto; }
+.citysearch-dialog .form-row input { flex: 1 1 auto; }
+.citysearch-list { margin-top: var(--space-2); }
+
 /* Credits dialog (js/credits.js) - wider than a plain confirm dialog for
    its source list, with its own explicit max-height/overflow-y (on top of
    .dialog's own) now that the front/backend build info below the licence
@@ -568,6 +600,11 @@ input[type="range"]::-moz-range-thumb {
 }
 .file-select-dialog .file-export-browser { flex: 1 1 auto; min-height: 0; }
 .file-select-dialog .file-export-folders, .file-select-dialog .file-export-files { height: 100%; max-height: none; }
+
+/* One rig's role editor (js/roleeditor.js's buildRoleEditor), opened from
+   an equipment card's pencil icon - a plain narrow dialog, same shell as
+   the wizard step that shows the same content. */
+.dialog.role-editor-dialog { width: 480px; }
 
 /* Folder tree (filetree.js's buildFolderTree(), shared by fileexport.js's
    and fileselectdialog.js's own row renderers) - a flat list of rows,
@@ -615,17 +652,30 @@ input[type="range"]::-moz-range-thumb {
 }
 .gds-nav-btn:hover { color: var(--text); }
 .gds-nav-btn.active { background: var(--accent-subtle); color: var(--accent); font-weight: 600; }
-.gds-nav-group-label { margin: var(--space-3) 0 2px; padding: 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); }
-.gds-nav-sep { height: 1px; background: var(--border); margin: var(--space-2) 10px; }
+/* Dynamic status line under a nav entry's own label (e.g. which equipment
+   rig is running) - kept out of the label itself so it can update live
+   without re-triggering the active-tab styling. */
+.gds-nav-sub { display: block; font-size: 11px; font-weight: 400; color: var(--text-dim); margin-top: 2px; }
+.gds-nav-btn.active .gds-nav-sub { color: var(--accent); }
 .gds-content { flex: 1 1 auto; min-width: 0; }
+/* The wizard's sidebar entry is a direct call to action, not a tab - laid
+   out icon+label side by side rather than stacked like a plain nav
+   label, and never highlighted active since it switches no content. */
+.gds-nav-wizard { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; margin-bottom: var(--space-2); }
+.gds-nav-wizard:hover { color: var(--accent); }
 @media (max-width: 760px) {
-  .gds-shell { flex-direction: column; }
+  /* stretch: in a column, flex-start would size the content to its widest
+     child and push it past the screen edge. */
+  .gds-shell { flex-direction: column; align-items: stretch; }
   .gds-sidebar { flex-direction: row; flex-wrap: wrap; gap: 4px; }
-  .gds-nav-group-label, .gds-nav-sep { display: none; }
 }
 
 .wizard-header { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
-.wizard-header h3 { margin: 0; flex: 1 1 auto; }
+.wizard-header h3 { margin: 0; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Never lets the header wrap or overflow regardless of text length: the
+   title (h3 above) shrinks/truncates first, this pill keeps its own text
+   but can still be squeezed down to just its dot on a narrow phone. */
+.wizard-header .hw-status { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wizard-stepper { display: flex; gap: 4px; margin-bottom: var(--space-4); flex-wrap: wrap; }
 .wizard-step-btn {
   display: flex; align-items: center; gap: 6px;
@@ -688,10 +738,209 @@ input[type="range"]::-moz-range-thumb {
 /* flex-wrap: wrap, same as .form-row above - a generic safety net on a
    narrow column for any list row with more than one button. */
 .panel li, .panel-float-body li { display: flex; align-items: center; gap: var(--space-2); padding: 4px 0; flex-wrap: wrap; }
-/* The INDI panel's active drivers list (Connect/Disconnect/Reload/Stop):
-   label truncates instead of pushing the buttons off the row. */
-.indi-driver-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .icon-btn-row { display: flex; gap: var(--space-2); }
+
+/* Loaded-modules list (openModuleInstancesDialog) - its own rules rather
+   than relying on .panel ul/li above, since the dialog strips .panel
+   from the panel it reuses (one full-page section's layout, not the
+   modal's own box) - each row keeps the name on the left and the Kill
+   button aligned flush right, like a two-column table, instead of the
+   button sitting right up against the label. */
+.module-instances-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.module-instances-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 6px var(--space-2); border-radius: var(--radius-sm); }
+.module-instances-row:hover { background: var(--bg-hover); }
+
+/* ------------------------------------------------ INDI drivers (indidrivers.js)
+ * Loaded drivers: one card per driver, its devices indented under it.
+ * Available drivers: device type chips over one flat list.
+ * Everything wraps so it fits a phone width without horizontal scroll. */
+.indi-section-title {
+  margin: var(--space-4) 0 var(--space-2); font-size: 11.5px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary);
+}
+.indi-header { flex-wrap: wrap; }
+.indi-pill, .indi-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--border); font-size: 11px; color: var(--text-secondary); white-space: nowrap;
+}
+.indi-state, .indi-conn { white-space: nowrap; }
+.indi-state.level-ok, .indi-conn.level-ok, .indi-hint.level-ok { color: var(--ok); }
+.indi-state.level-busy, .indi-conn.level-busy, .indi-hint.level-busy { color: var(--busy); }
+.indi-state.level-warn, .indi-conn.level-warn, .indi-hint.level-warn { color: var(--orange); }
+.indi-state.level-error, .indi-conn.level-error, .indi-hint.level-error { color: var(--error); }
+.indi-state.level-idle, .indi-conn.level-idle, .indi-hint.level-idle { color: var(--text-muted); }
+
+.indi-status { display: flex; flex-direction: column; gap: var(--space-2); }
+.indi-summary { color: var(--orange); }
+.indi-empty { padding: var(--space-2) 0; }
+.indi-driver-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.indi-driver {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--space-2);
+  border: 1px solid var(--border); border-left: 3px solid var(--standby);
+  border-radius: var(--radius-sm); background: var(--bg-panel-solid);
+}
+.indi-driver.level-ok { border-left-color: var(--ok); }
+.indi-driver.level-busy { border-left-color: var(--busy); }
+.indi-driver.level-warn { border-left-color: var(--orange); }
+.indi-driver.level-error { border-left-color: var(--error); }
+.indi-driver-head, .indi-device-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
+.indi-driver-name, .indi-device-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.indi-driver-name { font-weight: 600; }
+.indi-details-toggle .material-icons { transition: transform 0.15s ease; }
+.indi-driver.open .indi-details-toggle .material-icons { transform: rotate(180deg); }
+.indi-driver-details {
+  display: flex; flex-direction: column; gap: 4px; margin: var(--space-1) 0 0 15px;
+  padding: var(--space-2); border-radius: var(--radius-sm); background: var(--bg-elevated);
+}
+.indi-driver-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.indi-driver-meta .mono { overflow-wrap: anywhere; }
+.indi-details-device { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.indi-details-devname { font-weight: 600; }
+.indi-driver > .indi-hint { padding-left: 15px; }
+.indi-device-list {
+  display: flex; flex-direction: column; gap: 2px; margin: var(--space-1) 0 0 4px;
+  padding-left: var(--space-3); border-left: 1px dashed var(--border);
+}
+.indi-device { display: flex; flex-direction: column; gap: 1px; padding: 2px 0; min-width: 0; }
+.indi-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.indi-chip {
+  padding: 0 6px; border-radius: 999px; border: 1px solid var(--border-subtle);
+  background: var(--accent-faint); color: var(--text-secondary); font-size: 10px; white-space: nowrap;
+}
+.indi-device-msg { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* "Add driver" dialog (openDriverCatalogDialog): the list takes the
+   remaining height instead of its own 50vh cap. */
+.dialog.indi-catalog-dialog { width: 560px; height: 80vh; display: flex; flex-direction: column; overflow: hidden; }
+.indi-catalog-dialog .indi-catalog { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.indi-catalog-dialog .indi-catalog-list { flex: 1 1 auto; min-height: 0; max-height: none; }
+.indi-catalog-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.indi-catalog-filter { flex: 1 1 200px; min-width: 0; }
+.indi-catalog-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.indi-catalog .indi-hint { margin-bottom: var(--space-2); }
+.indi-catalog-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--space-2); }
+.indi-catalog-chips .toggle-btn { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.indi-chip-count { font-size: 10px; color: var(--text-muted); }
+.indi-catalog-list {
+  display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+}
+.indi-catalog.compact .indi-catalog-list { max-height: 40vh; }
+/* Device type label inside the flat list, sticky so the type of the rows
+   on screen stays readable while scrolling. */
+.indi-catalog-family {
+  position: sticky; top: 0; z-index: 1; padding: 4px var(--space-3);
+  background: var(--bg-elevated); font-size: 10.5px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);
+}
+.indi-catalog-more { margin-top: var(--space-1); }
+.indi-catalog-empty { padding: var(--space-2) 0; }
+.indi-catalog-row { display: flex; align-items: center; gap: var(--space-2); padding: 5px var(--space-3); border-top: 1px solid var(--border-subtle); }
+.indi-catalog-family + .indi-catalog-row, .indi-catalog-row:first-child { border-top: none; }
+.indi-catalog-row:hover { background: var(--bg-hover); }
+.indi-catalog-row.not-installed .indi-catalog-label { color: var(--text-muted); }
+.indi-catalog-text { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); }
+.indi-catalog-label { font-size: 12.5px; font-weight: 500; }
+.indi-catalog-action { flex-shrink: 0; }
+
+/* Setup wizard device picker (devicepicker.js) */
+.device-picker { margin-bottom: var(--space-2); }
+.device-picker-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.device-picker-search { flex: 1 1 200px; min-width: 0; }
+.device-picker-list {
+  display: flex; flex-direction: column; max-height: 40vh; overflow-y: auto;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+}
+.device-picker-list:empty { display: none; }
+.device-picker-brand {
+  position: sticky; top: 0; z-index: 1; padding: 4px var(--space-3);
+  background: var(--bg-elevated); font-size: 10.5px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);
+}
+.device-row {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 6px var(--space-3);
+  background: none; border: none; border-top: 1px solid var(--border-subtle);
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.device-picker-brand + .device-row { border-top: none; }
+.device-row:hover, .device-row:focus-visible { background: var(--bg-hover); }
+.device-row-title { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 500; }
+.device-picked {
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+}
+.device-picked-head { display: flex; align-items: center; gap: var(--space-2); }
+.device-picked-head .material-icons { color: var(--ok); }
+.device-picked-title { flex: 1 1 auto; min-width: 0; font-weight: 500; }
+.device-picked-connections { display: flex; flex-direction: column; gap: 4px; }
+.device-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.wizard-drivers { margin-top: var(--space-2); }
+.wizard-device-name { margin-top: var(--space-2); }
+.wizard-accessories { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-2); }
+.wizard-builtin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+
+/* Equipment rigs (equipmentrigs.js) */
+.rig-panel { margin-bottom: var(--space-3); }
+.rig-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.rig-card {
+  display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border); border-left: 3px solid var(--standby);
+  border-radius: var(--radius-sm); background: var(--bg-panel-solid);
+}
+.rig-card.level-ok { border-left-color: var(--ok); }
+.rig-card.level-busy { border-left-color: var(--busy); }
+.rig-card.level-warn { border-left-color: var(--orange); }
+.rig-card.level-error { border-left-color: var(--error); }
+.rig-body { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin-top: var(--space-2); }
+/* .rig-card is a <details> (issue #262 regroup) - .rig-head doubles as
+   its <summary>, same list-marker/chevron treatment as .prop-group
+   summary elsewhere. */
+.rig-head {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; cursor: pointer; list-style: none;
+}
+.rig-head::-webkit-details-marker { display: none; }
+.rig-head::before { content: "\25BE"; font-size: 10px; color: var(--accent); transition: transform 0.15s ease; flex: 0 0 auto; }
+.rig-card:not([open]) .rig-head::before { transform: rotate(-90deg); }
+.rig-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rig-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.rig-actions .btn { display: inline-flex; align-items: center; gap: 4px; }
+.rig-roles { display: grid; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr) max-content minmax(0, max-content) max-content; column-gap: var(--space-3); row-gap: 2px; align-items: center; padding-left: 15px; }
+.rig-role { display: contents; }
+.rig-role-device { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rig-role-state { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rig-role-binary { overflow-wrap: anywhere; }
+.rig-role-actions { display: inline-flex; align-items: center; gap: var(--space-1); }
+.rig-card .indi-hint, .rig-body > .small.muted { padding-left: 15px; }
+@media (max-width: 600px) {
+  .rig-roles { grid-template-columns: minmax(0, 1fr) max-content max-content; padding-left: 0; }
+  .rig-role-binary { grid-column: 1 / -1; }
+  .rig-role-binary:empty { display: none; }
+  .rig-role-name { grid-column: 1 / -1; margin-top: 4px; }
+  .rig-card .indi-hint, .rig-body > .small.muted { padding-left: 0; }
+}
+
+/* The currently loaded configuration's own name, in its <summary> row
+   (views.js buildConfigurationsPanel) - green instead of a " (current)"
+   text suffix. */
+.conf-name-current { color: var(--ok); font-weight: 600; }
+
+/* Configuration modules (views.js buildConfigModuleCard) - same card look
+   as the INDI driver list (.indi-driver above): level-colored left
+   border, a status dot, name/type/state on one line, actions on the
+   right. */
+.conf-module-list { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-1); }
+.conf-module {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--space-2);
+  border: 1px solid var(--border); border-left: 3px solid var(--standby);
+  border-radius: var(--radius-sm); background: var(--bg-panel-solid);
+}
+.conf-module.level-ok { border-left-color: var(--ok); }
+.conf-module.level-warn { border-left-color: var(--orange); }
+.conf-module-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
+.conf-module-name { font-weight: 600; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conf-module-state.level-ok { color: var(--ok); }
+.conf-module-state.level-warn { color: var(--orange); }
+.conf-module-state.level-idle { color: var(--text-muted); }
 
 
 /* ----------------------------------------------------------------- logs */

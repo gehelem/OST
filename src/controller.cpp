@@ -43,6 +43,36 @@
 #endif
 
 
+// FIFO indiserver reads its driver start/stop commands from.
+static const char *const INDI_FIFO_PATH = "/tmp/ostserverIndiFIFO";
+
+// Fixed roles a GlobalDatastore "equipments" row's "device" column can
+// hold, one row per device (issue #368 follow-up: a rig can now have
+// several devices under the same role, e.g. two cameras sharing one
+// mount/guide camera). "driver" is a pseudo-role: its own "device" value
+// is a raw driver binary name rather than a live INDI device name, the
+// replacement for the old free-text "drivers" column (one row per extra
+// binary instead of a space-separated string).
+static const QStringList EQUIPMENT_ROLES =
+{
+    "camera", "mount", "focuser", "filter", "guidecamera", "guidest4", "gps", "dome", "weather", "driver"
+};
+
+// Catalog family searched when resolving a role's device driver by
+// manufacturer ("" = any family). No entry for "driver": its own device
+// value already is the binary, never resolved.
+static const QMap<QString, QString> EQUIPMENT_ROLE_FAMILY =
+{
+    {"camera", "CCDs"}, {"guidecamera", "CCDs"}, {"mount", "Telescopes"}, {"focuser", "Focusers"},
+    {"filter", "Filter Wheels"}, {"dome", "Domes"}, {"weather", "Weather"}, {"gps", ""}, {"guidest4", ""}
+};
+
+// Live device name of an entry: liveName once known, else the catalog label.
+static QString liveDeviceName(const IndiDriverInfo &d)
+{
+    return d.liveName.isEmpty() ? d.label : d.liveName;
+}
+
 Controller::Controller(const QString &webroot, const QString &dbpath,
                        const QString &libpath, const QString &conf, const QString &indiserver,
                        const QString &ssl, const QString &sslCert, const QString &sslKey, const QString &lng, const QString &grant,
@@ -104,9 +134,6 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     OST::LovString* ls = new OST::LovString("availableconfs");
     createControllerLov("availableconfs", ls);
 
-    ls = new OST::LovString("indiconfigurations");
-    createControllerLov("indiconfigurations", ls);
-
     ls = new OST::LovString("optics");
     createControllerLov("optics", ls);
     ls = new OST::LovString("servers");
@@ -115,6 +142,16 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     createControllerLov("equipments", ls);
     ls = new OST::LovString("locations");
     createControllerLov("locations", ls);
+
+    // Fixed roles an "equipments" grid row's "device" column can be: one
+    // row per device now (issue #368 follow-up: a rig with two cameras
+    // sharing one mount/guide camera needs more than one row per role),
+    // "driver" being the pseudo-role that replaces the old free-text
+    // "drivers" column - one row per extra binary instead of a
+    // space-separated string. Static, never rebuilt from the grid.
+    ls = new OST::LovString("equipmentroles");
+    createControllerLov("equipmentroles", ls);
+    for (const QString &role : EQUIPMENT_ROLES) ls->lovAdd(role, role);
 
     // Shared datastore — static, always available, created before any module
     mGlobalDatastore = new GlobalDatastore("GlobalDatastore", "Global data", "default", {});
@@ -163,10 +200,22 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
             m["binary"] = drv.binary;
             m["family"] = drv.family;
             m["mdpd"]   = drv.mdpd;
+            m["manufacturer"] = drv.manufacturer;
+            m["version"]      = drv.version;
+            m["installed"]    = drv.installed;
             driverList.append(m);
         }
         updateControllerData("indidrivers", driverList);
     }
+    {
+        QJsonObject known;
+        dbmanager->getDbProfile("indidevicedrivers", "default", known);
+        for (auto it = known.constBegin(); it != known.constEnd(); ++it)
+            _knownDeviceDrivers.insert(it.key(), it.value().toString());
+    }
+    // First value, so the key is always present in the dump.
+    updateIndiDriverStatus();
+    publishActiveEquipment();
 
     // Controller's own persistent bus connection (issue #274 rethink) -
     // created unconditionally, independent of whether OST manages the
@@ -183,9 +232,20 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     connect(_indiBus, &IndiBusClient::deviceRegistered,    this, &Controller::onIndiBusDeviceRegistered);
     connect(_indiBus, &IndiBusClient::deviceGone,          this, &Controller::onIndiBusDeviceGone);
     connect(_indiBus, &IndiBusClient::deviceConnected,     this, &Controller::onIndiBusDeviceConnected);
+    connect(_indiBus, &IndiBusClient::deviceConnectionChanged, this, &Controller::onIndiBusConnectionChanged);
+    connect(_indiBus, &IndiBusClient::deviceDriverInfo,    this, &Controller::onIndiBusDriverInfo);
+    connect(_indiBus, &IndiBusClient::deviceMessage,       this, &Controller::onIndiBusMessage);
     _indiBusRetryTimer = new QTimer(this);
     connect(_indiBusRetryTimer, &QTimer::timeout, this, &Controller::onIndiBusRetryTimer);
     _indiBusRetryTimer->start(2000);
+    _indiHealthPublishTimer = new QTimer(this);
+    _indiHealthPublishTimer->setSingleShot(true);
+    _indiHealthPublishTimer->setInterval(300);
+    connect(_indiHealthPublishTimer, &QTimer::timeout, this, &Controller::publishActiveIndiDriversIfChanged);
+    _indiStatusTimer = new QTimer(this);
+    _indiStatusTimer->setSingleShot(true);
+    _indiStatusTimer->setInterval(0);
+    connect(_indiStatusTimer, &QTimer::timeout, this, [this]() { updateIndiDriverStatus(); });
 
     if (_indiserver != "N")
     {
@@ -199,8 +259,14 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
     // Empty here means genuinely nothing to load (no --configuration, and
     // no LAST_CONFIGURATION_FILE to fall back to either - see ost.cpp's
     // own main()) - skip rather than logging a confusing "Configuration
-    // not found" for a load nobody actually asked for.
+    // not found" for a load nobody actually asked for. loadConf() already
+    // republishes availableconfs itself, so only do it here on the skipped
+    // path - otherwise a fresh start with nothing to load leaves clients
+    // with no configuration list at all, even though saved configurations
+    // exist in the DB.
     if (!_conf.isEmpty()) loadConf(_conf);
+    else refreshAvailableConfigurations();
+    publishConfigurationSetups();
 
     // Export selection/jobs (FA/FC/FZ) - empty at startup, seeded here so
     // a fresh dump already carries both keys instead of a client having to
@@ -260,7 +326,8 @@ Controller::Controller(const QString &webroot, const QString &dbpath,
 }
 
 
-bool Controller::loadModule(QString lib, QString label, QString profile)
+bool Controller::loadModule(QString lib, QString label, QString profile, QString pGlobalOptic,
+                             QString pGlobalDevices, QString pGlobalLocation)
 {
     QString name = label;
     name.replace(" ", "");
@@ -336,6 +403,16 @@ bool Controller::loadModule(QString lib, QString label, QString profile)
     mod->onAfterInit();
     wshandler->onModuleEvent(OST::EvType::aa, QVariant(), nullptr, nullptr, nullptr, mod);
 
+    // ML's own optional extra keys - a no-op whenever the module has no
+    // matching property at all (e.g. a module with no "optic"), same as
+    // picking one from its own panel after load would be.
+    if (IndiModule *indiMod = qobject_cast<IndiModule *>(mod))
+    {
+        if (!pGlobalOptic.isEmpty()) indiMod->applyOptic(pGlobalOptic, true);
+        if (!pGlobalLocation.isEmpty()) indiMod->applyLocation(pGlobalLocation);
+        if (!pGlobalDevices.isEmpty()) indiMod->applyEquipmentSet(pGlobalDevices);
+    }
+
     // Keyed by module TYPE (the library name, e.g. libostfocus -> "focus"),
     // NOT infos.template: a template is only a display hint ("use this
     // rendering"), entirely optional and orthogonal to what a module
@@ -398,12 +475,10 @@ void Controller::loadConf(const QString &pConf)
     QVariantMap result;
     OST::LovString* l = static_cast<OST::LovString*>(getControllerLovs()["availableconfs"]);
     l->lovClear();
-    OST::LovString* il = static_cast<OST::LovString*>(getControllerLovs()["indiconfigurations"]);
-    il->lovClear();
 
     // List every known configuration regardless of whether pConf itself
     // resolves below, so a missing startup configuration doesn't leave
-    // availableconfs/indiconfigurations empty.
+    // availableconfs empty.
     QVariantMap confs;
     dbmanager->getDbConfigurations(confs);
     for(QVariantMap::const_iterator iter = confs.begin(); iter != confs.end(); ++iter)
@@ -412,14 +487,6 @@ void Controller::loadConf(const QString &pConf)
     }
     updateControllerData("availableconfs", QVariant(confs));
 
-    QVariantMap indiConfs;
-    dbmanager->getIndiConfigurations(indiConfs);
-    for(QVariantMap::const_iterator iter = indiConfs.begin(); iter != indiConfs.end(); ++iter)
-    {
-        il->lovAdd(iter.key(), iter.key());
-    }
-    updateControllerData("indiconfigurations", QVariant(indiConfs));
-
     if (!dbmanager->getDbConfiguration(pConf, result))
     {
         logError("Load configuration %1 failed", {pConf});
@@ -427,50 +494,49 @@ void Controller::loadConf(const QString &pConf)
     }
     if (result.size() == 0)
     {
-        logError("Configuration %1 not found", {pConf});
-        return;
+        // An empty result here means either "no such configuration" or a
+        // legitimate configuration with no modules yet (createConfiguration()) -
+        // tell them apart via availableconfs' own existence check rather
+        // than refusing to load every empty configuration.
+        QVariantList names;
+        dbmanager->getDbConfigurations(names);
+        bool exists = false;
+        for (const QVariant &v : names)
+            if (v.toString() == pConf) { exists = true; break; }
+        if (!exists)
+        {
+            logError("Configuration %1 not found", {pConf});
+            return;
+        }
     }
     for(QVariantMap::const_iterator iter = result.begin(); iter != result.end(); ++iter)
     {
         QVariantMap line = iter.value().toMap();
         QString namewithoutblanks = iter.key();
         namewithoutblanks.replace(" ", "");
-        loadModule(line["moduletype"].toString(), iter.key(), line["profilename"].toString());
+        loadModule(line["moduletype"].toString(), iter.key(), line["profilename"].toString(),
+                   line["globaloptic"].toString(), line["globaldevices"].toString(), line["globallocation"].toString());
     }
     logInfo("Load configuration %1 sucessfull", {pConf});
 
-    loadIndiConfiguration(pConf);
+    QVariantMap setups;
+    dbmanager->getConfigurationSetups(setups);
+    const QString equipment = setups.value(pConf).toMap().value("equipment").toString();
+    if (!equipment.isEmpty())
+        startEquipment(equipment);
+    else
+        mLogger->warning("Configuration " + pConf + " has no equipment set: no INDI driver started");
 
     updateControllerData("currentconf", QVariant(pConf));
     rememberLastConfiguration(pConf);
 }
-// Starts every INDI driver saved under pConf (INDICONFIGURATIONS), resolving
-// each saved driver label against the XML registry (_indiDrivers). Also
-// usable standalone (YK), independent of loading a full module
-// configuration.
-void Controller::loadIndiConfiguration(const QString &pConf)
-{
-    QStringList driverLabels;
-    if (!dbmanager->getIndiConfiguration(pConf, driverLabels)) return;
-    for (const QString &label : driverLabels)
-    {
-        auto it = std::find_if(_indiDrivers.begin(), _indiDrivers.end(),
-                               [&](const IndiDriverInfo & d)
-        {
-            return d.label == label;
-        });
-        if (it != _indiDrivers.end())
-            startIndiDriver(it->binary);
-        else
-            logError("INDI driver not found in XML registry: %1", {label});
-    }
-}
-void Controller::saveConf(const QString &pConf)
+// pSetup is the optional "setup" of a CS message: { equipment }
+// (CONFIGURATIONSETUPS, issue #365). Without an equipment the saved setup
+// of pConf, if any, is kept as is.
+void Controller::saveConf(const QString &pConf, const QVariantMap &pSetup)
 {
     OST::LovString* l = static_cast<OST::LovString*>(getControllerLovs()["availableconfs"]);
     l->lovClear();
-    OST::LovString* il = static_cast<OST::LovString*>(getControllerLovs()["indiconfigurations"]);
-    il->lovClear();
     QVariantMap ms, result;
     QList<Basemodule *> mods = findChildren<Basemodule *>(QString(), Qt::FindChildrenRecursively);
     for (Basemodule *m : mods)
@@ -481,6 +547,19 @@ void Controller::saveConf(const QString &pConf)
             n["label"] = m->getModuleLabel();
             n["profile"] = m->getCurrentProfile();
             n["type"] = m->getClassName();
+            // Carries forward whatever named optic/equipment rig/location
+            // this module is currently assigned to (ML's own globaloptic/
+            // globaldevices/globallocation, or set later from the
+            // module's own panel) - without this, saving the current
+            // session as a configuration would silently wipe them out on
+            // the next loadConf().
+            if (IndiModule *indiMod = qobject_cast<IndiModule *>(m))
+            {
+                const QVariantMap assignments = indiMod->currentGlobalAssignments();
+                n["globaloptic"] = assignments["globaloptic"];
+                n["globaldevices"] = assignments["globaldevices"];
+                n["globallocation"] = assignments["globallocation"];
+            }
             ms[m->getModuleName()] = n;
         }
     }
@@ -491,21 +570,13 @@ void Controller::saveConf(const QString &pConf)
     }
     logInfo("Save configuration %1 sucessfull", {pConf});
 
-    // One row per catalog label, not per live device: loadIndiConfiguration()
-    // only ever starts the binary behind a saved label once (startIndiDriver()
-    // itself is already a no-op on a binary that's already active), and
-    // starting it is what makes it enumerate however many real devices it
-    // actually has - confirmed live with two real PlayerOne cameras under
-    // the same binary, both correctly showing the same catalog label
-    // ("PlayerOne CCD") in _activeIndiDrivers. Without this, saving such a
-    // configuration hit INDICONFIGURATIONS' own UNIQUE(CONFIGNAME, DRIVERS)
-    // constraint.
-    QStringList driverLabels;
-    for (const IndiDriverInfo &drv : _activeIndiDrivers)
-        if (!driverLabels.contains(drv.label))
-            driverLabels.append(drv.label);
-    if (!dbmanager->saveIndiConfiguration(pConf, driverLabels))
-        logError("Save INDI configuration %1 failed", {pConf});
+    const QString equipment = pSetup["equipment"].toString().trimmed();
+    if (!equipment.isEmpty())
+    {
+        if (!dbmanager->saveConfigurationSetup(pConf, equipment))
+            logError("Save configuration setup %1 failed", {pConf});
+        publishConfigurationSetups();
+    }
 
     updateControllerData("currentconf", QVariant(pConf));
     rememberLastConfiguration(pConf);
@@ -516,20 +587,161 @@ void Controller::saveConf(const QString &pConf)
         l->lovAdd(iter.key(), iter.key());
     }
     updateControllerData("availableconfs", QVariant(confs));
-
-    QVariantMap indiConfs;
-    dbmanager->getIndiConfigurations(indiConfs);
-    for(QVariantMap::const_iterator iter = indiConfs.begin(); iter != indiConfs.end(); ++iter)
-    {
-        il->lovAdd(iter.key(), iter.key());
-    }
-    updateControllerData("indiconfigurations", QVariant(indiConfs));
 }
-// Removes a saved configuration (module list + INDI drivers) from the DB
-// and republishes availableconfs/indiconfigurations, same refresh as
-// loadConf()/saveConf(). Does not touch whatever is currently loaded/
-// running - only the saved record disappears. Clears currentconf if it
-// was pointing at the configuration just deleted.
+// Shared availableconfs refresh (lovClear/lovAdd/updateControllerData),
+// same pattern loadConf()/saveConf()/deleteConfiguration() repeat inline -
+// factored out for the three methods below, which only ever touch the
+// module list, never INDI drivers/currentconf, so they have no reason to
+// duplicate the rest of that inline pattern too.
+void Controller::refreshAvailableConfigurations()
+{
+    OST::LovString* l = static_cast<OST::LovString*>(getControllerLovs()["availableconfs"]);
+    l->lovClear();
+    QVariantMap confs;
+    dbmanager->getDbConfigurations(confs);
+    for (QVariantMap::const_iterator iter = confs.begin(); iter != confs.end(); ++iter)
+        l->lovAdd(iter.key(), iter.key());
+    updateControllerData("availableconfs", QVariant(confs));
+}
+// Creates pConf as a stored configuration with an empty module list -
+// unlike saveConf(), which always snapshots whatever is currently loaded,
+// this writes a blank record directly so a configuration can be built up
+// from scratch (addConfigurationModule() below) without disturbing
+// whatever else may be running right now. Refuses to overwrite an
+// existing configuration.
+void Controller::createConfiguration(const QString &pConf, const QVariantMap &pSetup)
+{
+    QVariantList existing;
+    dbmanager->getDbConfigurations(existing);
+    // Not QVariantList::contains(): existing's entries are QByteArray
+    // (DBManager's own convention throughout this file), pConf is a
+    // QString - comparing the two as QVariants is not reliable.
+    for (const QVariant &v : existing)
+    {
+        if (v.toString() != pConf) continue;
+        logError("Configuration %1 already exists", {pConf});
+        return;
+    }
+    // A configuration with no modules has no row of its own in
+    // CONFIGURATIONS (saveDbConfiguration() with an empty map only ever
+    // deletes); CONFIGURATIONSETUPS is the sole place its name would be
+    // recorded, and getDbConfigurations() (both overloads) only looks
+    // there for a config with no modules - so without an equipment, this
+    // call would create nothing a client could ever see again.
+    const QString equipment = pSetup["equipment"].toString().trimmed();
+    if (equipment.isEmpty())
+    {
+        logError("Create configuration %1 failed: an equipment is required for an empty configuration", {pConf});
+        return;
+    }
+    if (!dbmanager->saveConfigurationSetup(pConf, equipment))
+    {
+        logError("Save configuration setup %1 failed", {pConf});
+        return;
+    }
+    publishConfigurationSetups();
+    logInfo("Created empty configuration %1", {pConf});
+    refreshAvailableConfigurations();
+}
+// Updates the equipment/optics setup of an existing stored configuration,
+// independently of its module list and of whatever is currently loaded
+// live - e.g. switching which rig a configuration built before equipment
+// rigs existed should start.
+void Controller::updateConfigurationSetup(const QString &pConf, const QVariantMap &pSetup)
+{
+    const QString equipment = pSetup["equipment"].toString().trimmed();
+    if (equipment.isEmpty())
+    {
+        logError("Update configuration setup %1 failed: an equipment is required", {pConf});
+        return;
+    }
+    if (!dbmanager->saveConfigurationSetup(pConf, equipment))
+    {
+        logError("Save configuration setup %1 failed", {pConf});
+        return;
+    }
+    publishConfigurationSetups();
+    logInfo("Configuration %1: updated setup", {pConf});
+}
+// pConf's module map, reshaped to what saveDbConfiguration() expects
+// ({label,type,profile} per entry, keyed by label) from what
+// getDbConfiguration() actually returns ({moduletype,profilename} per
+// entry) - the two disagree because getDbConfiguration()'s own shape only
+// ever used to feed loadConf()'s loadModule() calls directly, never a
+// write-back, until addConfigurationModule()/removeConfigurationModule()
+// below needed one.
+QVariantMap Controller::configurationModules(const QString &pConf)
+{
+    QVariantMap stored, modules;
+    dbmanager->getDbConfiguration(pConf, stored);
+    for (QVariantMap::const_iterator it = stored.begin(); it != stored.end(); ++it)
+    {
+        QVariantMap line = it.value().toMap();
+        QVariantMap entry;
+        entry["label"] = it.key();
+        entry["type"] = line["moduletype"];
+        entry["profile"] = line["profilename"];
+        entry["globaloptic"] = line["globaloptic"];
+        entry["globaldevices"] = line["globaldevices"];
+        entry["globallocation"] = line["globallocation"];
+        modules[it.key()] = entry;
+    }
+    return modules;
+}
+// Adds or updates one module entry of a stored configuration directly -
+// edits the saved record in place (keyed by pLabel), without loading
+// pConf or touching whatever module instance is currently running under
+// that same label elsewhere.
+void Controller::addConfigurationModule(const QString &pConf, const QString &pLabel, const QString &pType, const QString &pProfile,
+        const QString &pGlobalOptic, const QString &pGlobalDevices, const QString &pGlobalLocation)
+{
+    if (pLabel.isEmpty() || pType.isEmpty())
+    {
+        logError("Configuration module needs a label and a type");
+        return;
+    }
+    QVariantMap modules = configurationModules(pConf);
+    QVariantMap entry;
+    entry["label"] = pLabel;
+    entry["type"] = pType;
+    entry["profile"] = pProfile;
+    entry["globaloptic"] = pGlobalOptic;
+    entry["globaldevices"] = pGlobalDevices;
+    entry["globallocation"] = pGlobalLocation;
+    modules[pLabel] = entry;
+    if (!dbmanager->saveDbConfiguration(pConf, modules))
+    {
+        logError("Save configuration %1 failed", {pConf});
+        return;
+    }
+    logInfo("Configuration %1: saved module %2 (%3)", {pConf, pLabel, pType});
+    refreshAvailableConfigurations();
+}
+// Removes one module entry from a stored configuration, same
+// edit-the-saved-record-directly reasoning as addConfigurationModule()
+// above.
+void Controller::removeConfigurationModule(const QString &pConf, const QString &pLabel)
+{
+    QVariantMap modules = configurationModules(pConf);
+    if (!modules.contains(pLabel))
+    {
+        logError("Configuration %1 has no module %2", {pConf, pLabel});
+        return;
+    }
+    modules.remove(pLabel);
+    if (!dbmanager->saveDbConfiguration(pConf, modules))
+    {
+        logError("Save configuration %1 failed", {pConf});
+        return;
+    }
+    logInfo("Configuration %1: removed module %2", {pConf, pLabel});
+    refreshAvailableConfigurations();
+}
+// Removes a saved configuration (module list + setup) from the DB and
+// republishes availableconfs, same refresh as loadConf()/saveConf(). Does
+// not touch whatever is currently loaded/running - only the saved record
+// disappears. Clears currentconf if it was pointing at the configuration
+// just deleted.
 void Controller::deleteConfiguration(const QString &pConf)
 {
     if (!dbmanager->deleteDbConfiguration(pConf))
@@ -537,8 +749,9 @@ void Controller::deleteConfiguration(const QString &pConf)
         logError("Delete configuration %1 failed", {pConf});
         return;
     }
-    if (!dbmanager->deleteIndiConfiguration(pConf))
-        logError("Delete INDI configuration %1 failed", {pConf});
+    if (!dbmanager->deleteConfigurationSetup(pConf))
+        logError("Delete configuration setup %1 failed", {pConf});
+    publishConfigurationSetups();
 
     logInfo("Deleted configuration %1", {pConf});
 
@@ -552,14 +765,15 @@ void Controller::deleteConfiguration(const QString &pConf)
     for (QVariantMap::const_iterator iter = confs.begin(); iter != confs.end(); ++iter)
         l->lovAdd(iter.key(), iter.key());
     updateControllerData("availableconfs", QVariant(confs));
-
-    OST::LovString* il = static_cast<OST::LovString*>(getControllerLovs()["indiconfigurations"]);
-    il->lovClear();
-    QVariantMap indiConfs2;
-    dbmanager->getIndiConfigurations(indiConfs2);
-    for (QVariantMap::const_iterator iter = indiConfs2.begin(); iter != indiConfs2.end(); ++iter)
-        il->lovAdd(iter.key(), iter.key());
-    updateControllerData("indiconfigurations", QVariant(indiConfs2));
+}
+// controllerdata.configurationsetups: configuration name -> { equipment }
+// (CONFIGURATIONSETUPS) - also what loadConf() reads to know which
+// equipment rig to start.
+void Controller::publishConfigurationSetups()
+{
+    QVariantMap setups;
+    dbmanager->getConfigurationSetups(setups);
+    updateControllerData("configurationsetups", QVariant(setups));
 }
 
 bool Controller::createControllerLov(const QString &lovName, OST::LovBase* pLov)
@@ -740,7 +954,7 @@ void Controller::onExternalEvent(OST::ExtEvent event)
         }
         case OST::ExtEvType::CS:
         {
-            saveConf(event.data["name"].toString());
+            saveConf(event.data["name"].toString(), event.data["setup"].toObject().toVariantMap());
             return;
         }
         case OST::ExtEvType::CL:
@@ -753,9 +967,37 @@ void Controller::onExternalEvent(OST::ExtEvent event)
             deleteConfiguration(event.data["name"].toString());
             return;
         }
+        case OST::ExtEvType::CE:
+        {
+            createConfiguration(event.data["name"].toString(), event.data["setup"].toObject().toVariantMap());
+            return;
+        }
+        case OST::ExtEvType::CA:
+        {
+            addConfigurationModule(event.data["name"].toString(), event.data["label"].toString(),
+                                    event.data["type"].toString(), event.data["profile"].toString(),
+                                    event.data["globaloptic"].toString(), event.data["globaldevices"].toString(),
+                                    event.data["globallocation"].toString());
+            return;
+        }
+        case OST::ExtEvType::CK:
+        {
+            removeConfigurationModule(event.data["name"].toString(), event.data["label"].toString());
+            return;
+        }
+        case OST::ExtEvType::CU:
+        {
+            updateConfigurationSetup(event.data["name"].toString(), event.data["setup"].toObject().toVariantMap());
+            return;
+        }
         case OST::ExtEvType::ML:
         {
-            loadModule(event.data["lib"].toString(), event.data["label"].toString(), event.data["profile"].toString());
+            // globaloptic/globaldevices/globallocation (all optional):
+            // same shape as the setup wizard's own one-shot "create and
+            // wire up" step, for a plain ML load - see loadModule()'s own
+            // comment on how each is applied.
+            loadModule(event.data["lib"].toString(), event.data["label"].toString(), event.data["profile"].toString(),
+                       event.data["globaloptic"].toString(), event.data["globaldevices"].toString(), event.data["globallocation"].toString());
             return;
         }
         case OST::ExtEvType::MK:
@@ -891,11 +1133,6 @@ void Controller::onExternalEvent(OST::ExtEvent event)
             disconnectIndiDriver(event.data["driver"].toString());
             return;
         }
-        case OST::ExtEvType::YK:
-        {
-            loadIndiConfiguration(event.data["name"].toString());
-            return;
-        }
         case OST::ExtEvType::YT:
         {
             if (!event.data.contains("pid"))
@@ -934,6 +1171,20 @@ void Controller::onExternalEvent(OST::ExtEvent event)
                 return;
             };
             unpairSerialDevice(event.data["key"].toString());
+            return;
+        }
+        case OST::ExtEvType::YE:
+        case OST::ExtEvType::YF:
+        {
+            if (!event.data.contains("name"))
+            {
+                logError("Controller::onExternalEvent - invalid event data content - %1", {OST::ExtEvToString(event.ev)});
+                return;
+            };
+            if (event.ev == OST::ExtEvType::YE)
+                startEquipment(event.data["name"].toString());
+            else
+                stopEquipment(event.data["name"].toString());
             return;
         }
         case OST::ExtEvType::MR:
@@ -1103,7 +1354,7 @@ void Controller::checkModules(bool pRescan)
         {
             QFileInfo file(path + "/" + lib);
             QString tt = lib.replace(".so", "");
-            if (!((tt == "libostmaincontrol" ) || (tt == "libostbasemodule" ) || (tt == "libostindimodule" )))
+            if (!((tt == "libostmaincontrol" ) || (tt == "libostbasemodule" ) || (tt == "libostindimodule" ) || (tt == "libostimagequality" )))
             {
                 qint64 mtime = file.lastModified().toMSecsSinceEpoch();
                 QVariantMap line = known.value(file.filePath()).toMap();
@@ -1178,6 +1429,25 @@ void Controller::checkIndiDrivers(void)
     directory.setFilter(QDir::Files);
     directory.setNameFilters(QStringList() << "*.xml");
 
+    // A catalog XML can be present while its driver binary is not (package
+    // split, partial install). Look in PATH and next to indiserver, which
+    // is where indiserver itself will look for it.
+    QStringList indiserverDirs;
+    const QString indiserverExe = QStandardPaths::findExecutable("indiserver");
+    if (!indiserverExe.isEmpty())
+        indiserverDirs << QFileInfo(indiserverExe).absolutePath();
+    QHash<QString, bool> installedCache;
+    auto isInstalled = [&](const QString & binary) -> bool
+    {
+        auto it = installedCache.constFind(binary);
+        if (it != installedCache.constEnd()) return it.value();
+        bool found = !QStandardPaths::findExecutable(binary).isEmpty()
+                     || (!indiserverDirs.isEmpty()
+                         && !QStandardPaths::findExecutable(binary, indiserverDirs).isEmpty());
+        installedCache.insert(binary, found);
+        return found;
+    };
+
     for (const QString &fname : directory.entryList())
     {
         if (fname.contains("_sk"))
@@ -1231,6 +1501,9 @@ void Controller::checkIndiDrivers(void)
                 info.family   = family;
                 info.skeleton = skeleton;
                 info.mdpd     = mdpd;
+                info.manufacturer = device.attribute("manufacturer");
+                info.version      = device.firstChildElement("version").text().trimmed();
+                info.installed    = isInstalled(binary);
                 _indiDrivers.append(info);
             }
         }
@@ -1329,10 +1602,18 @@ static const QList<UdevRuleSource> KNOWN_UDEV_RULE_SOURCES =
 // legacy models reuse generic USB-controller vendor ids (16c0 and
 // friends, shared with unrelated hardware) - only exact pairs from
 // 85-qhyccd.rules count as QHY, no safe vendor-wide default for it.
+// Touptek is the exception to that rule: its cameras only ever report the
+// generic Cypress ids 0547/04b4 and 99-toupcam.rules lists no product ids,
+// so the vendor is the only handle there is. Those ids are shared with
+// Touptek's OEM brands (Altair, Omegon, StarShootG...) and other Cypress
+// based hardware: for those indi_toupcam_ccd simply finds no camera. Exact
+// pairs above still win, so a QHY model pinned on 04b4 keeps its driver.
 static const QMap<QString, QString> DEFAULT_VENDOR_BINARY =
 {
     { "03c3", "indi_asi_ccd" },       // ZWO
     { "a0a0", "indi_playerone_ccd" }, // PlayerOne
+    { "0547", "indi_toupcam_ccd" },   // Touptek (Cypress id)
+    { "04b4", "indi_toupcam_ccd" },   // Touptek (Cypress id)
 };
 // Pulls every idVendor+idProduct pair appearing together on one line of a
 // udev rules file (the format all the files above actually use) - a line
@@ -1374,6 +1655,16 @@ void Controller::startAndScan()
         }
     }
 
+    // A vendor-wide default must not queue a driver whose package is
+    // missing (e.g. a Cypress-based device on a box without libtoupcam).
+    // A binary absent from the catalog altogether is still started.
+    auto isDriverInstalled = [this](const QString & binary)
+    {
+        for (const IndiDriverInfo &info : _indiDrivers)
+            if (info.binary == binary) return info.installed;
+        return true;
+    };
+
     // One binary per distinct device kind actually present, not one per
     // physical unit - two ASI cameras still only need indi_asi_ccd started
     // once, it enumerates every attached camera itself.
@@ -1390,6 +1681,11 @@ void Controller::startAndScan()
         {
             mLogger->info("startAndScan: " + pairKey + " (" + dev["product"].toString() + ") matched udev rule -> " + pairToBinary[pairKey]);
             binariesToStart.insert(pairToBinary[pairKey]);
+        }
+        else if (DEFAULT_VENDOR_BINARY.contains(vendorId) && !isDriverInstalled(DEFAULT_VENDOR_BINARY[vendorId]))
+        {
+            mLogger->info("startAndScan: " + pairKey + " (" + dev["product"].toString() + ") vendor default " +
+                          DEFAULT_VENDOR_BINARY[vendorId] + " not installed, skipped");
         }
         else if (DEFAULT_VENDOR_BINARY.contains(vendorId))
         {
@@ -1420,10 +1716,303 @@ void Controller::startAndScan()
     }
 
     for (const QString &binary : binariesToStart)
-    {
         mLogger->info("startAndScan: starting " + binary);
+    queueIndiDrivers(binariesToStart.values());
+}
+
+void Controller::queueIndiDrivers(const QStringList &pDrivers)
+{
+    for (const QString &binary : pDrivers)
+        if (!binary.isEmpty() && !_indiStartQueue.contains(binary))
+            _indiStartQueue.append(binary);
+    processIndiStartQueue();
+}
+
+bool Controller::isMdpdBinary(const QString &pBinary) const
+{
+    // Same rule as startIndiDriver(): more than one catalog entry.
+    return catalogEntriesForBinary(pBinary).size() > 1;
+}
+
+QList<IndiDriverInfo> Controller::catalogEntriesForBinary(const QString &pBinary) const
+{
+    QList<IndiDriverInfo> entries;
+    for (const IndiDriverInfo &d : _indiDrivers)
+        if (d.binary == pBinary) entries.append(d);
+    return entries;
+}
+
+bool Controller::indiFifoWritable() const
+{
+    // The FIFO only opens for writing while indiserver reads it.
+    const int fd = ::open(INDI_FIFO_PATH, O_WRONLY | O_NONBLOCK);
+    if (fd < 0) return false;
+    ::close(fd);
+    return true;
+}
+
+void Controller::markIndiDriverRequested(const QString &pBinary, bool pNewStart)
+{
+    if (pNewStart)
+    {
+        // A new process: forget what the previous one did.
+        _requestedIndiDrivers.insert(pBinary, QDateTime::currentDateTimeUtc());
+        _exitedWarnedIndiDrivers.remove(pBinary);
+        _runningSeenIndiDrivers.remove(pBinary);
+    }
+    else if (!_requestedIndiDrivers.contains(pBinary))
+    {
+        _requestedIndiDrivers.insert(pBinary, QDateTime::currentDateTimeUtc());
+    }
+}
+
+void Controller::forgetIndiDriverRequest(const QString &pBinary)
+{
+    _requestedIndiDrivers.remove(pBinary);
+    _exitedWarnedIndiDrivers.remove(pBinary);
+    _runningSeenIndiDrivers.remove(pBinary);
+}
+
+void Controller::processIndiStartQueue()
+{
+    // startIndiDriver() can come back here (through the status update).
+    // The outer loop already re-checks the queue on each pass.
+    if (_processingIndiStartQueue) return;
+    _processingIndiStartQueue = true;
+    for (int i = 0; i < _indiStartQueue.size();)
+    {
+        const QString binary = _indiStartQueue.at(i);
+        // startIndiDriver() refuses a second mdpd driver while one is still
+        // waiting for its device: keep it queued. Other drivers can start.
+        if (!_pendingMdpdBinaries.isEmpty() && isMdpdBinary(binary))
+        {
+            ++i;
+            continue;
+        }
+        _indiStartQueue.removeAt(i);
         startIndiDriver(binary);
     }
+    _processingIndiStartQueue = false;
+}
+
+void Controller::rememberDeviceDriver(const QString &pDevice, const QString &pBinary)
+{
+    if (pDevice.isEmpty() || pBinary.isEmpty() || _knownDeviceDrivers.value(pDevice) == pBinary) return;
+    _knownDeviceDrivers.insert(pDevice, pBinary);
+    QJsonObject known;
+    for (auto it = _knownDeviceDrivers.constBegin(); it != _knownDeviceDrivers.constEnd(); ++it)
+        known[it.key()] = it.value();
+    if (!dbmanager->setDbProfile("indidevicedrivers", "default", known))
+        mLogger->warning("Could not save the driver of device " + pDevice);
+}
+
+QString Controller::driverFromManufacturer(const QString &pDevice, const QString &pFamily) const
+{
+    QSet<QString> all, installed;
+    for (const IndiDriverInfo &d : _indiDrivers)
+    {
+        if (d.manufacturer.isEmpty() || d.binary.isEmpty()) continue;
+        if (!pFamily.isEmpty() && d.family != pFamily) continue;
+        if (!pDevice.startsWith(d.manufacturer + " ", Qt::CaseInsensitive)) continue;
+        all.insert(d.binary);
+        if (d.installed) installed.insert(d.binary);
+    }
+    if (all.size() == 1) return *all.begin();
+    if (installed.size() == 1) return *installed.begin();
+    return QString();
+}
+
+QVariantList Controller::equipmentDevices(const QString &pName)
+{
+    QVariantList devices;
+    if (pName.isEmpty()) return devices;
+    const int size = mGlobalDatastore->getGridSize("equipments");
+    for (int i = 0; i < size; i++)
+    {
+        if (mGlobalDatastore->getGridString("equipments", "name", i) != pName) continue;
+        QVariantMap entry;
+        entry["device"] = mGlobalDatastore->getGridString("equipments", "device", i);
+        entry["role"] = mGlobalDatastore->getGridString("equipments", "role", i);
+        devices.append(entry);
+    }
+    return devices;
+}
+
+QString Controller::resolveDeviceDriver(const QString &pDevice, const QString &pFamily)
+{
+    for (const IndiDriverInfo &d : _activeIndiDrivers)
+        if (d.liveName == pDevice && !d.binary.isEmpty()) return d.binary;
+    QString binary = _indiDeviceHealth.value(pDevice).driverExec;
+    if (binary.isEmpty())
+        binary = _knownDeviceDrivers.value(pDevice);
+    if (binary.isEmpty())
+    {
+        const IndiDriverInfo *match = bestCatalogMatchForLiveName(pDevice);
+        if (match) binary = match->binary;
+    }
+    if (binary.isEmpty())
+        binary = driverFromManufacturer(pDevice, pFamily);
+    return binary;
+}
+
+QStringList Controller::equipmentDrivers(const QVariantList &pEntries, QStringList &pDevices, QStringList &pUnresolved)
+{
+    QStringList drivers;
+    auto add = [&drivers](const QString & binary)
+    {
+        if (!binary.isEmpty() && !drivers.contains(binary)) drivers.append(binary);
+    };
+
+    for (const QVariant &v : pEntries)
+    {
+        const QVariantMap entry = v.toMap();
+        const QString device = entry.value("device").toString().trimmed();
+        const QString role = entry.value("role").toString();
+        if (device.isEmpty()) continue;
+
+        // The "driver" pseudo-role replaces the old free-text "drivers"
+        // column: its own device value already is the binary, resolved
+        // for a device whose live name does not match its catalog label
+        // (some mdpd drivers) while it is not on the bus.
+        if (role == "driver")
+        {
+            add(device);
+            continue;
+        }
+        if (pDevices.contains(device)) continue;
+        pDevices.append(device);
+
+        const QString binary = resolveDeviceDriver(device, EQUIPMENT_ROLE_FAMILY.value(role));
+        if (binary.isEmpty())
+            pUnresolved.append(device);
+        else
+            add(binary);
+    }
+    return drivers;
+}
+
+void Controller::startEquipment(const QString &pName)
+{
+    const QVariantList entries = equipmentDevices(pName);
+    if (entries.isEmpty())
+    {
+        logError("Equipment %1 not found", {pName});
+        return;
+    }
+    QStringList devices, unresolved;
+    const QStringList drivers = equipmentDrivers(entries, devices, unresolved);
+
+    // Release the drivers the previous rig used and this one does not need.
+    // Also done when this rig is started again after its row changed.
+    releaseDriversNotIn(drivers);
+
+    _activeEquipment.name = pName;
+    _activeEquipment.drivers = drivers;
+    _activeEquipment.devices = devices;
+    _activeEquipment.unresolved = unresolved;
+    _activeEquipment.since = QDateTime::currentDateTimeUtc();
+    publishActiveEquipment();
+
+    for (const QString &device : unresolved)
+        mLogger->warning("Equipment " + pName + ": no INDI driver found for device " + device
+                         + ". Add its driver binary as its own row with role driver.");
+    if (drivers.isEmpty())
+    {
+        mLogger->warning("Equipment " + pName + " has no device with a known INDI driver");
+        return;
+    }
+    logInfo("Start equipment %1: %2", {pName, drivers.join(", ")});
+
+    if (ensureIndiServer())
+    {
+        // startIndiDriver() only marks a driver for auto-connect when it
+        // really starts it. Mark the drivers already running too, so their
+        // devices are connected when they register (an orphaned
+        // indiserver replays its devices after the reconnect).
+        for (const QString &binary : drivers)
+            if (!indiBinaryHasBusDevice(binary)) _pendingAutoConnectBinaries.insert(binary);
+        queueIndiDrivers(drivers);
+    }
+    connectBusDevices(devices);
+}
+
+void Controller::releaseDriversNotIn(const QStringList &pDrivers)
+{
+    for (const QString &binary : _activeEquipment.drivers)
+        if (!pDrivers.contains(binary)) releaseIndiDriver(binary);
+}
+
+bool Controller::ensureIndiServer()
+{
+    if (_indiserver == "N")
+    {
+        // indiserver is managed elsewhere: no FIFO to start drivers with.
+        mLogger->warning("INDI server is not managed by OST: only devices already on the bus are connected");
+        return false;
+    }
+    if (!indiFifoWritable()) startIndi();
+    return true;
+}
+
+void Controller::connectBusDevices(const QStringList &pDevices)
+{
+    for (const QString &device : pDevices)
+    {
+        if (!_busIndiDevices.contains(device)) continue;
+        const QString connection = _indiDeviceHealth.value(device).connection;
+        if (connection == "connected" || connection == "connecting") continue;
+        _indiBus->requestConnectDevice(device);
+        mLogger->info("Sent connect command for device: " + device);
+    }
+}
+
+void Controller::stopEquipment(const QString &pName)
+{
+    QStringList drivers;
+    if (pName == _activeEquipment.name)
+    {
+        drivers = _activeEquipment.drivers;
+    }
+    else
+    {
+        // Not started by YE in this session (e.g. after an ostserver
+        // restart): resolve its drivers from its rows.
+        const QVariantList entries = equipmentDevices(pName);
+        if (entries.isEmpty())
+        {
+            logError("Equipment %1 not found", {pName});
+            return;
+        }
+        QStringList devices, unresolved;
+        drivers = equipmentDrivers(entries, devices, unresolved);
+        // Keep the drivers the started rig still uses.
+        drivers.erase(std::remove_if(drivers.begin(), drivers.end(),
+                                     [this](const QString & b) { return _activeEquipment.drivers.contains(b); }),
+                      drivers.end());
+    }
+    logInfo("Stop equipment %1: %2", {pName, drivers.join(", ")});
+    for (const QString &binary : drivers)
+        releaseIndiDriver(binary);
+    if (pName == _activeEquipment.name)
+    {
+        _activeEquipment.clear();
+        publishActiveEquipment();
+    }
+}
+
+void Controller::releaseIndiDriver(const QString &pBinary)
+{
+    _indiStartQueue.removeAll(pBinary);
+    // indiserver managed elsewhere: no FIFO, disconnect the devices instead.
+    if (_indiserver == "N") disconnectIndiDriver(pBinary);
+    else stopIndiDriver(pBinary);
+}
+
+void Controller::publishActiveEquipment()
+{
+    const QVariantMap m = _activeEquipment.toVariant();
+    if (!mControllerData.contains("activeequipment") || mControllerData.value("activeequipment").toMap() != m)
+        updateControllerData("activeequipment", m);
 }
 QVariantList Controller::scanSerialDevices() const
 {
@@ -1562,8 +2151,16 @@ void Controller::processIndiOutput()
 void Controller::processIndiError()
 {
     for (const QString &line : QString(_indiProcess->readAllStandardError()).split('\n'))
-        if (!line.trimmed().isEmpty())
-            mLogger->warning("[indiserver] " + line.trimmed());
+    {
+        QString trimmed = line.trimmed();
+        if (trimmed.isEmpty()) continue;
+        // indiserver logs its own startup banner to stderr like everything
+        // else it reports - not an actual error.
+        if (trimmed.contains(": startup:"))
+            mLogger->info("[indiserver] " + trimmed);
+        else
+            mLogger->warning("[indiserver] " + trimmed);
+    }
 }
 // ---------- ZeroConf ----------
 
@@ -1595,7 +2192,7 @@ void Controller::startIndi(void)
     QString pidStr = pgrep.readAllStandardOutput().trimmed().split('\n').first();
     if (!pidStr.isEmpty())
     {
-        int fd = ::open("/tmp/ostserverIndiFIFO", O_WRONLY | O_NONBLOCK);
+        int fd = ::open(INDI_FIFO_PATH, O_WRONLY | O_NONBLOCK);
         if (fd >= 0)
         {
             ::close(fd);
@@ -1616,8 +2213,8 @@ void Controller::startIndi(void)
         QThread::msleep(300);
     }
 
-    QProcess::execute("rm",    {"-f", "/tmp/ostserverIndiFIFO"});
-    QProcess::execute("mkfifo", {"/tmp/ostserverIndiFIFO"});
+    QProcess::execute("rm",    {"-f", INDI_FIFO_PATH});
+    QProcess::execute("mkfifo", {INDI_FIFO_PATH});
 
     _indiProcess = new QProcess(this);
     connect(_indiProcess, &QProcess::readyReadStandardOutput, this, &Controller::processIndiOutput);
@@ -1633,7 +2230,7 @@ void Controller::startIndi(void)
     // driver stays down; a clean FIFO "stop" was never affected by this
     // (indiserver only auto-restarts on an unexpected exit), only an
     // external kill was.
-    _indiProcess->start("indiserver", {"-f", "/tmp/ostserverIndiFIFO", "-m", "1000", "-r", "0"});
+    _indiProcess->start("indiserver", {"-f", INDI_FIFO_PATH, "-m", "1000", "-r", "0"});
 
     if (!_indiProcess->waitForStarted(3000))
     {
@@ -1649,7 +2246,7 @@ void Controller::startIndi(void)
     for (int i = 0; i < 30 && !fifoReady; ++i)
     {
         QThread::msleep(100);
-        int fd = ::open("/tmp/ostserverIndiFIFO", O_WRONLY | O_NONBLOCK);
+        int fd = ::open(INDI_FIFO_PATH, O_WRONLY | O_NONBLOCK);
         if (fd >= 0)
         {
             ::close(fd);
@@ -1683,6 +2280,14 @@ void Controller::stopIndi(void)
     _pendingMdpdBinaries.clear();
     _pendingAutoConnectBinaries.clear();
     _activeIndiDrivers.clear();
+    _indiDeviceHealth.clear();
+    _busIndiDevices.clear();
+    _requestedIndiDrivers.clear();
+    _exitedWarnedIndiDrivers.clear();
+    _runningSeenIndiDrivers.clear();
+    _indiStartQueue.clear();
+    _activeEquipment.clear();
+    publishActiveEquipment();
     updateControllerData("indiactivedrivers", QVariantList());
 }
 void Controller::startIndiDriver(const QString &pDriver)
@@ -1696,6 +2301,38 @@ void Controller::startIndiDriver(const QString &pDriver)
     // call landing in that window would pass this check and write
     // "start" to the FIFO again. _pendingMdpdBinaries covers exactly
     // that window.
+    //
+    // A placeholder (published at start, never on the bus) or a pending
+    // mdpd entry is stale when no OS process runs the binary: the driver
+    // died before it registered. Drop it so YL can start it again. The
+    // grace delay covers the time between the FIFO write and the fork.
+    static const int staleGraceSecs = 2;
+    const QVariantList osProcesses = scanIndiOsProcesses();
+    bool osRunning = false;
+    for (const QVariant &p : osProcesses)
+        if (p.toMap()["binary"].toString() == pDriver) { osRunning = true; break; }
+    const QDateTime requestedAt = _requestedIndiDrivers.value(pDriver);
+    const bool pastGrace = !requestedAt.isValid()
+                           || requestedAt.secsTo(QDateTime::currentDateTimeUtc()) >= staleGraceSecs;
+    if (!osRunning && pastGrace && !indiBinaryHasBusDevice(pDriver))
+    {
+        const qsizetype before = _activeIndiDrivers.size();
+        _activeIndiDrivers.erase(
+            std::remove_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
+                           [&](const IndiDriverInfo & d)
+        {
+            return d.binary == pDriver;
+        }),
+        _activeIndiDrivers.end());
+        const bool wasPendingMdpd = _pendingMdpdBinaries.remove(pDriver);
+        if (_activeIndiDrivers.size() != before || wasPendingMdpd)
+        {
+            mLogger->info("Dropped stale entry of driver that never registered: " + pDriver);
+            if (_activeIndiDrivers.size() != before)
+                updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
+        }
+    }
+
     if (_pendingMdpdBinaries.contains(pDriver) ||
             std::find_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
                          [&](const IndiDriverInfo & d)
@@ -1704,28 +2341,30 @@ void Controller::startIndiDriver(const QString &pDriver)
 }) != _activeIndiDrivers.end())
     {
         mLogger->info("Driver already active, skipping: " + pDriver);
+        // Still wanted by OST: track it so an exit is reported.
+        markIndiDriverRequested(pDriver, false);
+        scheduleIndiDriverStatus();
         return;
     }
 
     // Reattaching to an orphaned indiserver (startIndi()) relies on the bus
     // replaying its already-registered devices once connected, but
-    // loadIndiConfiguration() runs right after and has no way to know that
+    // startEquipment() runs right after and has no way to know that
     // from _activeIndiDrivers yet - the replay hasn't arrived, so the check
     // above sees nothing and lets this through. Confirmed live: restarting
     // ostserver while indiserver survived produced two live processes of
     // every configured driver, since indiserver itself never refuses a
     // second instance of the same binary. The OS process list doesn't
     // depend on that timing - check it directly.
-    for (const QVariant &p : scanIndiOsProcesses())
+    if (osRunning)
     {
-        if (p.toMap()["binary"].toString() == pDriver)
-        {
-            mLogger->info("Driver already running at OS level, skipping: " + pDriver);
-            return;
-        }
+        mLogger->info("Driver already running at OS level, skipping: " + pDriver);
+        markIndiDriverRequested(pDriver, false);
+        updateIndiDriverStatus(osProcesses);
+        return;
     }
 
-    int fd = ::open("/tmp/ostserverIndiFIFO", O_WRONLY | O_NONBLOCK);
+    int fd = ::open(INDI_FIFO_PATH, O_WRONLY | O_NONBLOCK);
     if (fd < 0)
     {
         mLogger->error("Cannot start driver " + pDriver + ": FIFO not available (" + QString::fromLocal8Bit(strerror(errno)) + ")");
@@ -1735,6 +2374,8 @@ void Controller::startIndiDriver(const QString &pDriver)
     ::write(fd, cmd.constData(), cmd.size());
     ::close(fd);
     mLogger->info("Sent start command for driver: " + pDriver);
+    markIndiDriverRequested(pDriver, true);
+    scheduleIndiDriverStatus();
 
     // issue #274 rethink: no fixed delay, no guessed timeout. The wizard
     // reported this as unreliable with real hardware on a slow link -
@@ -1794,7 +2435,12 @@ void Controller::startIndiDriver(const QString &pDriver)
 }
 void Controller::stopIndiDriver(const QString &pDriver)
 {
-    int fd = ::open("/tmp/ostserverIndiFIFO", O_WRONLY | O_NONBLOCK);
+    // Done before the FIFO write so YS also dismisses an exited driver
+    // when indiserver itself is gone.
+    forgetIndiDriverRequest(pDriver);
+    scheduleIndiDriverStatus();
+
+    int fd = ::open(INDI_FIFO_PATH, O_WRONLY | O_NONBLOCK);
     if (fd < 0)
     {
         mLogger->error("Cannot stop driver " + pDriver + ": FIFO not available (" + QString::fromLocal8Bit(strerror(errno)) + ")");
@@ -1820,6 +2466,9 @@ void Controller::stopIndiDriver(const QString &pDriver)
 void Controller::reloadIndiDriver(const QString &pDriver)
 {
     stopIndiDriver(pDriver);
+    // Keep it listed as starting during the restart delay.
+    _requestedIndiDrivers.insert(pDriver, QDateTime::currentDateTimeUtc());
+    scheduleIndiDriverStatus();
     QTimer::singleShot(500, this, [this, pDriver]()
     {
         startIndiDriver(pDriver);
@@ -1998,6 +2647,20 @@ void Controller::onIndiBusRetryTimer()
                           + *_pendingMdpdBinaries.begin() + " after 30s - it may have crashed or hung");
         _pendingMdpdBinaries.clear();
     }
+    processIndiStartQueue();
+
+    // Faster than the system watch tick, only while a requested driver has
+    // no device on the bus and is still starting or just lost its device.
+    // A running driver needs no scan: its crash first shows as a
+    // device-gone event, which recomputes the states, and leaves it with
+    // no device, so this tick then follows it. Drivers already "exited" or
+    // "nodevice" are left to the system watch tick.
+    for (auto it = _requestedIndiDrivers.constBegin(); it != _requestedIndiDrivers.constEnd(); ++it)
+    {
+        if (_settledIndiDrivers.contains(it.key()) || indiBinaryHasBusDevice(it.key())) continue;
+        scheduleIndiDriverStatus();
+        break;
+    }
 }
 
 void Controller::onIndiBusConnected()
@@ -2008,6 +2671,12 @@ void Controller::onIndiBusConnected()
     // so onIndiBusDeviceRegistered() below already fires for whatever was
     // there before this connection (an orphaned indiserver, issue #272),
     // exactly as it would for a device that registers after.
+
+    // A bus disconnect clears _pendingAutoConnectBinaries, also the one
+    // that follows startIndi() in startEquipment(). Connect the devices of
+    // the started rig again when they (re)register.
+    for (const QString &binary : _activeEquipment.drivers)
+        if (!indiBinaryHasBusDevice(binary)) _pendingAutoConnectBinaries.insert(binary);
 }
 
 // A dropped bus connection (indiserver killed/crashed, or genuinely not
@@ -2018,11 +2687,14 @@ void Controller::onIndiBusDisconnected()
 {
     _pendingMdpdBinaries.clear();
     _pendingAutoConnectBinaries.clear();
+    _indiDeviceHealth.clear();
+    _busIndiDevices.clear();
     if (!_activeIndiDrivers.isEmpty())
     {
         _activeIndiDrivers.clear();
         updateControllerData("indiactivedrivers", QVariantList());
     }
+    scheduleIndiDriverStatus();
 }
 
 // Fires for every device the bus ever announces to _indiBus - a freshly
@@ -2033,6 +2705,7 @@ void Controller::onIndiBusDisconnected()
 // on slow USB2), this fires the instant it actually happens.
 void Controller::onIndiBusDeviceRegistered(QString deviceName)
 {
+    _busIndiDevices.insert(deviceName);
     const IndiDriverInfo *best = bestCatalogMatchForLiveName(deviceName);
     IndiDriverInfo fallback;
     if (!best)
@@ -2100,23 +2773,41 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
         _activeIndiDrivers.append(entry);
         updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
     }
+    else
+    {
+        // Entry published at start time: only its onBus flag changes.
+        publishActiveIndiDriversIfChanged();
+    }
 
     if (_pendingMdpdBinaries.remove(best->binary))
         mLogger->info("Resolved started driver " + best->binary + " as live device " + deviceName);
+    // The next queued driver may have been waiting for this one.
+    processIndiStartQueue();
 
+    // Unknown binary (empty): onIndiBusDriverInfo() does this once
+    // DRIVER_EXEC tells which binary owns the device.
+    if (!best->binary.isEmpty())
+        applyPendingIndiStartActions(deviceName, best->binary);
+    // A device published at start time is only "running" once it is
+    // really on the bus, which may not change indiactivedrivers.
+    scheduleIndiDriverStatus();
+}
+
+void Controller::applyPendingIndiStartActions(const QString &deviceName, const QString &pBinary)
+{
     // Tier 2 only: the port must be set before CONNECT goes out below, or
     // the driver tries whatever default/autodetect it has instead of the
     // one the user actually confirmed. take() both reads and clears it -
     // one-shot per registration, same binary pending twice would mean two
     // distinct physical units and only the first registrant should get it.
-    const QString pendingPort = _pendingSerialPortByBinary.take(best->binary);
+    const QString pendingPort = _pendingSerialPortByBinary.take(pBinary);
     if (!pendingPort.isEmpty())
     {
         _indiBus->requestSetPort(deviceName, pendingPort);
         mLogger->info("Set " + deviceName + " port to " + pendingPort);
     }
 
-    if (_pendingAutoConnectBinaries.contains(best->binary))
+    if (_pendingAutoConnectBinaries.contains(pBinary))
     {
         // Scheduled per device name, not per binary - a driver that ends
         // up exposing several real devices at once (confirmed live: two
@@ -2145,6 +2836,7 @@ void Controller::onIndiBusDeviceRegistered(QString deviceName)
 
 void Controller::onIndiBusDeviceGone(QString deviceName)
 {
+    _busIndiDevices.remove(deviceName);
     bool removed = false;
     _activeIndiDrivers.erase(
         std::remove_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
@@ -2155,8 +2847,11 @@ void Controller::onIndiBusDeviceGone(QString deviceName)
         return true;
     }),
     _activeIndiDrivers.end());
+    _indiDeviceHealth.remove(deviceName);
     if (removed)
         updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
+    else
+        scheduleIndiDriverStatus();
 }
 
 // Belt-and-suspenders against a driver that doesn't reliably reload its
@@ -2170,6 +2865,309 @@ void Controller::onIndiBusDeviceConnected(QString deviceName)
 {
     _indiBus->requestLoadConfig(deviceName);
     mLogger->info("Sent config load command for device: " + deviceName);
+}
+
+QVariantList Controller::activeIndiDriversToVariant() const
+{
+    static const IndiDeviceHealth noHealth;
+    QVariantList list;
+    for (const auto &drv : _activeIndiDrivers)
+    {
+        const QString name = liveDeviceName(drv);
+        auto it = _indiDeviceHealth.constFind(name);
+        const IndiDeviceHealth &h = (it != _indiDeviceHealth.constEnd()) ? it.value() : noHealth;
+        QVariantMap m;
+        m["label"]         = drv.label;
+        m["binary"]        = drv.binary;
+        m["family"]        = drv.family;
+        m["name"]          = name;
+        // false for an entry published at start time, before the device
+        // registered: its name is the catalog label, often not the real one.
+        m["onBus"]         = _busIndiDevices.contains(name);
+        m["connection"]    = h.connection;
+        m["interfaces"]    = h.interfaces;
+        m["driverExec"]    = h.driverExec;
+        m["driverVersion"] = h.driverVersion;
+        m["message"]       = h.message;
+        m["messageTime"]   = h.messageTime;
+        list.append(m);
+    }
+    return list;
+}
+
+void Controller::publishActiveIndiDriversIfChanged()
+{
+    const QVariantList list = activeIndiDriversToVariant();
+    if (mControllerData.value("indiactivedrivers").toList() == list) return;
+    sendControllerData("indiactivedrivers", list);
+}
+
+void Controller::scheduleIndiHealthPublish()
+{
+    // Not restarted on each call: a driver that never stops talking still
+    // gets one publish every 300 ms.
+    if (!_indiHealthPublishTimer->isActive())
+        _indiHealthPublishTimer->start();
+}
+
+bool Controller::indiBinaryHasBusDevice(const QString &pBinary) const
+{
+    for (const IndiDriverInfo &d : _activeIndiDrivers)
+    {
+        if (d.binary != pBinary) continue;
+        const QString name = liveDeviceName(d);
+        if (_busIndiDevices.contains(name)) return true;
+    }
+    return false;
+}
+
+void Controller::scheduleIndiDriverStatus()
+{
+    // Before the timer exists (constructor), recompute right away.
+    if (!_indiStatusTimer) { updateIndiDriverStatus(); return; }
+    if (!_indiStatusTimer->isActive()) _indiStatusTimer->start();
+}
+
+void Controller::updateIndiDriverStatus()
+{
+    updateIndiDriverStatus(scanIndiOsProcesses());
+}
+
+// One entry per driver binary. A binary is listed when a local process
+// runs it, OST requested it, or a device in _activeIndiDrivers belongs to
+// it. The first matching rule gives the state:
+//   duplicate  more than one local process
+//   running    at least one of its devices is on the bus
+//   starting   requested less than 30 s ago, not yet seen running
+//   nodevice   a process runs but registered no device
+//   exited     requested, no process, no device
+//   nodevice   any other case: a published device, not on the bus, not requested
+// Sorted by family, then label. No side effect.
+QVariantList Controller::computeIndiDriverStates(const QVariantList &osProcesses) const
+{
+    static const int startWindowSecs = 30;
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+
+    QMap<QString, QVariantList> pidsByBinary;
+    for (const QVariant &p : osProcesses)
+    {
+        const QVariantMap proc = p.toMap();
+        const QString binary = proc["binary"].toString();
+        if (binary == "indiserver") continue;
+        pidsByBinary[binary].append(proc["pid"]);
+    }
+
+    QSet<QString> binaries;
+    for (auto it = pidsByBinary.constBegin(); it != pidsByBinary.constEnd(); ++it)
+        binaries.insert(it.key());
+    for (auto it = _requestedIndiDrivers.constBegin(); it != _requestedIndiDrivers.constEnd(); ++it)
+        binaries.insert(it.key());
+    for (const IndiDriverInfo &d : _activeIndiDrivers)
+        if (!d.binary.isEmpty()) binaries.insert(d.binary);
+
+    QVariantList list;
+    for (const QString &binary : binaries)
+    {
+        QString label, family;
+        const QList<IndiDriverInfo> entries = catalogEntriesForBinary(binary);
+        if (!entries.isEmpty()) { label = entries.first().label; family = entries.first().family; }
+
+        QStringList devices;
+        int onBus = 0;
+        for (const IndiDriverInfo &d : _activeIndiDrivers)
+        {
+            if (d.binary != binary) continue;
+            const QString name = liveDeviceName(d);
+            devices << name;
+            if (_busIndiDevices.contains(name)) onBus++;
+            if (family.isEmpty()) family = d.family;
+        }
+        if (label.isEmpty())
+            label = devices.isEmpty() ? binary : devices.first();
+
+        const QVariantList pids = pidsByBinary.value(binary);
+        const bool requested = _requestedIndiDrivers.contains(binary);
+        const QDateTime startedAt = _requestedIndiDrivers.value(binary);
+
+        QString state;
+        if (pids.size() > 1)
+            state = "duplicate";
+        else if (onBus > 0)
+            state = "running";
+        else if (requested && !_runningSeenIndiDrivers.contains(binary)
+                 && startedAt.secsTo(now) < startWindowSecs)
+            state = "starting";
+        else if (!pids.isEmpty())
+            state = "nodevice";
+        else if (requested)
+            state = "exited";
+        else
+            state = "nodevice";
+
+        QVariantMap m;
+        m["binary"]    = binary;
+        m["label"]     = label;
+        m["family"]    = family;
+        m["state"]     = state;
+        m["pids"]      = pids;
+        m["devices"]   = devices;
+        m["requested"] = requested;
+        m["startedAt"] = requested ? startedAt.toString(Qt::ISODate) : QString();
+        list.append(m);
+    }
+
+    std::sort(list.begin(), list.end(), [](const QVariant & a, const QVariant & b)
+    {
+        const QVariantMap ma = a.toMap(), mb = b.toMap();
+        const QString fa = ma["family"].toString(), fb = mb["family"].toString();
+        if (fa != fb) return fa < fb;
+        return ma["label"].toString() < mb["label"].toString();
+    });
+    return list;
+}
+
+// Updates the state-tracking sets from a computed list and logs a warning
+// once per exited driver. Returns the exited binaries that still have a
+// start-time placeholder in _activeIndiDrivers.
+QSet<QString> Controller::applyIndiDriverStateChanges(const QVariantList &list)
+{
+    QSet<QString> staleExited;
+    QSet<QString> settled;
+    for (const QVariant &v : list)
+    {
+        const QVariantMap m = v.toMap();
+        const QString binary = m["binary"].toString();
+        const QString state = m["state"].toString();
+
+        if (state == "running" && m["requested"].toBool())
+            _runningSeenIndiDrivers.insert(binary);
+        if (state == "exited" || state == "nodevice")
+            settled.insert(binary);
+        // Exited before it registered: its start-time placeholder is still
+        // published. Removed by the caller so the driver is not shown as
+        // loaded and YL can start it again.
+        if (state == "exited" && !m["devices"].toStringList().isEmpty())
+            staleExited.insert(binary);
+
+        if (state == "exited" && !_exitedWarnedIndiDrivers.contains(binary))
+        {
+            _exitedWarnedIndiDrivers.insert(binary);
+            mLogger->warning("INDI driver " + binary + " exited without a stop request");
+        }
+        else if (state != "exited")
+            _exitedWarnedIndiDrivers.remove(binary);
+    }
+    _settledIndiDrivers = settled;
+    return staleExited;
+}
+
+void Controller::updateIndiDriverStatus(const QVariantList &osProcesses)
+{
+    QVariantList list = computeIndiDriverStates(osProcesses);
+    const QSet<QString> staleExited = applyIndiDriverStateChanges(list);
+    if (!staleExited.isEmpty())
+    {
+        _activeIndiDrivers.erase(
+            std::remove_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
+                           [&](const IndiDriverInfo & d)
+        {
+            return staleExited.contains(d.binary);
+        }),
+        _activeIndiDrivers.end());
+        for (const QString &binary : staleExited)
+            _pendingMdpdBinaries.remove(binary);
+        // sendControllerData(), not updateControllerData(): the states are
+        // rebuilt right below, no need to schedule another recompute.
+        sendControllerData("indiactivedrivers", activeIndiDriversToVariant());
+        // Without the placeholders, the exited entries have no devices left.
+        list = computeIndiDriverStates(osProcesses);
+        applyIndiDriverStateChanges(list);
+        // A queued mdpd driver may have been waiting for one of these.
+        processIndiStartQueue();
+    }
+
+    if (mControllerData.contains("indidriverstatus")
+            && mControllerData.value("indidriverstatus").toList() == list)
+        return;
+    updateControllerData("indidriverstatus", list);
+}
+
+void Controller::onIndiBusConnectionChanged(QString deviceName, QString connection)
+{
+    IndiDeviceHealth &h = _indiDeviceHealth[deviceName];
+    if (h.connection == connection) return;
+    h.connection = connection;
+    scheduleIndiHealthPublish();
+}
+
+void Controller::onIndiBusDriverInfo(QString deviceName, QString driverExec, QString driverVersion,
+                                     uint interfaces)
+{
+    // Bit order of INDI::BaseDevice::DRIVER_INTERFACE (libindi basedevice.h).
+    static const char *const names[] =
+    {
+        "telescope", "ccd", "guider", "focuser", "filter", "dome", "gps", "weather",
+        "ao", "dustcap", "lightbox", "detector", "rotator", "spectrograph", "correlator",
+        "aux", "output", "input", "power", "imu", "pac"
+    };
+    QStringList decoded;
+    for (uint bit = 0; bit < sizeof(names) / sizeof(names[0]); ++bit)
+        if (interfaces & (1u << bit))
+            decoded << QString(names[bit]);
+
+    rememberDeviceDriver(deviceName, driverExec);
+    IndiDeviceHealth &h = _indiDeviceHealth[deviceName];
+    h.driverExec    = driverExec;
+    h.driverVersion = driverVersion;
+    h.interfaces    = decoded;
+
+    // A device not found in the catalog by name (see
+    // onIndiBusDeviceRegistered()) has no binary yet. DRIVER_EXEC tells
+    // which binary owns it, so stop/reload/connect by binary work for it.
+    bool attributed = false;
+    if (!driverExec.isEmpty())
+    {
+        for (IndiDriverInfo &d : _activeIndiDrivers)
+        {
+            if (d.liveName != deviceName || !d.binary.isEmpty()) continue;
+            d.binary = driverExec;
+            const QList<IndiDriverInfo> entries = catalogEntriesForBinary(driverExec);
+            if (!entries.isEmpty()) d.family = entries.first().family;
+            attributed = true;
+        }
+    }
+    if (!attributed)
+    {
+        scheduleIndiHealthPublish();
+        return;
+    }
+
+    // Same as onIndiBusDeviceRegistered() once the binary is known: drop
+    // the start-time placeholder (live name == a catalog label of this
+    // binary, never seen on the bus), then apply the pending port and
+    // auto-connect.
+    QSet<QString> labels;
+    for (const IndiDriverInfo &c : catalogEntriesForBinary(driverExec))
+        labels.insert(c.label);
+    _activeIndiDrivers.erase(
+        std::remove_if(_activeIndiDrivers.begin(), _activeIndiDrivers.end(),
+                       [&](const IndiDriverInfo & d)
+    {
+        return d.binary == driverExec && d.liveName != deviceName
+               && labels.contains(d.liveName) && !_busIndiDevices.contains(d.liveName);
+    }),
+    _activeIndiDrivers.end());
+    // Binary changed: publish now and recompute driver states.
+    updateControllerData("indiactivedrivers", activeIndiDriversToVariant());
+    applyPendingIndiStartActions(deviceName, driverExec);
+}
+
+void Controller::onIndiBusMessage(QString deviceName, QString message, QString time)
+{
+    IndiDeviceHealth &h = _indiDeviceHealth[deviceName];
+    h.message     = message;
+    h.messageTime = time;
+    scheduleIndiHealthPublish();
 }
 
 void Controller::selectFolder(const QString &folder)
@@ -2513,6 +3511,13 @@ QJsonObject Controller::getModulesDump(QString clientgrant, QString clientLangua
 }
 void Controller::updateControllerData(QString key, QVariant data)
 {
+    sendControllerData(key, data);
+    // Driver states depend on the device list: keep them in step.
+    if (key == "indiactivedrivers")
+        scheduleIndiDriverStatus();
+}
+void Controller::sendControllerData(const QString &key, const QVariant &data)
+{
     mControllerData[key] = data;
     wshandler->onControllerEvent(OST::EvType::uc, key, data, nullptr);
 }
@@ -2763,6 +3768,7 @@ void Controller::onSystemWatch()
     data["indiosprocesses"] = scanIndiOsProcesses();
 
     updateControllerData("systemwatcher", data);
+    updateIndiDriverStatus(data["indiosprocesses"].toList());
 }
 
 void Controller::forceAdminPassword(const QString &pw)

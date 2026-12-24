@@ -456,6 +456,15 @@ QVariantMap Basemodule::getModuleInfo(void)
     info["library"] = getClassName().toLower();
     info["classname"] = getClassName();
     info["families"] = QVariant(getFamilies());
+    // Capability flags for ML/CA's own optional globaloptic/globaldevices/
+    // globallocation (issue #262 follow-up) - whether this module type has
+    // the matching property at all, so the frontend can show only the
+    // pickers that make sense for it without needing a live instance
+    // loaded first (checkModules() always builds one briefly just to read
+    // this, see this function's own comment above).
+    info["hasglobaloptic"] = getStore().contains("optic");
+    info["hasglobaldevices"] = getStore().contains("devices") && getProperty("devices")->getElts()->contains("equipments");
+    info["hasgloballocation"] = getStore().contains("location");
     return info;
 }
 
@@ -863,7 +872,7 @@ bool Basemodule::giveMeAState()
 {
     if (!getStore().contains("signals"))
     {
-        OST::PropertyMulti* pm = new OST::PropertyMulti("signals", "State and signals", OST::ReadOnly, "Module", "", "",
+        OST::PropertyMulti* pm = new OST::PropertyMulti("signals", "State and signals", OST::ReadOnly, "Module", "", "0",
                 false,
                 false);
         createProperty(pm);
@@ -911,7 +920,7 @@ bool Basemodule::giveMeAParms(const QString &level1)
 {
     if (!getStore().contains("parms"))
     {
-        OST::PropertyMulti* pm = new OST::PropertyMulti("parms", "Parameters", OST::ReadWrite, level1, "", "",
+        OST::PropertyMulti* pm = new OST::PropertyMulti("parms", "Parameters", OST::ReadWrite, level1, "", "0",
                 true,
                 false);
         createProperty(pm);

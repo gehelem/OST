@@ -55,7 +55,7 @@ Una lista con nombre, declarada en la sección `globallov` del **mismo** archivo
 }
 ```
 
-Una lista mantenida por el propio controlador, compartida por **todos** los módulos del servidor. Algunas listas de controlador ya existentes: `availableconfs` (configuraciones disponibles), `indiconfigurations`, `optics`, `servers`, `equipments`, `locations`, y dos familias generadas dinámicamente con cada módulo cargado — `loadedModules-<type>` y `loadedFamilies-<familia>` (ver [Relación maestro/esclavo]({{% relref "master-slave.es.md" %}})).
+Una lista mantenida por el propio controlador, compartida por **todos** los módulos del servidor. Algunas listas de controlador ya existentes: `availableconfs` (configuraciones disponibles), `optics`, `servers`, `equipments`, `locations`, y dos familias generadas dinámicamente con cada módulo cargado — `loadedModules-<type>` y `loadedFamilies-<familia>` (ver [Relación maestro/esclavo]({{% relref "master-slave.es.md" %}})).
 
 `listOfValuesIsExternal: true` es lo que cambia el alcance de "módulo" a "controlador" — sin él, `listOfValues` buscaría una lista del mismo nombre en el `globallov` del módulo, no en el controlador.
 

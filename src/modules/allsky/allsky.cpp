@@ -30,13 +30,17 @@ Allsky::Allsky(QString name, QString label, QString profile, QVariantMap availab
 
     giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);
     giveMeADevice("gps", "GPS", INDI::BaseDevice::GPS_INTERFACE);
-    giveMeADevice("meteo", "Météo", INDI::BaseDevice::GENERAL_INTERFACE);
+    // "weather", matching the equipment rig vocabulary (EQUIPMENT_ROLES,
+    // equipmentmodel.js) - this device's own INDI interface stays
+    // GENERAL_INTERFACE (not every weather station declares
+    // WEATHER_INTERFACE), only the role key changes.
+    giveMeADevice("weather", "Météo", INDI::BaseDevice::GENERAL_INTERFACE);
     defineMeAsSequencer();
 
 
     if (getString("devices", "camera") != "") connectDevice(getString("devices", "camera"));
     if (getString("devices", "gps") != "") connectDevice(getString("devices", "gps"));
-    if (getString("devices", "meteo") != "") connectDevice(getString("devices", "meteo"));
+    if (getString("devices", "weather") != "") connectDevice(getString("devices", "weather"));
 
 
     OST::ElementBool* b = new OST::ElementBool("loop", "Play", "0", "");
@@ -623,7 +627,7 @@ void Allsky::updateProperty(INDI::Property property)
         });
     }
     if (
-        (property.getDeviceName() == getString("devices", "meteo"))
+        (property.getDeviceName() == getString("devices", "weather"))
         &&  (property.getName()   == std::string("WEATHER_PARAMETERS"))
     )
     {

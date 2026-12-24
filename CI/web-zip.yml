@@ -19,6 +19,7 @@ build-web-zip:
   script:
     - cd front
     - npm ci
+    - npm test
     - npm run prepare-www
     - cd www && zip -r "../${WWW_ZIP_LATEST}" . && cd ..
     # Same latest-then-copy-for-tag idiom as documentation/CI/CI-build.sh.

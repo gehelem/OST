@@ -8,9 +8,10 @@
 // plain modal dialog instead (app.js's own openSettingsDialog()), not a
 // screen of its own here.
 
-import { el, icon, iconButton, moduleIcon, statusDot, updateStatusDot } from "./dom.js";
+import { el, icon, iconButton, levelDot, menuButton, moduleIcon, statusDot, updateStatusDot } from "./dom.js";
 import { togglePanel, isPanelVisible } from "./panels.js";
 import { t } from "./i18n.js";
+import { buildDriverStatus, openDriverCatalogDialog } from "./indidrivers.js";
 // Reused as-is on the Home dashboard's bigger focus/guider cards (Gilles,
 // 2026-10-05: "mets les graphes correspondants" then "Focus: values/curve /
 // Guide: rms/guidegraph/drift") - the module's own panel-building
@@ -125,62 +126,43 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
     // element the module's own header panel already shows (see render.js's
     // renderProperty()), so a module in trouble is visible without opening
     // it. GlobalDatastore doesn't declare "signals" (it never calls
-    // Basemodule::setStateEvent()) - this dot would just stay absent
-    // (.hidden) there forever, so it's repurposed below instead: the worst
-    // level among this backend's own log entries, now that Settings hosts
-    // that backend's full Logs section (same level-warning/error/critical
-    // vocabulary the per-module quicknav logs badge uses - app.js's own
-    // updateModuleLogsBadge() - not the signals-state one every other
-    // module's dot uses here). Subscribes directly to the "signals"
-    // *property* for the normal case, not topics.module(name) - that one
-    // only fires on module add/remove/profile events (see datastore.js's
-    // own doc comment on it), never on an element value change (ea/ee),
-    // which is exactly how "state" itself updates; only topics.property()
-    // covers that.
-    const dot = statusDot(0);
-    dot.classList.add("mod-btn-dot", "hidden");
+    // Basemodule::setStateEvent()) - no dot for it at all, its own alert
+    // channel is the log bar below. Subscribes directly to the "signals"
+    // *property*, not topics.module(name) - that one only fires on module
+    // add/remove/profile events (see datastore.js's own doc comment on
+    // it), never on an element value change (ea/ee), which is exactly how
+    // "state" itself updates; only topics.property() covers that.
     // GlobalDatastore isn't a module instance someone names or loads a
     // profile into like the rest of this bar - icon only, no text.
     const iconOnly = mod && mod.infos && mod.infos.template === "globaldatastore";
-    if (iconOnly) {
-      dot.classList.add("log-badge-dot");
-      disposers.push(client.subscribe(client.topics.logs(), (logs) => {
-        let worst = 0;
-        for (const e of logs || []) if ((e.l | 0) > worst) worst = e.l | 0;
-        dot.classList.remove("level-warning", "level-error", "level-critical");
-        dot.classList.toggle("hidden", worst < 2);
-        if (worst === 2) dot.classList.add("level-warning");
-        else if (worst === 3) dot.classList.add("level-error");
-        else if (worst >= 4) dot.classList.add("level-critical");
-      }));
-    } else {
-      // client.subscribe() fires immediately with the current value (same
-      // convention as renderProperty()'s own subscription), so no separate
-      // initial call is needed here.
+    const dot = iconOnly ? null : statusDot(0);
+    if (dot) {
+      dot.classList.add("mod-btn-dot", "hidden");
       disposers.push(client.subscribe(client.topics.property(name, "signals"), (prop) => {
         const state = prop && prop.elements && prop.elements.state;
         dot.classList.toggle("hidden", !state);
         if (state) updateStatusDot(dot, state.value);
       }));
     }
-    // Second corner dot, top-left - this module's own worst log level
-    // (same level-warning/error/critical vocabulary as the GlobalDatastore
-    // one above, just filtered to this one module's own entries instead of
-    // the whole backend). GlobalDatastore's own dot above already carries
-    // its backend-wide equivalent, no second one needed there.
-    const logDot = iconOnly ? null : statusDot(0);
-    if (logDot) {
-      logDot.classList.add("mod-btn-log-dot", "log-badge-dot", "hidden");
-      disposers.push(client.subscribe(client.topics.logs(), (logs) => {
-        let worst = 0;
-        for (const e of logs || []) if (e.c === name && (e.l | 0) > worst) worst = e.l | 0;
-        logDot.classList.remove("level-warning", "level-error", "level-critical");
-        logDot.classList.toggle("hidden", worst < 2);
-        if (worst === 2) logDot.classList.add("level-warning");
-        else if (worst === 3) logDot.classList.add("level-error");
-        else if (worst >= 4) logDot.classList.add("level-critical");
-      }));
-    }
+    // Worst-log-level bar, flush along the button's own bottom edge rather
+    // than a corner dot - Gilles, 2026-12-18: a dot there sat right on top
+    // of the profile name below and read as noise rather than an alert.
+    // Filtered to this module's own log entries; for GlobalDatastore (not
+    // a real module instance) it falls back to the whole backend's worst,
+    // same as its dot used to before this change (now Settings hosts that
+    // backend's full Logs section too, same level-warning/error/critical
+    // vocabulary the per-module quicknav logs badge uses - app.js's own
+    // updateModuleLogsBadge()).
+    const logBar = el("span", { class: "mod-btn-log-bar hidden" });
+    disposers.push(client.subscribe(client.topics.logs(), (logs) => {
+      let worst = 0;
+      for (const e of logs || []) if ((iconOnly || e.c === name) && (e.l | 0) > worst) worst = e.l | 0;
+      logBar.classList.remove("level-warning", "level-error", "level-critical");
+      logBar.classList.toggle("hidden", worst < 2);
+      if (worst === 2) logBar.classList.add("level-warning");
+      else if (worst === 3) logBar.classList.add("level-error");
+      else if (worst >= 4) logBar.classList.add("level-critical");
+    }));
     // Loaded profile name plus its own "unsaved changes" dot (same
     // underlying flag as the params gear button's own has-changes marker,
     // app.js's updateParamsToggle(), just shown per module here instead of
@@ -194,8 +176,8 @@ export function renderModbar(backends, client, activeKey, onSelect, onToggleSwit
     const changedDot = el("span", { class: "mod-btn-changed-dot hidden" });
     const profileRow = el("div", { class: "mod-btn-profile-row hidden" }, [profileEl, changedDot]);
     const children = iconOnly
-      ? [dot, icon(moduleIcon(mod))]
-      : [dot, logDot, icon(moduleIcon(mod)), el("span", { class: "mod-btn-label", text: label }), profileRow];
+      ? [logBar, icon(moduleIcon(mod))]
+      : [dot, logBar, icon(moduleIcon(mod)), el("span", { class: "mod-btn-label", text: label }), profileRow];
     const btn = el("button", { class: "mod-btn" + (activeKey === name ? " active" : "") + (iconOnly ? " mod-btn-icon-only" : ""), title: label, onclick: () => onSelect(client.backendId, name) }, children);
     disposers.push(client.subscribe(client.topics.module(name), (m) => {
       changedDot.classList.toggle("hidden", !(m && m.profile && m.profile.changed));
@@ -885,9 +867,7 @@ function openIndiProcessesDialog(client) {
   const list = el("ul");
   // .panel li's flex row rule (components.css) is scoped to that
   // ancestor class - without it each <li> falls back to block layout
-  // (icon button stacked above the label instead of beside it). Same
-  // wrapper every other such list already sits in (e.g. buildIndiPanel's
-  // own activeDriversList), just reused here inside a dialog instead.
+  // (icon button stacked above the label instead of beside it).
   const listPanel = el("section", { class: "panel" }, [list]);
   const unsubscribe = client.subscribe(client.topics.controllerData("systemwatcher"), (sw) => {
     const processes = (sw && sw.indiosprocesses) || [];
@@ -923,54 +903,12 @@ function openIndiProcessesDialog(client) {
   document.getElementById("dialog-root").appendChild(overlay);
 }
 
-// ---- INDI server & drivers panel -----------------------------------------
-// Shared (issue #238) between the setup wizard's own first step
-// (wizard.js) and GlobalDatastore's own INDI tab (templates/
-// globaldatastore.js) - a second copy would drift the moment one of
-// the two got a fix/tweak the other didn't. `scope` is the caller's
-// own client.scope() (its subscriptions are torn down together with
-// the rest of the caller's own screen/step, not separately).
-// `onChange` (optional) fires every time this panel's own live data
-// redraws - the wizard step uses it to know when to recompute "is
-// there at least one active driver yet" (see its own `canProceed`
-// gate), GlobalDatastore has no use for it and omits it.
-//
-// Same overlay/select/confirm shape as render.js's own openLoadProfileDialog -
-// picks a name from controllerdata.indiconfigurations (object keyed by
-// configuration name, see YK) and sends it as-is.
-function openIndiConfigDialog(client) {
-  const select = el("select", { class: "field-input" });
-  const unsubscribe = client.subscribe(client.topics.controllerData("indiconfigurations"), (confs) => {
-    const names = Object.keys(confs || {});
-    const current = select.value;
-    select.innerHTML = "";
-    select.appendChild(el("option", { value: "", text: names.length ? t("views.chooseIndiConfiguration") : t("views.noIndiConfigurationsYet") }));
-    for (const name of names) select.appendChild(el("option", { value: name, text: name }));
-    if (names.includes(current)) select.value = current;
-  });
-  const overlay = el("div", { class: "dialog-overlay" });
-  const close = () => { unsubscribe(); overlay.remove(); };
-  const dialog = el("div", { class: "dialog" }, [
-    el("h3", { text: t("views.loadIndiConfigurationTitle") }),
-    select,
-    el("div", { class: "dialog-actions" }, [
-      el("button", { class: "btn", onclick: close }, t("common.cancel")),
-      el("button", { class: "btn btn-primary", onclick: () => { if (select.value) client.indiLoadConfiguration(select.value); close(); } }, t("views.loadIndiConfiguration")),
-    ]),
-  ]);
-  overlay.appendChild(dialog);
-  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
-  document.getElementById("dialog-root").appendChild(overlay);
-}
-
 // ---- USB-serial manual pairing (tier 2, issue #282) ------------------------
 // A generic USB-serial adapter's own idVendor/idProduct says nothing about
 // what's actually wired to it (see Controller::scanSerialDevices()'s own
 // doc comment) - list whatever's connected right now (YQ) and let the user
-// say what each one is (YW). Same catalogue search idiom as
-// buildIndiPanel's own manageControlsBottom below, confined to whichever
-// device row is currently being paired instead of one search box for the
-// whole dialog.
+// say what each one is (YW). The driver search only shows under the
+// device row being paired.
 function openSerialPairingDialog(client) {
   const list = el("ul");
   let pairingKeyOpen = null; // the one row currently showing its own driver search, if any
@@ -1054,166 +992,94 @@ function openSerialPairingDialog(client) {
   document.getElementById("dialog-root").appendChild(overlay);
 }
 
-// indiserver: "N" means OST isn't managing INDI at all (a separately-run
-// indiserver, or none). Starting/stopping/loading a driver process goes
-// through a FIFO only OST's own embedded instance owns, so that part stays
-// hidden in that case - but the active-drivers list below comes from a
-// plain bus query (indi_getprop) that works against ANY reachable INDI
-// server, so it still shows even then, and stays live afterwards too (see
-// Controller::onSystemWatch(), which re-checks the bus on every tick
-// regardless of this mode). Connect/disconnect (indi_setprop) act on the
-// live device itself and are bus-level too, so they stay available either
-// way; reload/stop act on the driver's process through the FIFO, so
-// they're only shown once OST actually manages it.
+// INDI tab: server state and controls, loaded drivers; the available
+// drivers open in a dialog (openDriverCatalogDialog).
+// indiserver "N" means OST does not manage the INDI server (an external
+// indiserver, or none). Starting/stopping the server and drivers goes
+// through the FIFO of OST's own indiserver, so those controls are hidden
+// or disabled in that case. The loaded drivers list comes from the INDI
+// bus and works with any reachable server, so it is always shown;
+// Connect/Disconnect act on the bus too and stay available.
+// `onChange` (optional) fires when the loaded drivers list changes.
+// Returns { bar, driverList }: two separate nodes (server status/toggle/
+// tools, and the loaded-drivers list with Connect all/Add driver) so a
+// caller can place them apart - the list is the bulkiest part of this
+// panel and not something worth showing by default once there is also a
+// rig card per equipment to say which devices matter (issue #262
+// equipment-screen regroup: GlobalDatastore's own Equipment tab folds
+// `driverList` away at the bottom, Gilles 2026-12-15: "la liste des
+// drivers indi chargés prend beaucoup trop de place").
 export function buildIndiPanel(client, scope, onChange) {
-  const indiSec = el("section", { class: "panel" });
-  const indiTitle = el("h3");
-  // Always visible, even when OST doesn't manage the embedded server
-  // ("N" mode) - scanIndiOsProcesses() runs regardless of _indiserver, so
-  // this stays useful to spot a rogue externally-run indiserver/indi_*
-  // too (issue #272).
-  const indiProcessesBtn = el("button", { class: "btn btn-sm", onclick: () => openIndiProcessesDialog(client) }, [icon("list_alt", { small: true }), t("views.indiProcesses")]);
-  indiSec.appendChild(el("div", { class: "panel-header-row" }, [indiTitle, indiProcessesBtn]));
-  const indiExternalMsg = el("div", { class: "muted small hidden", text: t("views.indiServerManagedElsewhere") });
-  indiSec.appendChild(indiExternalMsg);
+  const bar = el("section", { class: "panel" });
+  const driverList = el("section", { class: "panel" });
 
-  // FIFO-only controls: starting/stopping the embedded process itself,
-  // loading a saved driver configuration. Hidden whenever OST doesn't
-  // manage the server. Split from manageControlsBottom below (the
-  // catalogue search/start section) so Active drivers can sit between the
-  // two - both halves still hide/show together, see renderIndi().
-  const manageControlsTop = el("div", { class: "hidden" });
-  const indiServerToggleBtn = el("button", { class: "btn btn-sm" }, t("views.startServer"));
-  // Only meaningful while the embedded server is actually confirmed
-  // running ("U") - loading a configuration while it's down or starting
-  // would just fail silently, same reasoning as the rest of this panel's
-  // own enabled/disabled split.
-  const indiLoadConfigBtn = el("button", { class: "btn btn-sm hidden", onclick: () => openIndiConfigDialog(client) }, [icon("folder_open", { small: true }), t("views.loadIndiConfiguration")]);
-  // Hardware auto-detect (issue #282) - same "only once the embedded
-  // server is actually running" gating as loadConfigBtn above: scanning
-  // just writes "start <binary>" to the same FIFO loading a driver does.
-  const scanHardwareBtn = el("button", { class: "btn btn-sm hidden", onclick: () => client.indiStartAndScan() }, [icon("usb", { small: true }), t("views.scanKnownHardware")]);
-  const pairSerialBtn = el("button", { class: "btn btn-sm hidden", onclick: () => openSerialPairingDialog(client) }, [icon("cable", { small: true }), t("views.pairSerialDevices")]);
-  manageControlsTop.appendChild(el("div", { class: "form-row" }, [indiServerToggleBtn, indiLoadConfigBtn]));
-  manageControlsTop.appendChild(el("div", { class: "form-row" }, [scanHardwareBtn, pairSerialBtn]));
-  indiSec.appendChild(manageControlsTop);
-
-  // Active drivers (indiactivedrivers) - shown either way, see this
-  // function's own doc comment above. Ahead of the "start a driver"
-  // catalogue below it (a separate, less-often-used action), with a
-  // separator between the two.
-  const connectAllBtn = el("button", { class: "btn btn-sm", onclick: connectAll }, t("views.connectAll"));
-  indiSec.appendChild(el("div", { class: "panel-header-row" }, [
-    el("div", { class: "muted small", text: t("views.activeIndiDrivers") }),
-    connectAllBtn,
+  // ---- header: title, server state, server toggle, tools menu
+  const pillDot = el("span", { class: "status-dot" });
+  const pillText = el("span");
+  const pill = el("span", { class: "indi-pill" }, [pillDot, pillText]);
+  // Start/Stop goes through the FIFO: hidden when OST does not manage the server.
+  const indiServerToggleBtn = el("button", { class: "btn btn-sm hidden" });
+  // Secondary tools. INDI processes is always there: the OS process scan
+  // runs whatever indiserver is, so it also helps to spot an external or
+  // orphan indiserver/indi_* process. The other two need OST's own
+  // server running ("U").
+  const tools = menuButton("more_vert", t("indi.tools"), [
+    { icon: "list_alt", label: t("views.indiProcesses"), onClick: () => openIndiProcessesDialog(client) },
+    { icon: "usb", label: t("views.scanKnownHardware"), onClick: () => client.indiStartAndScan() },
+    { icon: "cable", label: t("views.pairSerialDevices"), onClick: () => openSerialPairingDialog(client) },
+  ]);
+  const runningOnlyItems = tools.items.slice(1);
+  bar.appendChild(el("div", { class: "panel-header-row indi-header" }, [
+    el("h3", { text: t("indi.serverTitle") }),
+    pill,
+    el("span", { class: "spacer" }),
+    indiServerToggleBtn,
+    tools.node,
   ]));
-  const activeDriversList = el("ul");
-  indiSec.appendChild(activeDriversList);
+  const indiExternalMsg = el("div", { class: "muted small hidden", text: t("views.indiServerManagedElsewhere") });
+  bar.appendChild(indiExternalMsg);
 
-  const manageControlsBottom = el("div", { class: "hidden" });
-  manageControlsBottom.appendChild(el("div", { class: "settings-sep" }));
-  indiSec.appendChild(manageControlsBottom);
+  // ---- loaded drivers, with "Add driver" opening the catalog dialog
+  const connectAllBtn = el("button", { class: "btn btn-sm", onclick: connectAll }, [icon("link", { small: true }), t("views.connectAll")]);
+  const addDriverBtn = el("button", { class: "btn btn-sm btn-primary", onclick: () => openDriverCatalogDialog(client) }, [icon("add", { small: true }), t("indi.addDriver")]);
+  driverList.appendChild(el("div", { class: "panel-header-row indi-header indi-section-title" }, [
+    el("span", { class: "spacer", text: t("indi.loadedDrivers") }),
+    connectAllBtn,
+    addDriverBtn,
+  ]));
+  driverList.appendChild(buildDriverStatus(client, scope, {
+    onChange: (view) => {
+      connectAllBtn.disabled = !view.some((d) => d.binary && d.devices.length);
+      if (onChange) onChange();
+    },
+  }));
 
-  // Gilles, 2026-10-13 (both here and the setup wizard's own step 1, which
-  // reuses this same panel - see this function's own doc comment): one
-  // click to connect every currently active driver's device, instead of
-  // each one individually. Same indiConnectDriver() the per-driver button
-  // already calls, just looped.
+  // One click connects every device of every loaded driver (YC per binary).
   function connectAll() {
-    const activeDrivers = client.get(client.topics.controllerData("indiactivedrivers")) || [];
-    for (const d of activeDrivers) client.indiConnectDriver(d.binary);
+    const activeDrivers = client.controllerData("indiactivedrivers") || [];
+    for (const binary of new Set(activeDrivers.map((d) => d.binary).filter(Boolean))) client.indiConnectDriver(binary);
   }
 
-  // Free-text search (driverSearchInput is created once, outside any
-  // subscription, same caution as labelInput above - never touched again
-  // after creation) over the full driver catalogue (indidrivers), each
-  // result with its own "start" button. Filtering only kicks in from 3
-  // characters - the catalogue is in the hundreds on a full INDI install,
-  // not worth listing unfiltered. Starting a new driver needs the FIFO,
-  // so this whole zone lives in manageControlsBottom too.
-  manageControlsBottom.appendChild(el("div", { class: "muted small", text: t("views.startIndiDriver") }));
-  const driverSearchInput = el("input", { type: "text", class: "field-input", placeholder: t("views.indiDriverSearchPlaceholder") });
-  manageControlsBottom.appendChild(driverSearchInput);
-  const availableDriversList = el("ul");
-  manageControlsBottom.appendChild(availableDriversList);
-
-  // Case- and accent-insensitive: NFD-normalize then strip the combining
-  // diacritical marks Unicode splits accents into, so "é" and "e" compare
-  // equal (e.g. "Celestron" / "télescope").
-  function normalizeForSearch(s) {
-    return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  function renderServer(indiserver) {
+    const managed = indiserver !== "N";
+    const running = indiserver === "U";
+    pillText.textContent = !managed ? t("indi.server.external") : running ? t("indi.server.running") : t("indi.server.stopped");
+    updateStatusDot(pillDot, !managed ? 0 : running ? 1 : 3);
+    indiExternalMsg.classList.toggle("hidden", managed);
+    indiServerToggleBtn.classList.toggle("hidden", !managed);
+    indiServerToggleBtn.innerHTML = "";
+    indiServerToggleBtn.appendChild(icon(running ? "stop" : "play_arrow", { small: true }));
+    indiServerToggleBtn.appendChild(document.createTextNode(running ? t("views.stopServer") : t("views.startServer")));
+    indiServerToggleBtn.onclick = running ? () => client.indiStop() : () => client.indiStart();
+    for (const item of runningOnlyItems) item.classList.toggle("hidden", !running);
+    // Starting a driver goes through the FIFO of a running OST indiserver.
+    const addHint = !managed ? t("indi.startDisabledExternal") : !running ? t("indi.startDisabledStopped") : "";
+    addDriverBtn.disabled = !!addHint;
+    addDriverBtn.title = addHint;
   }
+  scope.subscribe(client.topics.controllerData("indiserver"), renderServer);
 
-  function renderAvailableDrivers() {
-    const query = normalizeForSearch(driverSearchInput.value.trim());
-    availableDriversList.innerHTML = "";
-    if (query.length < 3) return;
-    const drivers = client.get(client.topics.controllerData("indidrivers")) || [];
-    for (const d of drivers) {
-      if (!normalizeForSearch(`${d.label} (${d.family})`).includes(query)) continue;
-      const li = el("li");
-      li.appendChild(el("span", { class: "spacer small", text: `${d.label} (${d.family})` }));
-      li.appendChild(el("button", { class: "btn btn-sm", onclick: () => client.indiLoadDriver(d.binary) }, t("views.start")));
-      availableDriversList.appendChild(li);
-    }
-  }
-  driverSearchInput.addEventListener("input", renderAvailableDrivers);
-
-  function renderIndi() {
-    const indiserver = client.get(client.topics.controllerData("indiserver"));
-    const enabled = indiserver !== "N";
-    indiTitle.textContent = t("views.indiServerPrefix") + (enabled ? t("views.enabled") : t("views.disabled"));
-    indiExternalMsg.classList.toggle("hidden", enabled);
-    manageControlsTop.classList.toggle("hidden", !enabled);
-    manageControlsBottom.classList.toggle("hidden", !enabled);
-    if (enabled) {
-      const running = indiserver === "U";
-      indiServerToggleBtn.textContent = running ? t("views.stopServer") : t("views.startServer");
-      indiServerToggleBtn.onclick = running ? () => client.indiStop() : () => client.indiStart();
-      indiLoadConfigBtn.classList.toggle("hidden", !running);
-      scanHardwareBtn.classList.toggle("hidden", !running);
-      pairSerialBtn.classList.toggle("hidden", !running);
-    }
-    const activeDrivers = client.get(client.topics.controllerData("indiactivedrivers")) || [];
-    connectAllBtn.disabled = activeDrivers.length === 0;
-    activeDriversList.innerHTML = "";
-    for (const d of activeDrivers) {
-      // Buttons first, label last (.spacer - takes the rest of the row,
-      // truncating label text before button text) - denser than label
-      // above/buttons below, wraps onto its own line only if the row
-      // genuinely has no room left.
-      const li = el("li");
-      const actions = el("div", { class: "icon-btn-row" });
-      // Connect/disconnect act on the device itself (YC/YD), separate from
-      // the driver process (reload/stop). Controller::startIndiDriver()
-      // now connects automatically shortly after starting (issue #273),
-      // so these mostly serve as a manual override (e.g. disconnecting on
-      // purpose, or reconnecting one that failed to come up on its own).
-      // Reload/stop act on the process through the FIFO, so they only
-      // make sense once OST actually manages the server.
-      actions.appendChild(iconButton("link", t("views.connect"), () => client.indiConnectDriver(d.binary)));
-      actions.appendChild(iconButton("link_off", t("views.disconnect"), () => client.indiDisconnectDriver(d.binary)));
-      if (enabled) {
-        actions.appendChild(iconButton("refresh", t("views.reload"), () => client.indiReloadDriver(d.binary)));
-        actions.appendChild(iconButton("stop", t("views.stop"), () => client.indiStopDriver(d.binary), { danger: true }));
-      }
-      li.appendChild(actions);
-      // d.name (controller.cpp's activeIndiDriversToVariant()) is the
-      // live device name, not the generic catalogue label - always at
-      // least as specific, and the only way to tell two physical units
-      // of the same mdpd driver apart (e.g. two PlayerOne cameras would
-      // otherwise both read "PlayerOne CCD" here).
-      li.appendChild(el("span", { class: "spacer small indi-driver-label", text: `${d.name} (${d.family})` }));
-      activeDriversList.appendChild(li);
-    }
-    if (onChange) onChange();
-  }
-  scope.subscribe(client.topics.controllerData("indiserver"), renderIndi);
-  scope.subscribe(client.topics.controllerData("indidrivers"), renderIndi);
-  scope.subscribe(client.topics.controllerData("indiactivedrivers"), renderIndi);
-  scope.subscribe(client.topics.controllerData("indidrivers"), renderAvailableDrivers);
-
-  return indiSec;
+  return { bar, driverList };
 }
 
 // Wraps a live-rebuild function (e.g. a <select>'s options, torn down and
@@ -1241,35 +1107,126 @@ function guardSelectRebuild(selectEl, rebuild) {
   };
 }
 
+// One module entry inside a configuration's expanded body - same card
+// look as buildDriverStatus's own INDI driver cards (indidrivers.js): a
+// level-colored left border, a status dot, name/type/state on one line,
+// profile + delete on the right. `loadedNames` is whatever
+// client.topics.modules() currently holds, read once per
+// renderConfigurations() pass rather than per card.
+function buildConfigModuleCard(client, confName, m, loadedNames) {
+  const label = m.modulelabel;
+  const isLoaded = loadedNames.includes(label);
+  // A live instance under this same label is not necessarily the module
+  // this entry describes - the label could have been reused for a
+  // different library since this configuration was last saved/edited.
+  const live = isLoaded ? client.get(client.topics.module(label)) : null;
+  const liveLibrary = (live && live.infos && live.infos.library) || "";
+  const mismatch = isLoaded && liveLibrary && m.moduletype && liveLibrary.toLowerCase() !== m.moduletype.toLowerCase();
+  const level = !isLoaded ? "idle" : mismatch ? "warn" : "ok";
+  const stateText = !isLoaded ? t("views.moduleNotLoaded") : mismatch ? t("views.moduleLoadedMismatch") : t("views.moduleLoaded");
+
+  const profileSelect = el("select", { class: "field-input" });
+  profileSelect.appendChild(el("option", { value: "", text: t("views.profileOptionalPlaceholder") }));
+  const profiles = client.get(client.topics.controllerData("profiles")) || {};
+  const profileKey = m.moduletype ? m.moduletype.charAt(0).toUpperCase() + m.moduletype.slice(1).toLowerCase() : "";
+  for (const p of Array.isArray(profiles[profileKey]) ? profiles[profileKey] : []) profileSelect.appendChild(el("option", { value: p, text: p }));
+  profileSelect.value = m.profilename || "";
+  profileSelect.addEventListener("change", () => client.addConfigurationModule(confName, label, m.moduletype, profileSelect.value));
+
+  const children = [
+    el("div", { class: "conf-module-head" }, [
+      levelDot(level, stateText),
+      el("span", { class: "conf-module-name", text: label }),
+      el("span", { class: "mono small muted", text: m.moduletype }),
+      el("span", { class: "small conf-module-state level-" + level, text: stateText }),
+      el("span", { class: "spacer" }),
+      profileSelect,
+      iconButton("delete", t("views.removeConfigModule"), () => {
+        if (confirm(t("views.removeConfigModuleConfirm", { label }))) client.removeConfigurationModule(confName, label);
+      }, { danger: true }),
+    ]),
+  ];
+
+  // Devices and optic this instance actually uses (giveMeADevice()/
+  // giveMeAnOptic(), libs/indimodule.cpp) - only known while it is loaded,
+  // a saved configuration's own record (`m`) carries no such info.
+  const deviceElts = (live && live.properties.devices && live.properties.devices.elements) || {};
+  const devices = Object.values(deviceElts).filter((e) => e && e.value);
+  const opticElts = (live && live.properties.optic && live.properties.optic.elements) || {};
+  const opticValue = opticElts.optic && opticElts.optic.value;
+  const diam = opticElts.diam && opticElts.diam.value;
+  const fl = opticElts.fl && opticElts.fl.value;
+  if (devices.length || opticValue) {
+    const parts = devices.map((e) => `${e.label}: ${e.value}`);
+    if (opticValue) parts.push(`${t("views.configModuleOptic")} ${opticValue}${diam && fl ? ` (${diam}/${fl} mm)` : ""}`);
+    children.push(el("div", { class: "small muted", text: parts.join("  •  ") }));
+  }
+
+  return el("div", { class: "conf-module level-" + level }, children);
+}
+
 // Named configurations (save current state as/load) - its own section,
-// extracted out of buildModulesConfPanel() below so GlobalDatastore's own
-// docked template (templates/globaldatastore.js) can give it its own tab
-// instead of bundling it with Load a module/Loaded modules.
+// so GlobalDatastore's own docked template (templates/globaldatastore.js)
+// can show it as the entry point instead of bundling it with Load a
+// module/Loaded modules (buildModuleInstancesPanel below, shown in its
+// own modal there instead).
 // `includeWizardButton` - false there, since the setup wizard shortcut
 // already has its own spot elsewhere (GlobalDatastore's overview tab).
-export function buildConfigurationsPanel(client, scope, { includeWizardButton = true } = {}) {
+// `includeHeading` - false there too, the caller's own <details> summary
+// already says "Configurations".
+export function buildConfigurationsPanel(client, scope, { includeWizardButton = true, includeHeading = true, includeManageModulesButton = false } = {}) {
   const body = el("section", { class: "panel" });
-  body.appendChild(el("div", { class: "muted small", text: t("views.configurations") }));
+  if (includeHeading) body.appendChild(el("div", { class: "muted small", text: t("views.configurations") }));
   const confList = el("ul");
-  body.appendChild(confList);
-  const nameInput = el("input", { type: "text", class: "field-input", placeholder: t("views.configNamePlaceholder") });
-  const saveRow = [nameInput, el("button", { class: "btn btn-primary btn-sm", onclick: () => { if (nameInput.value) client.saveConfiguration(nameInput.value); } }, t("views.saveCurrentAs"))];
+  const newConfigBtn = el("button", {
+    class: "btn btn-sm", onclick: () => openCreateConfigurationDialog(client),
+  }, [icon("add", { small: true }), t("views.newConfiguration")]);
+  const saveAsBtn = el("button", { class: "btn btn-sm", onclick: () => openSaveConfigurationDialog(client) }, t("views.saveCurrentAs"));
+  const saveRow = [newConfigBtn, saveAsBtn];
   if (includeWizardButton) saveRow.push(el("button", { class: "btn btn-sm", onclick: () => openSetupWizard(client) }, [icon("auto_fix_high", { small: true }), t("wizard.title")]));
-  body.appendChild(el("div", { class: "form-row" }, saveRow));
+  // Loading/killing a module instance directly is a separate concern from
+  // the configurations list below it, but the caller (globaldatastore.js)
+  // wants its own entry point on the same line as "+ New configuration" -
+  // unshift rather than push, so it reads first, before the create/save
+  // actions.
+  if (includeManageModulesButton) saveRow.unshift(el("button", {
+    class: "btn btn-sm", onclick: () => openModuleInstancesDialog(client),
+  }, [icon("settings", { small: true }), t("views.manageModules")]));
+  // nowrap (unlike every other .form-row) - "+ New configuration" and
+  // "Save as" read as one single action pair together, not two
+  // unrelated controls that happen to be adjacent. Placed above the
+  // list below (not after it) - these actions, not the list of what
+  // already exists, are the first thing here.
+  body.appendChild(el("div", { class: "form-row conf-save-row" }, saveRow));
+  body.appendChild(confList);
   // Each configuration is a collapsible <details> (same .prop-group look as
   // render.js's own property groups) rather than a plain <li> - issue #263,
   // reproducing what OstErix (rooster) already does: let Gilles see a
-  // configuration's actual contents (which module instances + which INDI
-  // drivers it will start) before loading it, not just a module count.
+  // configuration's actual contents (which module instances + which
+  // equipment rig it will start) before loading it, not just a module count.
   function renderConfigurations() {
     const confs = client.get(client.topics.controllerData("availableconfs")) || {};
-    const indiConfs = client.get(client.topics.controllerData("indiconfigurations")) || {};
+    const setups = client.get(client.topics.controllerData("configurationsetups")) || {};
     const currentconf = client.get(client.topics.controllerData("currentconf"));
+    const loadedNames = client.get(client.topics.modules()) || [];
     confList.innerHTML = "";
     for (const [name, modlist] of Object.entries(confs)) {
       const details = el("details", { class: "prop-group" });
       const summary = el("summary");
-      summary.appendChild(el("span", { class: "spacer", text: `${name}${currentconf === name ? t("views.current") : ""} — ${(modlist || []).length} ${t("views.moduleCountSuffix")}` }));
+      const setup = setups[name];
+      // The rig a configuration is for (issue #262 follow-up: show it
+      // right on the card, not only once opened) - omitted entirely for a
+      // configuration with no setup (older ones, or one built from a live
+      // session that was never tied to a rig). Its optics are shown per
+      // module below instead (buildConfigModuleCard), not repeated here.
+      const setupSuffix = setup && setup.equipment
+        ? " — " + t("views.configSummarySetup", { equipment: setup.equipment })
+        : "";
+      const isCurrent = currentconf === name;
+      summary.appendChild(el("span", {
+        class: "spacer" + (isCurrent ? " conf-name-current" : ""),
+        text: `${name} — ${(modlist || []).length} ${t("views.moduleCountSuffix")}${setupSuffix}`,
+      }));
       // Buttons nested in a <summary> still trigger its native open/close
       // toggle by default (the click bubbles up to the <details> disclosure
       // behavior) - preventDefault() here, same trick used to keep
@@ -1284,68 +1241,235 @@ export function buildConfigurationsPanel(client, scope, { includeWizardButton = 
 
       const bodyEl = el("div", { class: "prop-group-body" });
       bodyEl.appendChild(el("div", { class: "muted small", text: t("views.configModulesLabel") }));
-      const modUl = el("ul");
+      const modList = el("div", { class: "conf-module-list" });
+      // Each module entry is edited directly in the saved record (CA/CK),
+      // independently of whatever is currently loaded/running (issue #262
+      // follow-up) - a profile change here does not touch a live instance
+      // sharing the same label elsewhere. The profile <select> is built
+      // from a one-time read of controllerdata.profiles rather than a live
+      // subscription: this whole list is already rebuilt from scratch on
+      // every availableconfs/etc. update, so a stale option list would
+      // only ever last until the next one, and profiles is static in
+      // practice anyway (scanned once at server startup).
       for (const m of modlist || []) {
-        const li = el("li");
-        const profileSuffix = m.profilename ? ` (${m.profilename})` : "";
-        li.appendChild(el("span", { class: "mono small", text: `${m.modulelabel} — ${m.moduletype}${profileSuffix}` }));
-        modUl.appendChild(li);
+        modList.appendChild(buildConfigModuleCard(client, name, m, loadedNames));
       }
-      bodyEl.appendChild(modUl);
+      bodyEl.appendChild(modList);
+      bodyEl.appendChild(el("div", { class: "form-row" }, [
+        el("button", { class: "btn btn-sm", onclick: () => openAddConfigurationModuleDialog(client, name) }, [icon("add", { small: true }), t("views.configAddModule")]),
+      ]));
 
-      bodyEl.appendChild(el("div", { class: "muted small", text: t("views.configIndiDriversLabel") }));
-      const drivers = indiConfs[name] || [];
-      if (drivers.length) {
-        const drvUl = el("ul");
-        for (const d of drivers) drvUl.appendChild(el("li", {}, [el("span", { class: "mono small", text: d })]));
-        bodyEl.appendChild(drvUl);
-      } else {
-        bodyEl.appendChild(el("div", { class: "muted small", text: t("views.configNoIndiDrivers") }));
-      }
+      // Equipment rig this configuration starts on load (startEquipment(),
+      // see Controller::loadConf()) - replaces the old frozen snapshot of
+      // whatever INDI drivers happened to be running when it was saved.
+      // Editable here directly, independently of loading the configuration.
+      bodyEl.appendChild(el("div", { class: "muted small", text: t("views.configSetupEquipment") }));
+      const equipSelect = el("select", { class: "field-input" });
+      const equipLov = client.resolveLov("GlobalDatastore", { globallov: "equipments", lovScope: "controller" }) || {};
+      equipSelect.appendChild(el("option", { value: "", text: t("views.configSetupNone") }));
+      for (const [value, label] of Object.entries(equipLov)) equipSelect.appendChild(el("option", { value, text: label }));
+      equipSelect.value = (setup && setup.equipment) || "";
+      equipSelect.addEventListener("change", () => {
+        if (!equipSelect.value) return;
+        client.updateConfigurationSetup(name, { equipment: equipSelect.value });
+      });
+      bodyEl.appendChild(el("div", { class: "form-row" }, [equipSelect]));
       details.appendChild(bodyEl);
       confList.appendChild(details);
     }
   }
-  // availableconfs, indiconfigurations and currentconf arrive as independent
-  // uc keys (a uc only ever carries one) but all three feed this same list
-  // — any one of them redraws it, each reading the others' latest value
-  // fresh.
+  // availableconfs, configurationsetups and currentconf arrive as
+  // independent uc keys (a uc only ever carries one) but all feed this
+  // same list — any one of them redraws it, each reading the others'
+  // latest value fresh.
   scope.subscribe(client.topics.controllerData("availableconfs"), renderConfigurations);
-  scope.subscribe(client.topics.controllerData("indiconfigurations"), renderConfigurations);
+  scope.subscribe(client.topics.controllerData("configurationsetups"), renderConfigurations);
   scope.subscribe(client.topics.controllerData("currentconf"), renderConfigurations);
+  // Loaded/killed modules change the "loaded" state of a card below -
+  // nothing else here reacts to topics.modules() on its own.
+  scope.subscribe(client.topics.modules(), renderConfigurations);
   return body;
 }
 
-// Load a module + Loaded modules, plus the Configurations panel above
-// unless the caller already shows it elsewhere (GlobalDatastore's own
-// dedicated tab - `includeConfigurations: false`, its only caller today).
-export function buildModulesConfPanel(client, scope, { includeConfigurations = true } = {}) {
-  const confBody = el("section", { class: "panel" });
-  if (includeConfigurations) {
-    const confNode = buildConfigurationsPanel(client, scope);
-    confNode.classList.remove("panel");
-    confBody.appendChild(confNode);
-    confBody.appendChild(el("div", { class: "settings-sep" }));
-  }
+// "Create a new, empty configuration" (CE) - asks for the rig/optics it
+// will be used with up front, instead of a configuration's setup only
+// ever coming from whatever happens to be loaded live when `CS` is used
+// (issue #262 follow-up: Configurations is the entry point, building one
+// from scratch should not require loading/unloading real modules first).
+// `equipments`/`optics` are both controller-level LOVs (same ones
+// wizard.js's own optic picker already reads) - existing rig/optic names
+// only, no "create new" shortcut here, unlike the wizard.
+function openCreateConfigurationDialog(client) {
+  const nameInput = el("input", { type: "text", class: "field-input", placeholder: t("views.configNamePlaceholder") });
+  const equipSelect = el("select", { class: "field-input" });
 
-  // ---- Load a module ----
-  // labelInput is created once, outside any subscription — this is the
-  // field issue #231 was filed about, it must never be touched again
-  // after the user starts typing in it. profileSelect is a dropdown, not
-  // a free-text field, matching OstErix's own Load module dialog
-  // (global-parameters.component.ts LoadModuleDialogComponent): options
-  // come from controllerdata.profiles, keyed by the library name with its
-  // first letter uppercased and the rest lowercased (see
-  // controller.en.md's "profiles keying" warning — not a plain capitalize,
-  // and not the same string as libSelect's own stripped value).
-  confBody.appendChild(el("div", { class: "muted small", text: t("views.loadAModule") }));
+  function fillLov(select, lovName) {
+    const lov = client.resolveLov("GlobalDatastore", { globallov: lovName, lovScope: "controller" }) || {};
+    select.appendChild(el("option", { value: "", text: t("views.configSetupNone") }));
+    for (const [value, label] of Object.entries(lov)) select.appendChild(el("option", { value, text: label }));
+  }
+  fillLov(equipSelect, "equipments");
+
+  const overlay = el("div", { class: "dialog-overlay" });
+  const close = () => overlay.remove();
+  // Equipment is required server-side (Controller::createConfiguration()):
+  // a configuration with no modules only exists via its
+  // CONFIGURATIONSETUPS row, so one without an equipment would be created
+  // and immediately forgotten. Optic/guide optic are not asked here
+  // anymore - each module's own optic is read live from its devices
+  // property (buildConfigModuleCard), not stored at the configuration
+  // level.
+  function submit() {
+    const name = nameInput.value.trim();
+    if (!name || !equipSelect.value) return;
+    client.createConfiguration(name, { equipment: equipSelect.value });
+    close();
+  }
+  const dialog = el("div", { class: "dialog" }, [
+    el("h3", { text: t("views.newConfigurationTitle") }),
+    el("div", { class: "form-row" }, [nameInput]),
+    el("div", { class: "muted small", text: t("views.configSetupEquipment") }),
+    el("div", { class: "form-row" }, [equipSelect]),
+    el("div", { class: "dialog-actions" }, [
+      el("button", { class: "btn", onclick: close }, t("common.cancel")),
+      el("button", { class: "btn btn-primary", onclick: submit }, t("views.create")),
+    ]),
+  ]);
+  overlay.appendChild(dialog);
+  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
+  document.getElementById("dialog-root").appendChild(overlay);
+}
+
+// "Save current as" - names the running session's state (live modules,
+// not a stored configuration's own record) as a new configuration (CS).
+// Its own small modal rather than an inline name field next to
+// "+ New configuration" (Gilles, 2026-12-17: the inline field read as
+// dead space next to the wrong button) - same name-only shape as
+// openCreateConfigurationDialog above, minus the equipment/optic
+// fields that dialog needs and this one doesn't (the running session
+// already has its own equipment started).
+function openSaveConfigurationDialog(client) {
+  const nameInput = el("input", { type: "text", class: "field-input", placeholder: t("views.configNamePlaceholder") });
+  const overlay = el("div", { class: "dialog-overlay" });
+  const close = () => overlay.remove();
+  function submit() {
+    const name = nameInput.value.trim();
+    if (!name) return;
+    client.saveConfiguration(name);
+    close();
+  }
+  const dialog = el("div", { class: "dialog" }, [
+    el("h3", { text: t("views.saveCurrentAs") }),
+    el("div", { class: "form-row" }, [nameInput]),
+    el("div", { class: "dialog-actions" }, [
+      el("button", { class: "btn", onclick: close }, t("common.cancel")),
+      el("button", { class: "btn btn-primary", onclick: submit }, t("common.save")),
+    ]),
+  ]);
+  overlay.appendChild(dialog);
+  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
+  document.getElementById("dialog-root").appendChild(overlay);
+}
+
+// "Add a module" to one stored configuration (CA), reusing
+// buildModulePickerRow (below) in a short-lived modal with its own scope
+// (disposed on close) - the per-configuration list above never opens one
+// of these inline, so repeated open/close never piles up subscriptions
+// on the list's own long-lived scope (same reasoning as
+// openModuleInstancesDialog further below).
+function openAddConfigurationModuleDialog(client, confName) {
+  const scope = client.scope();
+  const close = () => { scope.dispose(); overlay.remove(); };
+  const row = buildModulePickerRow(client, scope, {
+    submitLabel: t("views.configAddModule"),
+    includeEquipmentFields: true,
+    onSubmit: (lib, label, profile, globaldevices, globaloptic, globallocation) => {
+      client.addConfigurationModule(confName, label, lib, profile, globaloptic || undefined, globaldevices || undefined, globallocation || undefined);
+      close();
+    },
+  });
+  const dialog = el("div", { class: "dialog" }, [
+    el("div", { class: "panel-header-row" }, [
+      el("h3", { text: t("views.configAddModuleTitle", { name: confName }) }),
+      el("button", { class: "btn-icon", title: t("common.close"), onclick: close }, [icon("close")]),
+    ]),
+    row,
+  ]);
+  const overlay = el("div", { class: "dialog-overlay" }, [dialog]);
+  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
+  document.getElementById("dialog-root").appendChild(overlay);
+}
+
+// One row to pick a library + instance label + optional profile - shared
+// by buildModuleInstancesPanel's own "Load a module" row below and
+// buildConfigurationsPanel's own per-configuration "Add a module" row
+// above: what differs between the two callers is only what submitting
+// the row actually does (`ML` on the live session vs `CA` on a stored
+// configuration), never how the three fields behave.
+// labelInput is created once, outside any subscription — this is the
+// field issue #231 was filed about, it must never be touched again after
+// the user starts typing in it. profileSelect is a dropdown, not a
+// free-text field, matching OstErix's own Load module dialog
+// (global-parameters.component.ts LoadModuleDialogComponent): options
+// come from controllerdata.profiles, keyed by the library name with its
+// first letter uppercased and the rest lowercased (see controller.en.md's
+// "profiles keying" warning — not a plain capitalize, and not the same
+// string as libSelect's own stripped value).
+// `includeEquipmentFields` (live ML load only, not the CA "add to a
+// stored configuration" caller below - that path has no way yet to
+// persist these alongside its own stored type/profile) adds an
+// equipment rig/optic/location picker, applied to the module right
+// after creation (Controller::loadModule()'s own globaldevices/
+// globaloptic/globallocation) - the exact same effect as picking them
+// from the module's own panel afterward, just skipping that extra
+// step. All optional and, like profileSelect above, a plain "(none)"
+// option rather than nothing selected, since a <select> has no native
+// placeholder.
+function buildModulePickerRow(client, scope, { submitLabel, onSubmit, includeEquipmentFields = false }) {
   const libSelect = el("select", { class: "field-input" });
   const labelInput = el("input", { type: "text", class: "field-input", placeholder: t("views.instanceLabelPlaceholder") });
   const profileSelect = el("select", { class: "field-input" });
-  confBody.appendChild(el("div", { class: "form-row" }, [libSelect, labelInput, profileSelect,
-    el("button", { class: "btn btn-primary btn-sm", onclick: () => { if (labelInput.value) client.loadModule(libSelect.value, labelInput.value, profileSelect.value || undefined); } }, t("views.load")),
+  const rowFields = [libSelect, labelInput, profileSelect];
+  let equipSelect, opticSelect, locationSelect, updateEquipmentFieldsVisibility = () => {};
+  let libInfoByValue = {};
+  if (includeEquipmentFields) {
+    equipSelect = el("select", { class: "field-input" });
+    opticSelect = el("select", { class: "field-input" });
+    locationSelect = el("select", { class: "field-input" });
+    function fillLov(select, lovName, placeholder) {
+      const lov = client.resolveLov("GlobalDatastore", { globallov: lovName, lovScope: "controller" }) || {};
+      select.appendChild(el("option", { value: "", text: placeholder }));
+      for (const [value, label] of Object.entries(lov)) select.appendChild(el("option", { value, text: label }));
+    }
+    fillLov(equipSelect, "equipments", t("views.equipmentOptionalPlaceholder"));
+    fillLov(opticSelect, "optics", t("views.opticOptionalPlaceholder"));
+    fillLov(locationSelect, "locations", t("views.locationOptionalPlaceholder"));
+    rowFields.push(equipSelect, opticSelect, locationSelect);
+    // Not every module type has an "optic"/"devices"."equipments"/
+    // "location" property (e.g. AllSky has none of the three) - the
+    // matching capability flag (Basemodule::getModuleInfo(), issue #262
+    // follow-up) hides whichever field does not apply to the currently
+    // selected library, and resets it so a stale selection from a
+    // previous library never gets submitted silently.
+    updateEquipmentFieldsVisibility = () => {
+      const info = libInfoByValue[libSelect.value] || {};
+      for (const [select, flag] of [[equipSelect, "hasglobaldevices"], [opticSelect, "hasglobaloptic"], [locationSelect, "hasgloballocation"]]) {
+        const show = !!info[flag];
+        select.style.display = show ? "" : "none";
+        if (!show) select.value = "";
+      }
+    };
+  }
+  const row = el("div", { class: "form-row" }, [...rowFields,
+    el("button", {
+      class: "btn btn-primary btn-sm", onclick: () => {
+        if (!labelInput.value) return;
+        onSubmit(libSelect.value, labelInput.value, profileSelect.value || "",
+          (equipSelect && equipSelect.value) || "", (opticSelect && opticSelect.value) || "", (locationSelect && locationSelect.value) || "");
+      },
+    }, submitLabel),
     iconButton("refresh", t("views.rescanLibraries"), () => client.rescanModuleLibraries()),
-  ]));
+  ]);
 
   // Rebuilds profileSelect's options for whichever library is currently
   // selected. Called both when `profiles` itself updates and when the
@@ -1365,12 +1489,14 @@ export function buildModulesConfPanel(client, scope, { includeConfigurations = t
   }
   const renderProfiles = guardSelectRebuild(profileSelect, renderProfilesNow);
   libSelect.addEventListener("change", renderProfiles);
+  libSelect.addEventListener("change", () => updateEquipmentFieldsVisibility());
 
   const rebuildLibSelect = guardSelectRebuild(libSelect, (libs) => {
     // libraries is static in practice (scanned once at server startup) but
     // keep the currently selected library across a redraw regardless.
     const prevValue = libSelect.value;
     libSelect.innerHTML = "";
+    libInfoByValue = {};
     for (const key of Object.keys(libs || {})) {
       const stripped = key.startsWith("libost") ? key.slice(6) : key;
       // Each library's own "description" metadata (every module's own
@@ -1379,12 +1505,35 @@ export function buildModulesConfPanel(client, scope, { includeConfigurations = t
       // itself for the rare case an older server sent none.
       const label = (libs[key] && libs[key].description) || key;
       libSelect.appendChild(el("option", { value: stripped, text: label }));
+      libInfoByValue[stripped] = libs[key] || {};
     }
     if ([...libSelect.options].some((o) => o.value === prevValue)) libSelect.value = prevValue;
     renderProfiles();
+    updateEquipmentFieldsVisibility();
   });
   scope.subscribe(client.topics.controllerData("libraries"), rebuildLibSelect);
   scope.subscribe(client.topics.controllerData("profiles"), renderProfiles);
+
+  return row;
+}
+
+// Load a module + Loaded modules - adding, and killing, a module
+// instance. Named Configurations (buildConfigurationsPanel above) is the
+// entry point a beginner actually wants (issue #262 follow-up: "list
+// what exists, put add/kill behind a dedicated action"); this is the
+// dedicated action, meant to be opened in a modal
+// (openModuleInstancesDialog below), not shown by default.
+export function buildModuleInstancesPanel(client, scope) {
+  const confBody = el("section", { class: "panel" });
+
+  // ---- Load a module ----
+  confBody.appendChild(el("div", { class: "muted small", text: t("views.loadAModule") }));
+  confBody.appendChild(buildModulePickerRow(client, scope, {
+    submitLabel: t("views.load"),
+    includeEquipmentFields: true,
+    onSubmit: (lib, label, profile, globaldevices, globaloptic, globallocation) =>
+      client.loadModule(lib, label, profile || undefined, globaloptic || undefined, globaldevices || undefined, globallocation || undefined),
+  }));
 
   confBody.appendChild(el("div", { class: "settings-sep" }));
 
@@ -1399,7 +1548,11 @@ export function buildModulesConfPanel(client, scope, { includeConfigurations = t
   confBody.appendChild(el("div", { class: "muted small", text: t("views.loadedModules") }));
   const killAllBtn = el("button", { class: "btn btn-sm btn-danger", text: t("views.killAll"), onclick: killAll });
   confBody.appendChild(el("div", { class: "form-row" }, [killAllBtn]));
-  const modList = el("ul");
+  // Own class rather than relying on the generic .panel li flex rule
+  // above - this panel's own .panel class is stripped once it's inside
+  // a modal (openModuleInstancesDialog below), which used to silently
+  // drop the row layout and leave each Kill button glued to its label.
+  const modList = el("ul", { class: "module-instances-list" });
   confBody.appendChild(modList);
   function killAll() {
     const names = (client.get(client.topics.modules()) || []).filter((n) => n !== "GlobalDatastore");
@@ -1412,14 +1565,37 @@ export function buildModulesConfPanel(client, scope, { includeConfigurations = t
     const killable = (names || []).filter((n) => n !== "GlobalDatastore");
     killAllBtn.disabled = killable.length === 0;
     for (const name of names || []) {
-      const li = el("li");
-      li.appendChild(el("span", { class: "spacer mono small", text: name }));
+      const li = el("li", { class: "module-instances-row" });
+      li.appendChild(el("span", { class: "mono small", text: name }));
       if (name !== "GlobalDatastore") li.appendChild(el("button", { class: "btn btn-sm btn-danger", onclick: () => { if (confirm(t("views.unloadConfirm", { name }))) client.killModule(name); } }, t("views.kill")));
       modList.appendChild(li);
     }
   });
 
   return confBody;
+}
+
+// Opens buildModuleInstancesPanel() above in its own modal, with its own
+// scope (disposed on close) rather than the caller's long-lived one -
+// repeated opens would otherwise pile up subscriptions that never get
+// torn down.
+export function openModuleInstancesDialog(client) {
+  const scope = client.scope();
+  const close = () => { document.removeEventListener("keydown", onKeydown); scope.dispose(); overlay.remove(); };
+  const onKeydown = (ev) => { if (ev.key === "Escape") close(); };
+  const panel = buildModuleInstancesPanel(client, scope);
+  panel.classList.remove("panel");
+  const dialog = el("div", { class: "dialog module-instances-dialog" }, [
+    el("div", { class: "panel-header-row" }, [
+      el("h3", { text: t("views.manageModules") }),
+      el("button", { class: "btn-icon", title: t("common.close"), onclick: close }, [icon("close")]),
+    ]),
+    panel,
+  ]);
+  const overlay = el("div", { class: "dialog-overlay" }, [dialog]);
+  overlay.addEventListener("click", (ev) => { if (ev.target === overlay) close(); });
+  document.addEventListener("keydown", onKeydown);
+  document.getElementById("dialog-root").appendChild(overlay);
 }
 
 // ---- logs: shared row/level-select building -------------------------------

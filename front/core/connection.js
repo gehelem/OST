@@ -227,12 +227,38 @@ export class Connection {
   // ---- module lifecycle / configurations -----------------------------------
 
   loadConfiguration(name) { this.send("CL", { name }); }
-  saveConfiguration(name) { this.send("CS", { name }); }
+  /** `setup` (optional): { equipment, optic, guideoptic } saved in CONFIGURATIONSETUPS; without it the saved setup is kept. */
+  saveConfiguration(name, setup) {
+    const body = { name };
+    if (setup && setup.equipment) body.setup = setup;
+    this.send("CS", body);
+  }
   deleteConfiguration(name) { this.send("CD", { name }); }
-  /** `lib` must NOT carry the `libost` prefix that controllerdata.libraries' keys have — the server adds it (see client-messages.en.md's warning on ML). */
-  loadModule(lib, label, profile) {
+  /** Creates `name` as a stored configuration with no modules - unlike saveConfiguration(), which always snapshots whatever is currently loaded. `setup`: same shape as saveConfiguration()'s own. Refused server-side if `name` already exists. */
+  createConfiguration(name, setup) {
+    const body = { name };
+    if (setup && setup.equipment) body.setup = setup;
+    this.send("CE", body);
+  }
+  /** Adds/updates one module entry of a stored configuration directly, without loading it or touching whatever module instance is currently running under `label` elsewhere. `globaloptic`/`globaldevices`/`globallocation` (all optional): applied the same way loadModule()'s own do, once loadConf() actually loads this entry. */
+  addConfigurationModule(name, label, type, profile, globaloptic, globaldevices, globallocation) {
+    const body = { name, label, type, profile: profile || "" };
+    if (globaloptic) body.globaloptic = globaloptic;
+    if (globaldevices) body.globaldevices = globaldevices;
+    if (globallocation) body.globallocation = globallocation;
+    this.send("CA", body);
+  }
+  /** Removes one module entry (by label) from a stored configuration directly, same reasoning as addConfigurationModule(). */
+  removeConfigurationModule(name, label) { this.send("CK", { name, label }); }
+  /** Updates just the equipment/optics setup of a stored configuration, without touching its module list - unlike saveConfiguration(), which always snapshots the live session. `setup`: same shape as saveConfiguration()'s own, equipment required. */
+  updateConfigurationSetup(name, setup) { this.send("CU", { name, setup }); }
+  /** `lib` must NOT carry the `libost` prefix that controllerdata.libraries' keys have — the server adds it (see client-messages.en.md's warning on ML). `globaloptic`/`globaldevices`/`globallocation` (all optional): applied to the freshly created module the same way picking them from its own panel afterward would - a silent no-op on a module with no matching property. */
+  loadModule(lib, label, profile, globaloptic, globaldevices, globallocation) {
     const body = { lib, label };
     if (profile) body.profile = profile;
+    if (globaloptic) body.globaloptic = globaloptic;
+    if (globaldevices) body.globaldevices = globaldevices;
+    if (globallocation) body.globallocation = globallocation;
     this.send("ML", body);
   }
   killModule(name) { this.send("MK", { name }); }
@@ -273,7 +299,11 @@ export class Connection {
   indiStopDriver(binary) { this.send("YS", { driver: binary }); }
   indiConnectDriver(binary) { this.send("YC", { driver: binary }); }
   indiDisconnectDriver(binary) { this.send("YD", { driver: binary }); }
-  indiLoadConfiguration(name) { this.send("YK", { name }); }
+  // Equipment rig = one row of GlobalDatastore "equipments". Start runs
+  // the indiserver if needed, starts every driver of the rig and connects
+  // its devices; the started rig is in controllerdata "activeequipment".
+  indiStartEquipment(name) { this.send("YE", { name }); }
+  indiStopEquipment(name) { this.send("YF", { name }); }
   // Hardware auto-detect (issue #282). Tier 1: scans connected USB
   // devices against known vendor/product udev rules and starts whatever
   // driver matches, no user input needed.
