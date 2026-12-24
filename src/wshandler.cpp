@@ -333,14 +333,10 @@ void WShandler::onModuleEvent(OST::EvType evt, QVariant data, OST::ElementBase *
     //    sendJsonMessage(obj);
     QJsonValue m = OST::ModuleJsonDumper(evt, data, elt, prp, lov, mod);
     QJsonObject o, s;
-    if (evt != OST::EvType::dm)
-    {
-        o[mod->getModuleName()] = m;
-    }
-    else
-    {
-        o[data.toString()] = m;
-    }
+    // dm used to need data.toString() here instead of mod->getModuleName()
+    // (mod was passed as nullptr for this one event) - fixed at the
+    // source in Basemodule::~Basemodule(), so this is uniform now.
+    o[mod->getModuleName()] = m;
     s[EvToString(evt)] = o;
     sendJsonMessage(s);
 

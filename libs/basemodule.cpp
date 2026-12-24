@@ -49,7 +49,13 @@ Basemodule::~Basemodule()
     {
         deleteOstProperty(key);
     }
-    emit moduleEvent(OST::EvType::dm, this->getModuleName(), nullptr, nullptr, nullptr, nullptr);
+    // this, not nullptr: every connected slot (Controller::onModuleEvent,
+    // WShandler::onModuleEvent) runs synchronously here, same thread, well
+    // before this object is actually freed - safe to pass, and needed so
+    // receivers get the real module identity instead of having to fall
+    // back to data (see WShandler::onModuleEvent's own dm special case,
+    // now redundant).
+    emit moduleEvent(OST::EvType::dm, this->getModuleName(), nullptr, nullptr, nullptr, this);
     Q_CLEANUP_RESOURCE(basemodule);
 }
 

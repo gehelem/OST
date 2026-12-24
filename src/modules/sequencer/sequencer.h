@@ -53,6 +53,8 @@ class MODULE_INIT Sequencer: public IndiModule
         void SMGuideGate();       // immediate: StartGuide or SkipGuide
         void SMDitherGate();      // immediate: DoDither or SkipDither
         void SMWaitSettle();
+        void SMMountGate();       // immediate: MountReady or MountHeld (issue #368, mount sharing)
+        void SMHeld();            // acks the hold to slaves.guidermodule (mountlink.sequencerholding)
         void SMExposing();
         void SMFindStars();
         void SMEvalShot();        // immediate: NextShot | LineDone | DoFocus | DoRecal
@@ -112,6 +114,7 @@ class MODULE_INIT Sequencer: public IndiModule
         bool    mFilterChanged         = false;
         bool    mGuiderActive          = false; // true when guider module is confirmed guiding
         bool    mGuiderWasSuspended    = false; // true when WE aborted the guider for focus
+        bool    mHoldRequested         = false; // mountlink.holdrequested, written by slaves.guidermodule (issue #368)
         QString mCurrentFilter;
         int     mCurrentFilterIndex = 0;   // raw LOV key / FILTER_SLOT number (sequence.filter), for focusprofiles lookup
         QString mPreviousFilter;

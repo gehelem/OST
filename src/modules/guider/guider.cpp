@@ -236,32 +236,7 @@ void Guider::onExternalEvent(OST::ExtEvent event)
         if (event.eltkey == "guide" && getBool(event.prpkey, event.eltkey))
         {
             if (getEltBool(event.prpkey, event.eltkey)->setValue(false, true))
-            {
-                getProperty(event.prpkey)->setState(OST::Ok, true);
-                logInfo("Starting guiding");
-                mSessionLogCalibrateOnly = false;
-                openSessionLog();
-
-                // If no calibration, must do it first
-                if (getFloat("calibrationvalues", "calPulseRA") == 0
-                        || getFloat("calibrationvalues", "calPulseDE") == 0)
-                {
-                    logInfo("No calibration data found - starting calibration first");
-                    disconnect(&mSMInit,        &QStateMachine::finished, nullptr, nullptr);
-                    disconnect(&mSMCalibration, &QStateMachine::finished, nullptr, nullptr);
-                    connect(&mSMInit,           &QStateMachine::finished, &mSMCalibration, &QStateMachine::start);
-                    connect(&mSMCalibration,    &QStateMachine::finished, &mSMGuide, &QStateMachine::start);
-                    mSMInit.start();
-                }
-                else
-                {
-                    // Wire: Init → Guide (skip Calibration)
-                    disconnect(&mSMInit,        &QStateMachine::finished, nullptr, nullptr);
-                    disconnect(&mSMCalibration, &QStateMachine::finished, nullptr, nullptr);
-                    connect(&mSMInit,           &QStateMachine::finished, &mSMGuide, &QStateMachine::start);
-                    mSMInit.start();
-                }
-            }
+                startGuiding();
         }
         if (event.eltkey == "dither" && getBool(event.prpkey, event.eltkey))
         {
@@ -303,6 +278,290 @@ void Guider::onExternalEvent(OST::ExtEvent event)
             if (getEltBool(event.prpkey, event.eltkey)->setValue(false, true))
                 runLogAnalysis();
         }
+    }
+
+    // Mount sharing (issue #368): a sequencer self-identifies by writing its
+    // own module name here - the inter-module event only ever carries the
+    // target's name, never the sender's (OST::ExtEvent, common.h).
+    if (event.ev == OST::ExtEvType::SV && event.prpkey == "mountlink")
+    {
+        if (event.eltkey == "registersequencer")
+        {
+            QString name = getString(event.prpkey, event.eltkey);
+            if (!name.isEmpty())
+            {
+                mAttachedSequencers[name] = AttachedSequencerState();
+                logInfo("Mount sharing: sequencer %1 registered", {name});
+                getEltString(event.prpkey, event.eltkey)->setValue("", true);
+                // A late joiner must count towards any action already being
+                // arbitrated - re-check immediately rather than wait for its
+                // first telemetry tick.
+                if (mMountActionPending)
+                    evaluateMountArbitration();
+            }
+        }
+        if (event.eltkey == "deregistersequencer")
+        {
+            QString name = getString(event.prpkey, event.eltkey);
+            if (!name.isEmpty())
+            {
+                mAttachedSequencers.remove(name);
+                logInfo("Mount sharing: sequencer %1 deregistered", {name});
+                getEltString(event.prpkey, event.eltkey)->setValue("", true);
+            }
+        }
+        if (event.eltkey == "sequencerholding")
+        {
+            QString name = getString(event.prpkey, event.eltkey);
+            if (!name.isEmpty())
+            {
+                if (mAttachedSequencers.contains(name))
+                {
+                    mAttachedSequencers[name].holding = true;
+                    logInfo("Mount sharing: sequencer %1 confirmed holding", {name});
+                    evaluateMountArbitration();
+                }
+                getEltString(event.prpkey, event.eltkey)->setValue("", true);
+            }
+        }
+        if (event.eltkey == "requestdither" || event.eltkey == "requestrecalibration"
+                || event.eltkey == "requestsuspend")
+        {
+            QString name = getString(event.prpkey, event.eltkey);
+            if (!name.isEmpty())
+            {
+                MountAction action = event.eltkey == "requestdither" ? MountAction::Dither
+                                     : event.eltkey == "requestrecalibration" ? MountAction::Recalibrate
+                                     : MountAction::SuspendForFocus;
+                getEltString(event.prpkey, event.eltkey)->setValue("", true);
+                requestMountAction(action, name);
+            }
+        }
+    }
+}
+
+void Guider::onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QString elt, QVariant data, int line)
+{
+    Q_UNUSED(line);
+
+    // Mount sharing (issue #368): keep every attached sequencer's remaining
+    // exposure time up to date from telemetry it already broadcasts - no
+    // extra query/round trip needed.
+    if (!mAttachedSequencers.contains(mod))
+        return;
+
+    AttachedSequencerState &st = mAttachedSequencers[mod];
+
+    if (ev == OST::EvType::ee && prp == "progress" && elt == "exposure")
+    {
+        st.shotProgressPercent = data.toJsonValue().toObject()["e"].toObject()
+                                  .value(elt).toObject()["value"].toDouble();
+    }
+    else if (ev == OST::EvType::gu && prp == "livesequence")
+    {
+        double dur = data.toJsonValue().toObject()["values"].toObject()["exposure"].toDouble();
+        if (dur > 0)
+        {
+            // A new shot is starting for this sequencer - the previous one
+            // just completed, which is exactly what the permissive-mode
+            // frame cap (mountsharing.maxwaitframes) counts.
+            if (mMountActionPending && st.shotDurationSeconds > 0)
+                st.framesSinceRequest++;
+            st.shotDurationSeconds = dur;
+            st.shotProgressPercent = 0;
+        }
+    }
+
+    if (mMountActionPending)
+        evaluateMountArbitration();
+}
+
+void Guider::onInterModuleRequestFailed(const QString &pTargetModule, OST::ExtEvent pEvent)
+{
+    Q_UNUSED(pEvent);
+
+    // A registered sequencer disappeared without deregistering (crash/unload) -
+    // one of our own otherModule*() calls to it just failed to resolve by name.
+    if (mAttachedSequencers.remove(pTargetModule))
+    {
+        logWarning("Mount sharing: sequencer %1 dropped (unreachable)", {pTargetModule});
+        if (mMountActionPending)
+            evaluateMountArbitration();
+    }
+}
+
+void Guider::requestMountAction(MountAction action, const QString &requester)
+{
+    if (mAttachedSequencers.isEmpty())
+    {
+        // Nothing to coordinate with - perform immediately, same as today.
+        mPendingMountAction = action;
+        performPendingMountAction();
+        return;
+    }
+
+    mMountActionPending = true;
+    mPendingMountAction = action;
+    mAllHoldSent = false;
+    mPendingActionElapsed.start();
+    for (auto it = mAttachedSequencers.begin(); it != mAttachedSequencers.end(); ++it)
+    {
+        it.value().holding = false;
+        it.value().holdSent = false;
+        it.value().framesSinceRequest = 0;
+    }
+    // The requester asked for this itself, so it is already in a state
+    // compatible with the mount moving - shot-boundary timing for dither/
+    // recalibration, or simply not exposing at all for a focus-triggered
+    // suspend - regardless of what its own last-known exposure telemetry
+    // would otherwise suggest. Exclude it from the wait outright rather
+    // than rely on that telemetry being current.
+    if (mAttachedSequencers.contains(requester))
+        mAttachedSequencers[requester].holding = true;
+
+    logInfo("Mount sharing: arbitrating action (requested by %1) across %2 attached sequencer(s)",
+            {requester, QString::number(mAttachedSequencers.size())});
+    evaluateMountArbitration();
+}
+
+void Guider::evaluateMountArbitration()
+{
+    if (!mMountActionPending)
+        return;
+
+    bool   strict       = getBool("mountsharing", "strict");
+    int    maxFrames     = getInt("mountsharing", "maxwaitframes");
+    double maxMinutes    = getFloat("mountsharing", "maxwaitminutes");
+    double graceMinutes  = getFloat("mountsharing", "graceperiodminutes");
+
+    bool allHolding  = true;
+    bool allHoldSent = true;
+    for (auto it = mAttachedSequencers.begin(); it != mAttachedSequencers.end(); ++it)
+    {
+        AttachedSequencerState &st = it.value();
+        if (st.holding)
+            continue;
+
+        // Nothing lost by holding a sequencer that is between shots already,
+        // regardless of wait mode.
+        bool mustHoldNow = strict || st.remainingSeconds() <= 0;
+        if (!strict)
+        {
+            if (maxFrames > 0 && st.framesSinceRequest >= maxFrames) mustHoldNow = true;
+            if (maxMinutes > 0 && mPendingActionElapsed.elapsed() / 60000.0 >= maxMinutes) mustHoldNow = true;
+        }
+
+        if (mustHoldNow && !st.holdSent)
+        {
+            otherModuleSetValue(it.key(), "mountlink", "holdrequested", true);
+            st.holdSent = true;
+            logInfo("Mount sharing: hold requested on %1", {it.key()});
+        }
+
+        allHolding = false;
+        if (!st.holdSent)
+            allHoldSent = false;
+    }
+
+    if (allHoldSent && !mAllHoldSent)
+    {
+        mAllHoldSent = true;
+        mAllHoldSentElapsed.start();
+    }
+
+    bool graceExpired = mAllHoldSent && graceMinutes > 0
+                        && (mAllHoldSentElapsed.elapsed() / 60000.0) >= graceMinutes;
+
+    if (allHolding || graceExpired)
+    {
+        if (graceExpired && !allHolding)
+            logWarning("Mount sharing: grace period expired, forcing the action without every ack");
+        performPendingMountAction();
+    }
+}
+
+void Guider::performPendingMountAction()
+{
+    switch (mPendingMountAction)
+    {
+        case MountAction::Dither:
+            if (mSMGuide.isRunning())
+            {
+                mDoDither = true;
+                logInfo("Mount sharing: dither released - applying on next guide frame");
+            }
+            else
+            {
+                logWarning("Mount sharing: dither released but guiding is not active, ignored");
+            }
+            break;
+
+        case MountAction::Recalibrate:
+            // Same scope as today's "resetcalibration" action, plus the
+            // restart today's callers (sequencer.cpp) used to chain as a
+            // second, separate "guide" request right after - that can no
+            // longer happen immediately on the caller's side now that the
+            // actual clear is delayed behind arbitration, so it belongs
+            // here instead, once the clear has actually happened.
+            logInfo("Mount sharing: recalibration released - resetting calibration data");
+            getEltFloat("calibrationvalues", "calPulseRA")->setValue(0);
+            getEltFloat("calibrationvalues", "calPulseDE")->setValue(0);
+            getEltFloat("calibrationvalues", "calPulseN")->setValue(0);
+            getEltFloat("calibrationvalues", "calPulseS")->setValue(0);
+            getEltFloat("calibrationvalues", "calPulseE")->setValue(0);
+            getEltFloat("calibrationvalues", "calPulseW")->setValue(0);
+            getEltFloat("calibrationvalues", "ccdOrientation")->setValue(0);
+            getEltFloat("calibrationvalues", "calMountDEC")->setValue(0);
+            getEltBool("calibrationvalues", "revRA")->setValue(false);
+            getEltBool("calibrationvalues", "revDE")->setValue(false, true);
+            startGuiding();
+            break;
+
+        case MountAction::SuspendForFocus:
+            logInfo("Mount sharing: guide suspension released - aborting guider");
+            emit Abort();
+            break;
+    }
+
+    // Release every attached sequencer - harmless no-op on one that was
+    // never actually sent a hold request (e.g. permissive mode, the slow
+    // one that defined the deadline itself).
+    for (auto it = mAttachedSequencers.begin(); it != mAttachedSequencers.end(); ++it)
+    {
+        otherModuleSetValue(it.key(), "mountlink", "holdrequested", false);
+        it.value().holding = false;
+        it.value().holdSent = false;
+        it.value().framesSinceRequest = 0;
+    }
+    mMountActionPending = false;
+    mAllHoldSent = false;
+}
+
+void Guider::startGuiding()
+{
+    getProperty("actions")->setState(OST::Ok, true);
+    logInfo("Starting guiding");
+    mSessionLogCalibrateOnly = false;
+    openSessionLog();
+
+    // If no calibration, must do it first
+    if (getFloat("calibrationvalues", "calPulseRA") == 0
+            || getFloat("calibrationvalues", "calPulseDE") == 0)
+    {
+        logInfo("No calibration data found - starting calibration first");
+        disconnect(&mSMInit,        &QStateMachine::finished, nullptr, nullptr);
+        disconnect(&mSMCalibration, &QStateMachine::finished, nullptr, nullptr);
+        connect(&mSMInit,           &QStateMachine::finished, &mSMCalibration, &QStateMachine::start);
+        connect(&mSMCalibration,    &QStateMachine::finished, &mSMGuide, &QStateMachine::start);
+        mSMInit.start();
+    }
+    else
+    {
+        // Wire: Init → Guide (skip Calibration)
+        disconnect(&mSMInit,        &QStateMachine::finished, nullptr, nullptr);
+        disconnect(&mSMCalibration, &QStateMachine::finished, nullptr, nullptr);
+        connect(&mSMInit,           &QStateMachine::finished, &mSMGuide, &QStateMachine::start);
+        mSMInit.start();
     }
 }
 

@@ -133,7 +133,7 @@ Cuando se solicita un enfoque automático:
 1. Si se aplica un perfil (sobrescritura por filtro, o repliegue general), el secuenciador solicita al módulo Focuser que lo cargue
 2. El secuenciador envía la acción `autofocus` al módulo Focuser designado
 3. Pausa las adquisiciones y espera el fin del enfoque
-4. Si *Suspender el guiado* está activado, envía `abortguider` al módulo Guider antes del enfoque, y luego `guide` después
+4. Si *Suspender el guiado* está activado, solicita la suspensión del guiado antes del enfoque (arbitrada con otros posibles secuenciadores que compartan el mismo Guider, ver más abajo), y luego su reanudación después
 5. Si se configura un tiempo de estabilización, espera este plazo antes de reanudar
 
 ### Integración con el módulo de guiado
@@ -141,6 +141,7 @@ Cuando se solicita un enfoque automático:
 - El guiado se inicia (o se confirma su presencia) antes del inicio de las exposiciones, cuando *Usar el guiado* está activado
 - Se solicita un dithering cada N tomas, y luego el secuenciador espera el tiempo de estabilización configurado
 - Si el RMS máximo durante una exposición supera el umbral configurado, la exposición se interrumpe y el guiador se recalibra antes de continuar
+- Si el Guider designado también pilota otros secuenciadores (varios tubos sobre la misma montura), el dithering, la recalibración y las suspensiones de guiado anteriores se arbitran con ellos en lugar de ejecutarse de inmediato — el secuenciador se congela entonces brevemente entre dos tomas mientras la acción se realiza, sin perder nunca una toma en curso. Ver *Compartición de montura entre varios secuenciadores* en la página del módulo Guider; sin otro secuenciador vinculado al mismo Guider, nada cambia respecto a lo anterior.
 
 ## Progreso
 

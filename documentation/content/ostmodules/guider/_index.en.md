@@ -145,6 +145,18 @@ DEC correction can use either a PI integral (the same scheme as RA) or Hysteresi
 | **Minimum / Maximum compensation (ms)** | Bounds for the adaptive estimate |
 | **Adjustment step (ms)** | How much the estimate is nudged after each reversal, based on measured over/undershoot |
 
+### Mount sharing
+
+Settings used only when several Sequencers share this module (see *Mount sharing across several sequencers* further below) — irrelevant for a single Sequencer.
+
+| Parameter | Description |
+|---|---|
+| **Strict wait** | An attached sequencer freezes as soon as a dither/recalibration/suspend is pending, even one it requested itself — no more frames are started until the action is done |
+| **Permissive wait** | (default) An attached sequencer keeps shooting while an action is pending, up to the caps below, instead of freezing right away |
+| **Max extra frames (permissive)** | In permissive mode, freeze anyway after this many extra frames regardless of the sequencer's own deadline. 0 disables this cap |
+| **Max extra wait (permissive, minutes)** | In permissive mode, freeze anyway after this long regardless of the sequencer's own deadline. 0 disables this cap |
+| **Grace period past deadline (minutes)** | If an attached sequencer still hasn't confirmed it froze this long past its predicted deadline (exposure overrun, stuck hardware), force the action anyway rather than wait indefinitely |
+
 ### Manual reversals
 
 | Parameter | Description |
@@ -217,6 +229,19 @@ PHD2-style graph showing, per correction:
 | **Abort** | Immediately stop the current sequence |
 | **Reset calibration** | Clear the saved calibration data |
 | **Dither** | Randomly offset the guiding position by up to *Dither amplitude* |
+
+## Mount sharing across several sequencers
+
+When several Sequencer modules each drive one optical tube on the same mount, they can share a single Guider module — each simply points at it as its *Guider module instance* under its own *Slave modules*. Each Sequencer registers with the Guider automatically when its sequence starts, and deregisters at the end, on abort, or on error — no further association is needed on the Guider's side.
+
+The three actions that disturb the pointing — **Dither**, **Reset calibration**, and a guide suspend (end of sequence, error, or during focusing) — then go through arbitration before actually running, so they never ruin another attached sequencer's in-progress frame:
+
+1. The Guider asks every attached sequencer to freeze its next acquisitions — never interrupting a frame already in progress, only holding off the next one.
+2. Depending on *Strict wait*/*Permissive wait* (see *Mount sharing* under Parameters), a sequencer either freezes right away, or only once its extra-frames/extra-time cap is reached.
+3. The sequencer that asked for the action is exempt from this wait: by construction it is already in a state compatible with the action (between frames for a dither/recalibration, or not shooting yet for a focus-triggered suspend).
+4. The action only actually runs once every attached sequencer has frozen — or, failing that, once the configured *Grace period* has elapsed, so it never stays stuck indefinitely on a disconnected or stalled sequencer.
+
+With no sequencer attached, all three actions run immediately, exactly as with a single sequencer.
 
 ## Session analysis
 

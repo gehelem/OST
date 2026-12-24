@@ -136,7 +136,7 @@
                     <onentry><!--log label="GuideGate entry"/--></onentry>
                     <onexit><!--log label="GuideGate exit"/--></onexit>
                     <transition event="StartGuide" target="WaitGuide"/>
-                    <transition event="SkipGuide"  target="Exposing"/>
+                    <transition event="SkipGuide"  target="MountGate"/>
                 </state>
 
                 <state id="WaitGuide">
@@ -162,7 +162,7 @@
                     <qt:editorinfo geometry="0;-110;-110;-40;220;80" scenegeometry="-300;-110;-520;-150;220;80"/>
                     <onentry><!--log label="WaitSettle entry"/--></onentry>
                     <onexit><!--log label="WaitSettle exit"/--></onexit>
-                    <transition event="SettleDone" target="Exposing"/>
+                    <transition event="SettleDone" target="MountGate"/>
                 </state>
 
                 <!-- DitherGate: C++ immediately submits DoDither or SkipDither. -->
@@ -171,7 +171,7 @@
                     <onentry><!--log label="DitherGate entry"/--></onentry>
                     <onexit><!--log label="DitherGate exit"/--></onexit>
                     <transition event="DoDither"   target="WaitDither"/>
-                    <transition event="SkipDither" target="Exposing"/>
+                    <transition event="SkipDither" target="MountGate"/>
                 </state>
 
                 <state id="WaitDither">
@@ -180,6 +180,29 @@
                     <onexit><!--log label="WaitDither exit"/--></onexit>
                     <transition event="DitherDone" target="WaitSettle"/>
                     <transition event="GuiderLost" target="Error"/>
+                </state>
+
+                <!-- MountGate: C++ immediately submits MountReady or MountHeld,
+                     depending on whether the guider currently has
+                     mountlink.holdrequested set for this sequencer (issue #368,
+                     mount sharing between several sequencers on one guider). -->
+                <state id="MountGate">
+                    <qt:editorinfo geometry="0;590;-110;-40;220;80" scenegeometry="-300;590;-520;550;220;80"/>
+                    <onentry><!--log label="MountGate entry"/--></onentry>
+                    <onexit><!--log label="MountGate exit"/--></onexit>
+                    <transition event="MountReady" target="Exposing"/>
+                    <transition event="MountHeld"  target="Held"/>
+                </state>
+
+                <!-- Held: the guider asked this sequencer to stop before its
+                     next exposure (mount shared with another sequencer that
+                     needs it undisturbed) - C++ submits MountReleased once
+                     mountlink.holdrequested clears. -->
+                <state id="Held">
+                    <qt:editorinfo geometry="0;690;-110;-40;220;80" scenegeometry="-300;690;-520;650;220;80"/>
+                    <onentry><!--log label="Held entry"/--></onentry>
+                    <onexit><!--log label="Held exit"/--></onexit>
+                    <transition event="MountReleased" target="Exposing"/>
                 </state>
 
                 <state id="Exposing">

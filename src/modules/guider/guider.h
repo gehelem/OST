@@ -57,6 +57,14 @@ class MODULE_INIT Guider  : public IndiModule
     public slots:
         /// @brief Called when solver completes star extraction from image
         void OnSucessSEP();
+
+        // Mount-sharing (issue #368): passive telemetry from every attached
+        // sequencer (its own progress.exposure/livesequence.exposure, see
+        // mAttachedSequencers below), and the crash/unload safety net for
+        // one that disappeared without deregistering.
+        void onOtherModuleEvent(OST::EvType ev, QString mod, QString prp, QString elt, QVariant data,
+                                 int line) override;
+        void onInterModuleRequestFailed(const QString &pTargetModule, OST::ExtEvent pEvent) override;
     protected:
         void onExternalEvent(OST::ExtEvent event) override;
 
@@ -166,6 +174,38 @@ class MODULE_INIT Guider  : public IndiModule
         // ==================== RMS Tracking (for statistics) ====================
         std::vector<double> mDRAvector;    ///< RMS history of RA drifts (bounded by rmsOver parameter from guideParams)
         std::vector<double> mDDEvector;    ///< RMS history of DEC drifts (bounded by rmsOver parameter from guideParams)
+
+        // ==================== Mount sharing (multi-sequencer coordination, issue #368) ====================
+        // One entry per Sequencer currently registered via mountlink.registersequencer,
+        // keyed by its module name. Populated/tracked purely from events this module
+        // already receives - no polling, no extra round trip to the Sequencer.
+        struct AttachedSequencerState
+        {
+            double shotDurationSeconds = 0;   ///< current line's planned exposure (livesequence.exposure)
+            double shotProgressPercent = 0;   ///< current exposure progress, 0-100 (progress.exposure)
+            bool   holding = false;           ///< true once this sequencer acked holdrequested via mountlink.sequencerholding
+            bool   holdSent = false;          ///< true once mountlink.holdrequested was already sent for the pending action
+            int    framesSinceRequest = 0;    ///< this sequencer's own shots started since the pending action began (permissive cap)
+            double remainingSeconds() const
+            {
+                return shotDurationSeconds * (1.0 - shotProgressPercent / 100.0);
+            }
+        };
+        QMap<QString, AttachedSequencerState> mAttachedSequencers;
+
+        // Arbitration for the one mount-disturbing action currently pending
+        // (dither/recalibration/guide-suspend), if any - see requestMountAction().
+        enum class MountAction { Dither, Recalibrate, SuspendForFocus };
+        bool          mMountActionPending = false;
+        MountAction   mPendingMountAction = MountAction::Dither;
+        QElapsedTimer mPendingActionElapsed;   ///< running since requestMountAction() started the pending action
+        QElapsedTimer mAllHoldSentElapsed;     ///< running since every attached sequencer got holdrequested=true (grace period base)
+        bool          mAllHoldSent = false;
+
+        void requestMountAction(MountAction action, const QString &requester);  ///< arbitrate, then perform the action
+        void evaluateMountArbitration();               ///< re-checked on every telemetry update and every hold ack
+        void performPendingMountAction();              ///< do the actual dither/recalibration/suspend, then release everyone
+        void startGuiding();                            ///< shared by actions.guide and the post-recalibration restart below
 
         // ==================== Private Methods ====================
 

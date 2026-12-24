@@ -843,6 +843,128 @@
             }
         }
     },
+    "mountsharing": {
+        "level1": "Guiding",
+        "level2": "",
+        "order":"Parameters550",
+        "permission": 2,
+        "rule":0,
+        "hasprofile":true,
+        "label": "Mount sharing (multiple sequencers)",
+        "e": {
+            "strict": {
+                "type":"bool",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "Strict wait",
+                "order":"01",
+                "value":false,
+                "hint": "A sequencer freezes as soon as any dither/recalibration/guide-suspend is pending, even one it requested itself - no more exposures started until released"
+            },
+            "permissive": {
+                "type":"bool",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "Permissive wait",
+                "order":"02",
+                "value":true,
+                "hint": "A sequencer keeps shooting while a dither/recalibration/guide-suspend is pending, up to the caps below, instead of freezing right away"
+            },
+            "maxwaitframes": {
+                "type":"int",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "Max extra frames (permissive)",
+                "order":"03",
+                "value":0,
+                "min":0,
+                "max":500,
+                "format": "999",
+                "hint": "In permissive mode, freeze anyway after this many extra frames regardless of the slowest sequencer's own deadline. 0 disables this cap"
+            },
+            "maxwaitminutes": {
+                "type":"float",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "Max extra wait (permissive, minutes)",
+                "order":"04",
+                "value":0,
+                "min":0,
+                "max":180,
+                "format": "999.9",
+                "hint": "In permissive mode, freeze anyway after this long regardless of the slowest sequencer's own deadline. 0 disables this cap"
+            },
+            "graceperiodminutes": {
+                "type":"float",
+                "autoupdate":true,
+                "directedit":true,
+                "label": "Grace period past deadline (minutes)",
+                "order":"05",
+                "value":0.5,
+                "min":0,
+                "max":30,
+                "format": "99.9",
+                "hint": "If a sequencer still hasn't confirmed it froze this long past its predicted deadline (exposure overrun, stuck hardware), force the action anyway rather than wait indefinitely"
+            }
+        }
+    },
+    "mountlink": {
+        "level1": "Guiding",
+        "level2": "",
+        "order":"Parameters560",
+        "permission": 2,
+        "label": "Mount sharing - sequencer link (machine use, not a saved setting)",
+        "e": {
+            "registersequencer": {
+                "type":"string",
+                "directedit":true,
+                "label": "Register sequencer",
+                "order":"01",
+                "value":"",
+                "hint": "Written by a sequencer's own name to attach it to this guider's mount-sharing arbitration; cleared right after being read"
+            },
+            "deregistersequencer": {
+                "type":"string",
+                "directedit":true,
+                "label": "Deregister sequencer",
+                "order":"02",
+                "value":"",
+                "hint": "Written by a sequencer's own name to detach it; cleared right after being read"
+            },
+            "sequencerholding": {
+                "type":"string",
+                "directedit":true,
+                "label": "Sequencer holding",
+                "order":"03",
+                "value":"",
+                "hint": "Written by a sequencer's own name once it actually parked and froze after a hold request; cleared right after being read"
+            },
+            "requestdither": {
+                "type":"string",
+                "directedit":true,
+                "label": "Request dither",
+                "order":"04",
+                "value":"",
+                "hint": "Written by an attached sequencer's own name instead of calling actions.dither directly - goes through mount-sharing arbitration first if other sequencers share this guider; cleared right after being read"
+            },
+            "requestrecalibration": {
+                "type":"string",
+                "directedit":true,
+                "label": "Request recalibration",
+                "order":"05",
+                "value":"",
+                "hint": "Written by an attached sequencer's own name instead of calling actions.resetcalibration directly - goes through mount-sharing arbitration first if other sequencers share this guider; cleared right after being read"
+            },
+            "requestsuspend": {
+                "type":"string",
+                "directedit":true,
+                "label": "Request guide suspend",
+                "order":"06",
+                "value":"",
+                "hint": "Written by an attached sequencer's own name instead of calling actions.abortguider directly - goes through mount-sharing arbitration first if other sequencers share this guider; cleared right after being read"
+            }
+        }
+    },
     "analysisparms": {
         "level1": "Analysis",
         "level2": "",
