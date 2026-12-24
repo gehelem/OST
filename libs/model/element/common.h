@@ -344,6 +344,10 @@ enum class ExtEvType
     CL,        /*!< Load configuration */
     CS,        /*!< Save configuration*/
     CD,        /*!< Delete configuration */
+    CE,        /*!< Create an empty configuration */
+    CA,        /*!< Add/update one module entry of a stored configuration */
+    CK,        /*!< Remove one module entry of a stored configuration */
+    CU,        /*!< Update the equipment/optics setup of a stored configuration */
     SV,        /*!< set a value of a property */
     SA,        /*!< set all values of a property */
     GC,        /*!< grid new line */
@@ -366,12 +370,13 @@ enum class ExtEvType
     YS,        /*!< Embedded Indi server : stop driver */
     YC,        /*!< Embedded Indi server : connect device */
     YD,        /*!< Embedded Indi server : disconnect device */
-    YK,        /*!< Embedded Indi server : load a saved INDI configuration */
     YT,        /*!< Embedded Indi server : kill a raw OS-level indiserver/indi_* process (diagnostic) */
     YX,        /*!< Embedded Indi server : scan connected USB hardware and start matching drivers */
     YQ,        /*!< Embedded Indi server : list connected USB-serial devices for manual pairing */
     YW,        /*!< Embedded Indi server : confirm a USB-serial device <-> driver pairing */
     YV,        /*!< Embedded Indi server : remove a USB-serial device <-> driver pairing */
+    YE,        /*!< Embedded Indi server : start the drivers of an equipment rig and connect its devices */
+    YF,        /*!< Embedded Indi server : stop the drivers of an equipment rig */
     MR,        /*!< Rescan module libraries */
     LP,        /*!< purge logged messages from one or more emitters */
 };
@@ -415,6 +420,14 @@ inline QString ExtEvToString(ExtEvType ev)
             return "CS";
         case OST::ExtEvType::CD:
             return "CD";
+        case OST::ExtEvType::CE:
+            return "CE";
+        case OST::ExtEvType::CA:
+            return "CA";
+        case OST::ExtEvType::CK:
+            return "CK";
+        case OST::ExtEvType::CU:
+            return "CU";
         case OST::ExtEvType::SV:
             return "SV";
         case OST::ExtEvType::SA:
@@ -459,8 +472,6 @@ inline QString ExtEvToString(ExtEvType ev)
             return "YC";
         case OST::ExtEvType::YD:
             return "YD";
-        case OST::ExtEvType::YK:
-            return "YK";
         case OST::ExtEvType::YT:
             return "YT";
         case OST::ExtEvType::YX:
@@ -471,6 +482,10 @@ inline QString ExtEvToString(ExtEvType ev)
             return "YW";
         case OST::ExtEvType::YV:
             return "YV";
+        case OST::ExtEvType::YE:
+            return "YE";
+        case OST::ExtEvType::YF:
+            return "YF";
         case OST::ExtEvType::MR:
             return "MR";
         case OST::ExtEvType::LP:
@@ -509,6 +524,10 @@ inline ExtEvType StrToExtEvent(QString s)
     if (s == "CL") return  ExtEvType::CL;
     if (s == "CS") return  ExtEvType::CS;
     if (s == "CD") return  ExtEvType::CD;
+    if (s == "CE") return  ExtEvType::CE;
+    if (s == "CA") return  ExtEvType::CA;
+    if (s == "CK") return  ExtEvType::CK;
+    if (s == "CU") return  ExtEvType::CU;
     if (s == "SV") return  ExtEvType::SV;
     if (s == "SA") return  ExtEvType::SA;
     if (s == "GC") return  ExtEvType::GC;
@@ -531,12 +550,13 @@ inline ExtEvType StrToExtEvent(QString s)
     if (s == "YS") return  ExtEvType::YS;
     if (s == "YC") return  ExtEvType::YC;
     if (s == "YD") return  ExtEvType::YD;
-    if (s == "YK") return  ExtEvType::YK;
     if (s == "YT") return  ExtEvType::YT;
     if (s == "YX") return  ExtEvType::YX;
     if (s == "YQ") return  ExtEvType::YQ;
     if (s == "YW") return  ExtEvType::YW;
     if (s == "YV") return  ExtEvType::YV;
+    if (s == "YE") return  ExtEvType::YE;
+    if (s == "YF") return  ExtEvType::YF;
     if (s == "MR") return  ExtEvType::MR;
     if (s == "LP") return  ExtEvType::LP;
     return  ExtEvType::ZZ;

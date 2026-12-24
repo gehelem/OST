@@ -102,8 +102,15 @@ Guider::Guider(QString name, QString label, QString profile, QVariantMap availab
     });
 
     // Declare required INDI devices
-    giveMeADevice("camera", "Camera", INDI::BaseDevice::CCD_INTERFACE);      // Guiding camera
-    giveMeADevice("guider", "Guide via", INDI::BaseDevice::GUIDER_INTERFACE); // Mount guide interface
+    // Role names match the equipment rig vocabulary (EQUIPMENT_ROLES,
+    // equipmentmodel.js) rather than the generic "camera"/"mount" used by
+    // every other module: this module's own camera IS the guide camera,
+    // and its mount link is the ST4/guide-pulse target, not a telescope
+    // mount to slew - reusing "camera"/"mount" here would collide with a
+    // rig's main-imaging-camera row once a rig's devices are assigned to
+    // a module automatically (issue #262 follow-up).
+    giveMeADevice("guidecamera", "Camera", INDI::BaseDevice::CCD_INTERFACE);        // Guiding camera
+    giveMeADevice("guidest4", "Guide via", INDI::BaseDevice::GUIDER_INTERFACE);     // Mount guide interface
 
     // Register this module as the guider - defineMeAsGuider() now creates
     // all 5 shared "guiding family" actions (abortguider/guide/calibrate/
@@ -572,7 +579,7 @@ void Guider::onUpdateProperty(INDI::Property property)
         newBLOB(property);
     }
     if (
-        (property.getDeviceName() == getString("devices", "camera"))
+        (property.getDeviceName() == getString("devices", "guidecamera"))
         &&  (QString(property.getName()) == "CCD_FRAME_RESET")
         &&  (property.getState() == IPS_OK)
     )
@@ -586,7 +593,7 @@ void Guider::onUpdateProperty(INDI::Property property)
     // deferred as one step onto the main thread instead of touching them
     // directly from here, closing that cross-thread plain-bool race.
     if (
-        (property.getDeviceName() == getString("devices", "guider")) &&
+        (property.getDeviceName() == getString("devices", "guidest4")) &&
         (QString(property.getName())   == "TELESCOPE_TIMED_GUIDE_NS") &&
         (property.getState()  == IPS_IDLE)
 
@@ -601,7 +608,7 @@ void Guider::onUpdateProperty(INDI::Property property)
     }
 
     if (
-        (property.getDeviceName() == getString("devices", "guider")) &&
+        (property.getDeviceName() == getString("devices", "guidest4")) &&
         (QString(property.getName())  == "TELESCOPE_TIMED_GUIDE_WE") &&
         (property.getState()  == IPS_IDLE)
 
@@ -621,7 +628,7 @@ void Guider::newBLOB(INDI::PropertyBlob pblob)
     // Only consume a frame we actually asked for: ignore stray/late BLOBs
     // (e.g. one arriving after an abort, or from another module sharing the
     // camera) so they can't advance a state machine unexpectedly.
-    if (QString(pblob.getDeviceName()) != getString("devices", "camera"))
+    if (QString(pblob.getDeviceName()) != getString("devices", "guidecamera"))
         return;
 
     // Issue #294 - mExpectingFrame is also written from
@@ -811,26 +818,26 @@ void Guider::SMInitInit()
 {
     setStateEvent(OST::Busy, "init", "intialisation", "Guider initialize");
     // Connect camera device (required)
-    if (connectDevice(getString("devices", "camera")))
+    if (connectDevice(getString("devices", "guidecamera")))
     {
         // Initialize INDI connection
         connectIndi();
 
         // Connect both required devices
-        connectDevice(getString("devices", "camera"));        // CCD camera
-        connectDevice(getString("devices", "guider"));         // Guider mount interface
+        connectDevice(getString("devices", "guidecamera"));        // CCD camera
+        connectDevice(getString("devices", "guidest4"));         // Guider mount interface
 
         // Configure CCD for image streaming
-        setBLOBMode(B_ALSO, getString("devices", "camera").toStdString().c_str(), nullptr);  // Receive BLOBs
-        enableDirectBlobAccess(getString("devices", "camera").toStdString().c_str(), nullptr); // Direct access
-        frameReset(getString("devices", "camera"));  // Reset frame to clear any previous capture
+        setBLOBMode(B_ALSO, getString("devices", "guidecamera").toStdString().c_str(), nullptr);  // Receive BLOBs
+        enableDirectBlobAccess(getString("devices", "guidecamera").toStdString().c_str(), nullptr); // Direct access
+        frameReset(getString("devices", "guidecamera"));  // Reset frame to clear any previous capture
         setFocalLengthAndDiameter(); // Mandatory for simulators to work
 
 
         // For simulator, speed up exposure time
-        if (getString("devices", "camera") == "CCD Simulator")
+        if (getString("devices", "guidecamera") == "CCD Simulator")
         {
-            //sendModNewNumber(getString("devices", "camera"), "SIMULATOR_SETTINGS", "SIM_TIME_FACTOR", 0.01);
+            //sendModNewNumber(getString("devices", "guidecamera"), "SIMULATOR_SETTINGS", "SIM_TIME_FACTOR", 0.01);
         }
 
         // Set UI state to "busy"
@@ -855,7 +862,7 @@ void Guider::SMInitInit()
     // Get current DEC (critical for RA pulse compensation)
     // At DEC=90° (north pole), RA pulses are ineffective (cos(90°)=0)
     // At DEC=0° (equator), RA pulses are full strength (cos(0°)=1)
-    if (!getModNumber(getString("devices", "guider"), "EQUATORIAL_EOD_COORD", "DEC", mMountDEC))
+    if (!getModNumber(getString("devices", "guidest4"), "EQUATORIAL_EOD_COORD", "DEC", mMountDEC))
     {
         logError("Failed to read mount DEC position");
         setStateEvent(OST::Error, "error", "devicefailed", "mount failed");
@@ -864,7 +871,7 @@ void Guider::SMInitInit()
     }
 
     // Get current RA (stored but not currently used in compensation)
-    if (!getModNumber(getString("devices", "guider"), "EQUATORIAL_EOD_COORD", "RA", mMountRA))
+    if (!getModNumber(getString("devices", "guidest4"), "EQUATORIAL_EOD_COORD", "RA", mMountRA))
     {
         logError("Failed to read mount RA position");
         setStateEvent(OST::Error, "error", "devicefailed", "mount failed");
@@ -876,7 +883,7 @@ void Guider::SMInitInit()
     // enablepiersidereverse feature uses it (off by default), and fork / alt-az
     // mounts don't expose TELESCOPE_PIER_SIDE. A read failure is not fatal -
     // keep the previous value and carry on (do NOT hang init here).
-    if (!getModSwitch(getString("devices", "guider"), "TELESCOPE_PIER_SIDE", "PIER_WEST", mMountPointingWest))
+    if (!getModSwitch(getString("devices", "guidest4"), "TELESCOPE_PIER_SIDE", "PIER_WEST", mMountPointingWest))
     {
         logWarning("Could not read mount pier side - pier-side reversal disabled for this session");
     }
@@ -1048,7 +1055,7 @@ void Guider::SMInitGuide()
 
     // Get CURRENT mount DEC (may differ from calibration time!)
     // This is needed because target position may have changed since calibration
-    if (!getModNumber(getString("devices", "guider"), "EQUATORIAL_EOD_COORD", "DEC", mMountDEC))
+    if (!getModNumber(getString("devices", "guidest4"), "EQUATORIAL_EOD_COORD", "DEC", mMountDEC))
     {
         logWarning("Could not read mount DEC, assuming DEC=0 (use with caution at high latitudes!)");
         mMountDEC = 0;  // Fallback - assumes equator
@@ -1062,7 +1069,7 @@ void Guider::SMInitGuide()
 
     // Re-read current pier side from mount (may have flipped since initialization)
     bool currentPierWest = mMountPointingWest;
-    if (!getModSwitch(getString("devices", "guider"), "TELESCOPE_PIER_SIDE", "PIER_WEST", currentPierWest))
+    if (!getModSwitch(getString("devices", "guidest4"), "TELESCOPE_PIER_SIDE", "PIER_WEST", currentPierWest))
     {
         logWarning("Could not read current pier side position");
     }
@@ -1404,7 +1411,7 @@ void Guider::runLogAnalysis()
 void Guider::SMRequestFrameReset()
 {
     //logInfo("SMRequestFrameReset");
-    if (!frameReset(getString("devices", "camera")))
+    if (!frameReset(getString("devices", "guidecamera")))
     {
         setStateEvent(OST::Error, "error", "devicefailed", "camera failed");
         emit Abort();
@@ -1418,7 +1425,7 @@ void Guider::SMRequestFrameReset()
 void Guider::SMRequestExposure()
 {
     //logInfo("SMRequestExposure");
-    if (!requestCapture(getString("devices", "camera"), getFloat("parms", "exposure"), getInt("parms", "gain"), getInt("parms",
+    if (!requestCapture(getString("devices", "guidecamera"), getFloat("parms", "exposure"), getInt("parms", "gain"), getInt("parms",
                         "offset")))
     {
         setStateEvent(OST::Error, "error", "devicefailed", "camera failed");
@@ -2142,7 +2149,7 @@ void Guider::SMRequestPulses()
 {
 
     //logInfo("SMRequestPulses");
-    INDI::BaseDevice dp = getDevice(getString("devices", "guider").toStdString().c_str());
+    INDI::BaseDevice dp = getDevice(getString("devices", "guidest4").toStdString().c_str());
 
     if (mPulseN > 0)
     {
@@ -2152,7 +2159,7 @@ void Guider::SMRequestPulses()
         if (!prop.isValid())
         {
             logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_NS - DEC pulse (N) never sent, mPulseDECfinished would never clear",
-                       {getString("devices", "guider")});
+                       {getString("devices", "guidest4")});
             mPulseDECfinished = true;
         }
         else
@@ -2177,7 +2184,7 @@ void Guider::SMRequestPulses()
         if (!prop.isValid())
         {
             logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_NS - DEC pulse (S) never sent, mPulseDECfinished would never clear",
-                       {getString("devices", "guider")});
+                       {getString("devices", "guidest4")});
             mPulseDECfinished = true;
         }
         else
@@ -2202,7 +2209,7 @@ void Guider::SMRequestPulses()
         if (!prop.isValid())
         {
             logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_WE - RA pulse (E) never sent, mPulseRAfinished would never clear",
-                       {getString("devices", "guider")});
+                       {getString("devices", "guidest4")});
             mPulseRAfinished = true;
         }
         else
@@ -2227,7 +2234,7 @@ void Guider::SMRequestPulses()
         if (!prop.isValid())
         {
             logWarning("SMRequestPulses - %1 has no TELESCOPE_TIMED_GUIDE_WE - RA pulse (W) never sent, mPulseRAfinished would never clear",
-                       {getString("devices", "guider")});
+                       {getString("devices", "guidest4")});
             mPulseRAfinished = true;
         }
         else

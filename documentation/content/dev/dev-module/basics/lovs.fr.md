@@ -55,7 +55,7 @@ Une liste nommée, déclarée dans la section `globallov` du **même** fichier J
 }
 ```
 
-Une liste maintenue par le contrôleur lui-même, partagée par **tous** les modules du serveur. Quelques listes contrôleur existantes : `availableconfs` (configurations disponibles), `indiconfigurations`, `optics`, `servers`, `equipments`, `locations`, et deux familles générées dynamiquement à chaque module chargé — `loadedModules-<type>` et `loadedFamilies-<famille>` (voir [Relation maître/esclave]({{% relref "master-slave.fr.md" %}})).
+Une liste maintenue par le contrôleur lui-même, partagée par **tous** les modules du serveur. Quelques listes contrôleur existantes : `availableconfs` (configurations disponibles), `optics`, `servers`, `equipments`, `locations`, et deux familles générées dynamiquement à chaque module chargé — `loadedModules-<type>` et `loadedFamilies-<famille>` (voir [Relation maître/esclave]({{% relref "master-slave.fr.md" %}})).
 
 `listOfValuesIsExternal: true` est ce qui bascule la portée de "module" à "contrôleur" — sans lui, `listOfValues` chercherait une liste du même nom dans le `globallov` du module, pas dans le contrôleur.
 

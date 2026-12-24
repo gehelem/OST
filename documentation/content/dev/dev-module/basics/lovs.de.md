@@ -55,7 +55,7 @@ Eine benannte Liste, deklariert im Abschnitt `globallov` der **gleichen** JSON-D
 }
 ```
 
-Eine vom Controller selbst verwaltete Liste, geteilt von **allen** Modulen des Servers. Einige vorhandene Controller-Listen: `availableconfs` (verfügbare Konfigurationen), `indiconfigurations`, `optics`, `servers`, `equipments`, `locations`, sowie zwei Familien, die dynamisch bei jedem geladenen Modul erzeugt werden — `loadedModules-<type>` und `loadedFamilies-<famille>` (siehe [Master/Slave-Beziehung]({{% relref "master-slave.de.md" %}})).
+Eine vom Controller selbst verwaltete Liste, geteilt von **allen** Modulen des Servers. Einige vorhandene Controller-Listen: `availableconfs` (verfügbare Konfigurationen), `optics`, `servers`, `equipments`, `locations`, sowie zwei Familien, die dynamisch bei jedem geladenen Modul erzeugt werden — `loadedModules-<type>` und `loadedFamilies-<famille>` (siehe [Master/Slave-Beziehung]({{% relref "master-slave.de.md" %}})).
 
 `listOfValuesIsExternal: true` ist das, was den Geltungsbereich von "Modul" auf "Controller" umschaltet — ohne diese Einstellung würde `listOfValues` nach einer gleichnamigen Liste im `globallov` des Moduls suchen, nicht im Controller.
 

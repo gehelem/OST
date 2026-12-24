@@ -73,6 +73,34 @@ static bool isCameraNumberElement(const char *eltName, const char *eltLabel, con
            QString::fromLocal8Bit(eltLabel).compare(key, Qt::CaseInsensitive) == 0;
 }
 
+// GlobalDatastore's "equipments" grid is one row per device (name/device/
+// role), several rows sharing one rig name and possibly one role - see
+// Controller::equipmentDevices() for the same scan on the C++ side that
+// starts a rig. Sets pFound once any row of pEquipmentName is seen (even
+// with no row of pRole, so callers can still warn on an unknown rig name).
+// A rig can have several devices of the same role on purpose now (nothing
+// caps it at one camera any more) - there is no safe way to guess which
+// one a given module instance wants, so more than one match sets
+// pAmbiguous and returns "" instead of picking one: the caller logs a
+// warning and leaves the role for the user to set directly on the module.
+static QString equipmentRoleDevice(Basemodule *pGlobalDatastore, const QString &pEquipmentName, const QString &pRole,
+                                    bool &pFound, bool &pAmbiguous)
+{
+    QString device;
+    int count = 0;
+    int size = pGlobalDatastore->getGridSize("equipments");
+    for (int i = 0; i < size; i++)
+    {
+        if (pGlobalDatastore->getGridString("equipments", "name", i) != pEquipmentName) continue;
+        pFound = true;
+        if (pGlobalDatastore->getGridString("equipments", "role", i) != pRole) continue;
+        if (count == 0) device = pGlobalDatastore->getGridString("equipments", "device", i);
+        count++;
+    }
+    pAmbiguous = count > 1;
+    return pAmbiguous ? QString() : device;
+}
+
 IndiModule::IndiModule(QString name, QString label, QString profile, QVariantMap availableModuleLibs)
     : Basemodule(name, label, profile, availableModuleLibs)
 {
@@ -382,124 +410,24 @@ bool IndiModule::onExternalEventIndi(OST::ExtEvent event)
         }
         if (event.prpkey == "optic")
         {
-            getEltString("optic", "optic")->setValue("", true);
-            if (mGlobalDatastore && event.eltkey == "optic")
+            if (event.eltkey == "optic")
+                applyOptic(eltval["value"].toString());
+            else
             {
-                QString opticsName = eltval["value"].toString();
-                if (!opticsName.isEmpty())
-                {
-                    double focal    = mGlobalDatastore->getGridFloat("optics", "focal",    "name", opticsName);
-                    double diameter = mGlobalDatastore->getGridFloat("optics", "diameter", "name", opticsName);
-                    if (focal > 0.0)
-                        logInfo("Optics: %1 - focal %2 mm, diameter %3 mm", {opticsName, focal, diameter});
-                    else
-                        logWarning("Optics '%1' not found in GlobalDatastore", {opticsName});
-                    getEltFloat("optic", "fl")->setValue(focal);
-                    getEltFloat("optic", "diam")->setValue(diameter);
-                    getEltString("optic", "optic")->setValue(eltval["value"].toString());
-                }
+                getEltString("optic", "optic")->setValue("", true);
+                setFocalLengthAndDiameter(); // Mandatory for simulators to work
             }
-            setFocalLengthAndDiameter(); // Mandatory for simulators to work
         }
         if (event.prpkey == "location")
         {
-            getEltString("location", "location")->setValue("", true);
-            if (mGlobalDatastore && event.eltkey == "location")
-            {
-                QString locationName = eltval["value"].toString();
-                if (!locationName.isEmpty())
-                {
-                    double lat    = mGlobalDatastore->getGridFloat("locations", "lat",    "name", locationName);
-                    double lon    = mGlobalDatastore->getGridFloat("locations", "lon",    "name", locationName);
-                    double alt    = mGlobalDatastore->getGridFloat("locations", "alt",    "name", locationName);
-                    getEltFloat("location", "lat")->setValue(lat);
-                    getEltFloat("location", "lon")->setValue(lon);
-                    getEltFloat("location", "alt")->setValue(alt);
-                    getEltString("location", "location")->setValue(eltval["value"].toString());
-
-                }
-            }
+            if (event.eltkey == "location")
+                applyLocation(eltval["value"].toString());
+            else
+                getEltString("location", "location")->setValue("", true);
         }
 
         if (event.prpkey == "devices"  && event.eltkey == "equipments")
-        {
-            disconnectIndi();
-            // Switching the whole equipment set bypasses the single-device
-            // "devices"."camera"/"mount"/"focuser" external-event blocks
-            // above (this path sets those elements internally, which
-            // doesn't replay as a fresh external event) - drop the
-            // previous set's mirrored controls here too, the same way,
-            // so they don't linger under the new equipment set forever.
-            if (mWantCameraControls && !mLastCameraDevice.isEmpty())
-            {
-                for (const QString &name : mLastCameraControlProperties)
-                    deleteOstProperty(name);
-                mLastCameraControlProperties.clear();
-                mLastCameraDevice.clear();
-            }
-            if (mWantMountControls && !mLastMountDevice.isEmpty())
-            {
-                for (const QString &name : MOUNT_CONTROL_PROPERTIES)
-                    deleteOstProperty(name);
-                mLastMountDevice.clear();
-            }
-            if (mWantFocuserControls && !mLastFocuserDevice.isEmpty())
-            {
-                for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
-                    deleteOstProperty(name);
-                mLastFocuserDevice.clear();
-            }
-            if (mGlobalDatastore)
-            {
-                QString equipmentName = eltval["value"].toString();
-                if (!equipmentName.isEmpty())
-                {
-                    if (getProperty("devices")->getElts()->contains("camera")) getEltString("devices", "camera")->setValue("");
-                    if (getProperty("devices")->getElts()->contains("mount")) getEltString("devices", "mount")->setValue("");
-                    if (getProperty("devices")->getElts()->contains("focuser")) getEltString("devices", "focuser")->setValue("");
-                    if (getProperty("devices")->getElts()->contains("filter")) getEltString("devices", "filter")->setValue("");
-                    if (getProperty("devices")->getElts()->contains("guidecamera")) getEltString("devices", "guidecamera")->setValue("");
-                    if (getProperty("devices")->getElts()->contains("guidest4")) getEltString("devices", "guidest4")->setValue("");
-                    if (getProperty("devices")->getElts()->contains("gps")) getEltString("devices", "gps")->setValue("");
-                    if (getProperty("devices")->getElts()->contains("dome")) getEltString("devices", "dome")->setValue("");
-                    if (getProperty("devices")->getElts()->contains("weather")) getEltString("devices", "weather")->setValue("");
-                    QString camera = mGlobalDatastore->getGridString("equipments", "camera",    "name", equipmentName);
-                    QString mount = mGlobalDatastore->getGridString("equipments", "mount",    "name", equipmentName);
-                    QString focuser = mGlobalDatastore->getGridString("equipments", "focuser",    "name", equipmentName);
-                    QString filter = mGlobalDatastore->getGridString("equipments", "filter",    "name", equipmentName);
-                    QString guidecamera = mGlobalDatastore->getGridString("equipments", "guidecamera",    "name", equipmentName);
-                    QString guidest4 = mGlobalDatastore->getGridString("equipments", "guidest4",    "name", equipmentName);
-                    QString gps = mGlobalDatastore->getGridString("equipments", "gps",    "name", equipmentName);
-                    QString dome = mGlobalDatastore->getGridString("equipments", "dome",    "name", equipmentName);
-                    QString weather = mGlobalDatastore->getGridString("equipments", "weather",    "name", equipmentName);
-                    QString hostport = mGlobalDatastore->getGridString("equipments", "host",    "name", equipmentName);
-                    if (camera != "")
-                        logInfo("Equipments: %1", {equipmentName});
-                    else
-                        logWarning("Equipments '%1' not found in GlobalDatastore", {equipmentName});
-                    if (getProperty("devices")->getElts()->contains("camera")) getEltString("devices", "camera")->setValue(camera);
-                    if (getProperty("devices")->getElts()->contains("dome")) getEltString("devices", "dome")->setValue(dome);
-                    if (getProperty("devices")->getElts()->contains("weather")) getEltString("devices", "weather")->setValue(weather);
-                    if (getProperty("devices")->getElts()->contains("mount")) getEltString("devices", "mount")->setValue(mount);
-                    if (getProperty("devices")->getElts()->contains("focuser")) getEltString("devices", "focuser")->setValue(focuser);
-                    if (getProperty("devices")->getElts()->contains("filter")) getEltString("devices", "filter")->setValue(filter);
-                    if (getProperty("devices")->getElts()->contains("guidecamera")) getEltString("devices",
-                                "guidecamera")->setValue(guidecamera);
-                    if (getProperty("devices")->getElts()->contains("guidest4")) getEltString("devices", "guidest4")->setValue(guidest4);
-                    if (getProperty("devices")->getElts()->contains("gps")) getEltString("devices", "gps")->setValue(gps);
-
-                    QString host = mGlobalDatastore->getGridString("servers", "host",    "name", hostport);
-                    int port = mGlobalDatastore->getGridInt("servers", "port", "name", hostport);
-                    if (host != "")
-                        logInfo("Servers: %1 : %2:%3", {hostport, host, port});
-                    else
-                        logWarning("Servers '%1' not found in GlobalDatastore", {hostport});
-                    getEltString("server", "host")->setValue(host);
-                    getEltInt("server", "port")->setValue(port);
-                }
-            }
-            connectIndi();
-        }
+            applyEquipmentSet(eltval["value"].toString());
 
         // Switching "devices"."camera" directly (not through "equipments"
         // above, which disconnects/reconnects INDI and gets a fresh
@@ -687,6 +615,23 @@ void IndiModule::newDevice(INDI::BaseDevice dp)
     // every connect). newProperty() below does the actual connect
     // attempt, once CONNECTION itself is the property that just arrived.
     refreshDeviceslovs();
+
+    // Startup race (confirmed with gdb, 2026-12-18): Controller::loadConf()
+    // calls applyOptic()/setFocalLengthAndDiameter() synchronously while
+    // replaying a saved configuration, from the Controller constructor -
+    // before this module's own INDI client has processed a single
+    // newDevice() callback, so that very first SCOPE_INFO push always
+    // fails ("sendModNewNumber - Unable to find <device> device.
+    // Aborting.") and nothing ever retried it afterwards. Retry on every
+    // device definition instead - retryFocalLengthAndDiameterIfReady()
+    // checks the device/property are actually there before attempting
+    // the push, so this stays a silent no-op until they are, rather than
+    // logging an error on every guess that was always going to miss.
+    // Deferred like refreshDeviceslovs() above - this runs on the INDI
+    // client thread (issue #294), not the main thread the datastore/INDI
+    // calls inside it assume.
+    invokeOnMainThread([this]() { retryFocalLengthAndDiameterIfReady(); });
+
     onNewDevice(dp);
 }
 void IndiModule::removeDevice(INDI::BaseDevice dp)
@@ -754,6 +699,15 @@ void IndiModule::newProperty(INDI::Property pProperty)
     if (mWantFilterControls && QString(pProperty.getDeviceName()) == getString("devices", "filter")
             && QString(pProperty.getName()) == "FILTER_NAME")
         refreshFilterWheelLov();
+
+    // SCOPE_INFO itself is typically defined a little after the device
+    // is (newDevice()'s own retry above can still be too early) - retry
+    // once more here, still a silent no-op unless this module's own
+    // optic/camera device are actually the ones involved and ready.
+    // Deferred to the main thread - same reasoning as newDevice()'s own
+    // retry above (issue #294).
+    if (QString(pProperty.getName()) == "SCOPE_INFO")
+        invokeOnMainThread([this]() { retryFocalLengthAndDiameterIfReady(); });
 
     onNewProperty(pProperty);
 }
@@ -2457,7 +2411,10 @@ double IndiModule::getSampling()
         logWarning("%1 - module is not defined as an imager - defaults to 1", {QString("getSampling")});
         return 1;
     }
-    return 206 * getPixelSize(getString("devices", "camera")) / (getFloat("optic", "fl") * getFloat("optic", "red"));
+    // "camera" for most imaging modules, "guidecamera" for Guider - see
+    // setFocalLengthAndDiameter()'s own comment, same role-naming issue.
+    QString role = getProperty("devices")->getElts()->contains("camera") ? "camera" : "guidecamera";
+    return 206 * getPixelSize(getString("devices", role)) / (getFloat("optic", "fl") * getFloat("optic", "red"));
 }
 
 bool IndiModule::giveMeADevice(QString name, QString label, INDI::BaseDevice::DRIVER_INTERFACE interface)
@@ -2514,7 +2471,7 @@ bool IndiModule::giveMeAnOptic()
 {
     if (getStore().contains("optic")) return false;
 
-    OST::PropertyMulti* pm = new OST::PropertyMulti("optic", "Optic", OST::ReadWrite, "Optic", "", "",
+    OST::PropertyMulti* pm = new OST::PropertyMulti("optic", "Optic", OST::ReadWrite, "Optic", "", "0",
             true,
             false);
     createProperty(pm);
@@ -2545,12 +2502,100 @@ bool IndiModule::giveMeAnOptic()
     return true;
 
 }
+// Sets this module's own "optic" property from a named GlobalDatastore
+// optic (focal length/diameter looked up by name) - factored out of
+// onExternalEvent's "optic" SV handling so Controller::loadModule() can
+// apply it once at module creation time too (ML's own optional
+// globaloptic). No-op (returns false) on a module with no "optic"
+// property, same as getEltString()'s own nullptr-safe pattern below.
+// pSilentPush: Controller::loadModule() calls this synchronously while
+// replaying a saved configuration, before this module's own INDI client
+// has processed a single newDevice()/newProperty() callback - the
+// camera is never going to be found yet, so push silently and let the
+// newDevice()/newProperty() retries (indimodule.cpp, issue confirmed with
+// gdb 2026-12-18) pick it up instead of logging a guaranteed-to-fail
+// attempt. The explicit "optic" SV handler below keeps the loud push -
+// that one runs after startup, when a failure is a real problem worth
+// flagging.
+bool IndiModule::applyOptic(const QString &pOpticName, bool pSilentPush)
+{
+    OST::ElementString *opticElt = getEltString("optic", "optic");
+    if (!opticElt) return false;
+    opticElt->setValue("", true);
+    bool found = false;
+    if (mGlobalDatastore && !pOpticName.isEmpty())
+    {
+        double focal    = mGlobalDatastore->getGridFloat("optics", "focal",    "name", pOpticName);
+        double diameter = mGlobalDatastore->getGridFloat("optics", "diameter", "name", pOpticName);
+        found = focal > 0.0;
+        if (found)
+            logInfo("Optics: %1 - focal %2 mm, diameter %3 mm", {pOpticName, focal, diameter});
+        else
+            logWarning("Optics '%1' not found in GlobalDatastore", {pOpticName});
+        getEltFloat("optic", "fl")->setValue(focal);
+        getEltFloat("optic", "diam")->setValue(diameter);
+        opticElt->setValue(pOpticName);
+    }
+    // Mandatory for simulators to work
+    if (pSilentPush)
+        retryFocalLengthAndDiameterIfReady();
+    else
+        setFocalLengthAndDiameter();
+    return found;
+}
+bool IndiModule::resolveFocalLengthAndDiameter(QString &outDevice, double &outFl, double &outDiam)
+{
+    // No "optic" property at all on a module that never calls
+    // giveMeAnOptic() (most non-imager modules) - called unconditionally
+    // from newDevice() below now, so skip quietly instead of logging a
+    // "property optic not found" warning on every single device
+    // definition for every one of those. getStore().contains() (unlike
+    // getProperty()) never logs on a miss, so this stays quiet.
+    if (!getStore().contains("optic"))
+        return false;
+    outFl = getFloat("optic", "fl");
+    outDiam = getFloat("optic", "diam");
+    // No "devices" property at all on a module that never calls
+    // giveMeADevice() (indipanel/meteo/monitor) - called unconditionally
+    // from newDevice() below now, so this has to stay safe there too.
+    if (!getStore().contains("devices"))
+        return false;
+    OST::PropertyMulti *devices = getProperty("devices");
+    // "camera" for most imaging modules, "guidecamera" for Guider (its own
+    // camera role, disambiguated from a rig's main imaging camera) -
+    // whichever this module actually has, if either.
+    QString role = devices->getElts()->contains("camera") ? "camera" : "guidecamera";
+    if (!devices->getElts()->contains(role))
+        return false; // neither role exists here (e.g. a mount/dome-only module)
+    outDevice = getString("devices", role);
+    return !outDevice.isEmpty(); // empty - no device assigned to this role yet
+}
 bool IndiModule::setFocalLengthAndDiameter()
 {
-    double fl = getFloat("optic", "fl");
-    double diam = getFloat("optic", "diam");
-    QString dev = getString("devices", "camera");
+    QString dev;
+    double fl, diam;
+    if (!resolveFocalLengthAndDiameter(dev, fl, diam))
+        return false;
     return setFocalLengthAndDiameter(dev, fl, diam);
+}
+void IndiModule::retryFocalLengthAndDiameterIfReady()
+{
+    // newDevice()/newProperty() call this on every single device/property
+    // discovered anywhere on the server, as a retry for the startup race
+    // documented on setFocalLengthAndDiameter()'s own callers below - most
+    // of those calls are for an unrelated device, or land before the one
+    // this module cares about is actually ready. Checking readiness here
+    // first keeps that silent, instead of letting setFocalLengthAndDiameter()
+    // call through to sendModNewNumber() and log an "Unable to find"/
+    // "introuvable" error on every guess that was always going to miss.
+    QString dev;
+    double fl, diam;
+    if (!resolveFocalLengthAndDiameter(dev, fl, diam))
+        return;
+    INDI::BaseDevice dp = getDevice(dev.toStdString().c_str());
+    if (!dp.isValid() || !dp.getNumber("SCOPE_INFO").isValid())
+        return; // not there yet - the next newDevice()/newProperty() retries
+    setFocalLengthAndDiameter(dev, fl, diam);
 }
 
 bool IndiModule::setFocalLengthAndDiameter(QString device, double fl, double diam)
@@ -2612,6 +2657,122 @@ bool IndiModule::giveMeAnEquipment()
     }
     return true;
 }
+// Resolves one named rig's own rows (GlobalDatastore "equipments" grid)
+// against whichever of this module's own "devices" elements actually
+// exist, and fills those - factored out of onExternalEvent's "devices".
+// "equipments" SV handling so Controller::loadModule() can apply the
+// same rig once at module creation time too (ML's own optional
+// globaldevices). A role with no matching element on this module (e.g.
+// "mount" on a module with no mount device at all) is silently skipped,
+// same "whatever this module type actually declared" reasoning as
+// applyOptic()/applyLocation() above - no per-module-type role table
+// kept in sync by hand on either side.
+bool IndiModule::applyEquipmentSet(const QString &pEquipmentName)
+{
+    disconnectIndi();
+    // Switching the whole equipment set bypasses the single-device
+    // "devices"."camera"/"mount"/"focuser" external-event blocks below
+    // (this path sets those elements internally, which doesn't replay
+    // as a fresh external event) - drop the previous set's mirrored
+    // controls here too, the same way, so they don't linger under the
+    // new equipment set forever.
+    if (mWantCameraControls && !mLastCameraDevice.isEmpty())
+    {
+        for (const QString &name : mLastCameraControlProperties)
+            deleteOstProperty(name);
+        mLastCameraControlProperties.clear();
+        mLastCameraDevice.clear();
+    }
+    if (mWantMountControls && !mLastMountDevice.isEmpty())
+    {
+        for (const QString &name : MOUNT_CONTROL_PROPERTIES)
+            deleteOstProperty(name);
+        mLastMountDevice.clear();
+    }
+    if (mWantFocuserControls && !mLastFocuserDevice.isEmpty())
+    {
+        for (const QString &name : FOCUSER_CONTROL_PROPERTIES)
+            deleteOstProperty(name);
+        mLastFocuserDevice.clear();
+    }
+    bool found = false;
+    if (mGlobalDatastore && !pEquipmentName.isEmpty())
+    {
+        if (getProperty("devices")->getElts()->contains("camera")) getEltString("devices", "camera")->setValue("");
+        if (getProperty("devices")->getElts()->contains("mount")) getEltString("devices", "mount")->setValue("");
+        if (getProperty("devices")->getElts()->contains("focuser")) getEltString("devices", "focuser")->setValue("");
+        if (getProperty("devices")->getElts()->contains("filter")) getEltString("devices", "filter")->setValue("");
+        if (getProperty("devices")->getElts()->contains("guidecamera")) getEltString("devices", "guidecamera")->setValue("");
+        if (getProperty("devices")->getElts()->contains("guidest4")) getEltString("devices", "guidest4")->setValue("");
+        if (getProperty("devices")->getElts()->contains("gps")) getEltString("devices", "gps")->setValue("");
+        if (getProperty("devices")->getElts()->contains("dome")) getEltString("devices", "dome")->setValue("");
+        if (getProperty("devices")->getElts()->contains("weather")) getEltString("devices", "weather")->setValue("");
+        if (getProperty("devices")->getElts()->contains("equipments")) getEltString("devices", "equipments")->setValue("");
+        // "equipments" is one row per device (name/device/role, issue #368
+        // follow-up) rather than one row per rig with a fixed column per
+        // role - equipmentRoleDevice() below scans the rig's own rows for
+        // the one of each role. A rig can have several devices of the
+        // same role on purpose (e.g. two cameras): there is no way to
+        // guess which one this module instance wants, so an ambiguous
+        // role is left empty and warned about instead, for the user to
+        // set directly on the module.
+        auto resolve = [&](const QString &role)
+        {
+            bool ambiguous = false;
+            QString device = equipmentRoleDevice(mGlobalDatastore, pEquipmentName, role, found, ambiguous);
+            if (ambiguous)
+                logWarning("Equipments '%1' has several '%2' devices: set it directly on this module", {pEquipmentName, role});
+            return device;
+        };
+        QString camera = resolve("camera");
+        QString mount = resolve("mount");
+        QString focuser = resolve("focuser");
+        QString filter = resolve("filter");
+        QString guidecamera = resolve("guidecamera");
+        QString guidest4 = resolve("guidest4");
+        QString gps = resolve("gps");
+        QString dome = resolve("dome");
+        QString weather = resolve("weather");
+        if (found)
+        {
+            logInfo("Equipments: %1", {pEquipmentName});
+            // This module's own record of which rig it was last applied
+            // from - read back by Controller::saveConf() (CS) via
+            // currentGlobalAssignments() below, so snapshotting the
+            // session carries the rig forward too, not just its
+            // individual devices.
+            if (getProperty("devices")->getElts()->contains("equipments")) getEltString("devices", "equipments")->setValue(pEquipmentName);
+        }
+        else
+            logWarning("Equipments '%1' not found in GlobalDatastore", {pEquipmentName});
+        if (getProperty("devices")->getElts()->contains("camera")) getEltString("devices", "camera")->setValue(camera);
+        if (getProperty("devices")->getElts()->contains("dome")) getEltString("devices", "dome")->setValue(dome);
+        if (getProperty("devices")->getElts()->contains("weather")) getEltString("devices", "weather")->setValue(weather);
+        if (getProperty("devices")->getElts()->contains("mount")) getEltString("devices", "mount")->setValue(mount);
+        if (getProperty("devices")->getElts()->contains("focuser")) getEltString("devices", "focuser")->setValue(focuser);
+        if (getProperty("devices")->getElts()->contains("filter")) getEltString("devices", "filter")->setValue(filter);
+        if (getProperty("devices")->getElts()->contains("guidecamera")) getEltString("devices", "guidecamera")->setValue(guidecamera);
+        if (getProperty("devices")->getElts()->contains("guidest4")) getEltString("devices", "guidest4")->setValue(guidest4);
+        if (getProperty("devices")->getElts()->contains("gps")) getEltString("devices", "gps")->setValue(gps);
+
+        // A rig no longer carries which INDI server to talk to (the old
+        // "host" column is dropped, deferred to its own property - see
+        // globaldatastore.json) - "server" keeps whatever this module
+        // already had (defaults to localhost:7624, libs/indimodule.json)
+        // instead of being reset here.
+    }
+    connectIndi();
+    return found;
+}
+QVariantMap IndiModule::currentGlobalAssignments()
+{
+    QVariantMap result;
+    if (getStore().contains("optic")) result["globaloptic"] = getString("optic", "optic");
+    if (getStore().contains("devices") && getProperty("devices")->getElts()->contains("equipments"))
+        result["globaldevices"] = getString("devices", "equipments");
+    if (getStore().contains("location")) result["globallocation"] = getString("location", "location");
+    return result;
+}
 bool IndiModule::giveMeALocation()
 {
     if (!getStore().contains("location"))
@@ -2647,6 +2808,25 @@ bool IndiModule::giveMeALocation()
     }
     return true;
 
+}
+// Sets this module's own "location" property from a named
+// GlobalDatastore location (lat/lon/alt looked up by name) - same
+// factoring-out reasoning as applyOptic() above, for ML's own optional
+// globallocation.
+bool IndiModule::applyLocation(const QString &pLocationName)
+{
+    OST::ElementString *locationElt = getEltString("location", "location");
+    if (!locationElt) return false;
+    locationElt->setValue("", true);
+    if (!mGlobalDatastore || pLocationName.isEmpty()) return false;
+    double lat = mGlobalDatastore->getGridFloat("locations", "lat", "name", pLocationName);
+    double lon = mGlobalDatastore->getGridFloat("locations", "lon", "name", pLocationName);
+    double alt = mGlobalDatastore->getGridFloat("locations", "alt", "name", pLocationName);
+    getEltFloat("location", "lat")->setValue(lat);
+    getEltFloat("location", "lon")->setValue(lon);
+    getEltFloat("location", "alt")->setValue(alt);
+    locationElt->setValue(pLocationName);
+    return true;
 }
 
 bool IndiModule::giveMeAnActions()

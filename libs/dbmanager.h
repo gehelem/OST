@@ -45,10 +45,9 @@ class DBManager : public Datastore
         // without needing a DBManager instance.
         static QString hashPassword(const QString &plain);
         static bool checkPassword(const QString &plain, const QString &stored);
-        bool getIndiConfiguration(const QString &pConfigName, QStringList &drivers);
-        bool getIndiConfigurations(QVariantMap &result);
-        bool saveIndiConfiguration(const QString &pConfigName, const QStringList &drivers);
-        bool deleteIndiConfiguration(const QString &pConfigName);
+        bool getConfigurationSetups(QVariantMap &result);
+        bool saveConfigurationSetup(const QString &pConfigName, const QString &pEquipment);
+        bool deleteConfigurationSetup(const QString &pConfigName);
         bool getDbModuleLibs(QVariantMap &result);
         bool setDbModuleLib(const QString &pPath, qint64 pSize, qint64 pMtime, const QString &pOstVersion,
                             const QVariantMap &pInfos);
@@ -57,6 +56,12 @@ class DBManager : public Datastore
     private:
         void CreateDatabaseStructure();
         void UpdateDatabaseStructure();
+        // Adds pColumn to pTable if it does not already exist (SQLite's own
+        // ALTER TABLE ADD COLUMN, no data loss) - the migration path for a
+        // column added to an already-existing table, since
+        // UpdateDatabaseStructure() above only ever replays CREATE TABLE
+        // IF NOT EXISTS, a no-op once the table already exists.
+        void ensureColumn(const QString &pTable, const QString &pColumn, const QString &pType);
         QString mDbPath;
         // Qt requires a QSqlDatabase connection to stay on the thread that
         // created it, or be externally synchronized. No mutex here because

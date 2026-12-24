@@ -87,8 +87,54 @@ export function statusDot(status) {
   return dot;
 }
 
+// Status dot for a health level ("ok", "busy", "warn", "error", "idle"),
+// as used by the INDI driver widgets and the equipment rig panel.
+const LEVEL_DOT_CLASS = { ok: "status-ok", busy: "status-busy", warn: "status-warn", error: "status-error", idle: "status-standby" };
+export function levelDot(level, title) {
+  return el("span", { class: "status-dot " + (LEVEL_DOT_CLASS[level] || LEVEL_DOT_CLASS.idle), title });
+}
+
 export function iconButton(name, title, onClick, opts) {
   return el("button", { class: "btn-icon" + (opts && opts.danger ? " danger" : ""), title, onclick: onClick }, [icon(name)]);
+}
+
+/**
+ * Icon button opening a small popover menu, for secondary actions that
+ * would otherwise crowd a header row. `items` is
+ * `[{ icon, label, onClick }]`; picking one closes the menu, and so do an
+ * outside click and Escape. Returns `{ node, items }`: `items[i]` is the
+ * menu row of `items[i]`, so the caller can hide/show it live
+ * (`.classList.toggle("hidden", ...)`).
+ */
+export function menuButton(iconName, title, items) {
+  const pop = el("div", { class: "menu-pop hidden", role: "menu" });
+  const btn = iconButton(iconName, title, () => setOpen(pop.classList.contains("hidden")));
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-expanded", "false");
+  const wrap = el("span", { class: "menu-wrap" }, [btn, pop]);
+
+  function onDocClick(ev) { if (!wrap.contains(ev.target)) setOpen(false); }
+  function onKey(ev) { if (ev.key === "Escape") { setOpen(false); btn.focus(); } }
+  function setOpen(open) {
+    pop.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", String(open));
+    // Listeners only while open, so a closed menu (or one whose panel
+    // was torn down) leaves nothing behind on document.
+    if (open) {
+      document.addEventListener("click", onDocClick, true);
+      document.addEventListener("keydown", onKey);
+    } else {
+      document.removeEventListener("click", onDocClick, true);
+      document.removeEventListener("keydown", onKey);
+    }
+  }
+
+  const rows = items.map((it) => el("button", {
+    class: "menu-item", role: "menuitem",
+    onclick: () => { setOpen(false); it.onClick(); },
+  }, [it.icon ? icon(it.icon, { small: true }) : null, it.label]));
+  for (const r of rows) pop.appendChild(r);
+  return { node: wrap, items: rows };
 }
 
 // Icon per module type, keyed by `infos.template` — the module's own

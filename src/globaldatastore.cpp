@@ -46,13 +46,18 @@ void GlobalDatastore::onExternalEvent(OST::ExtEvent event)
     }
 
     // After any grid modification, keep managed LOVs in sync
-    if (event.ev == OST::ExtEvType::GC || event.ev == OST::ExtEvType::GU ||
+    bool gridMutated = event.ev == OST::ExtEvType::GC || event.ev == OST::ExtEvType::GU ||
             event.ev == OST::ExtEvType::GD || event.ev == OST::ExtEvType::GH ||
-            event.ev == OST::ExtEvType::GB || event.ev == OST::ExtEvType::GR || event.ev == OST::ExtEvType::I4)
-    {
-        if (mManagedLovs.contains(event.prpkey))
-            rebuildLov(event.prpkey);
-    }
+            event.ev == OST::ExtEvType::GB || event.ev == OST::ExtEvType::GR || event.ev == OST::ExtEvType::I4;
+    if (gridMutated && mManagedLovs.contains(event.prpkey))
+        rebuildLov(event.prpkey);
+
+    // Unlike "equipments" (saved from the frontend after every edit,
+    // equipmentrigs.js), optics/locations only had the Optics/locations
+    // tab's own manual Save button - an edit left unsaved was silently
+    // lost on the next server restart. Persist right away instead.
+    if (gridMutated && (event.prpkey == "optics" || event.prpkey == "locations"))
+        saveProfile(getCurrentProfile());
 
     /* retrieve current location from GPS if available */
     if (event.ev == OST::ExtEvType::I3)

@@ -55,7 +55,7 @@ A named list, declared in the `globallov` section of the **same** JSON file, sha
 }
 ```
 
-A list maintained by the controller itself, shared by **all** modules on the server. Some existing controller lists: `availableconfs` (available configurations), `indiconfigurations`, `optics`, `servers`, `equipments`, `locations`, and two families generated dynamically for each loaded module — `loadedModules-<type>` and `loadedFamilies-<family>` (see [Master/slave relationship]({{% relref "master-slave.en.md" %}})).
+A list maintained by the controller itself, shared by **all** modules on the server. Some existing controller lists: `availableconfs` (available configurations), `optics`, `servers`, `equipments`, `locations`, and two families generated dynamically for each loaded module — `loadedModules-<type>` and `loadedFamilies-<family>` (see [Master/slave relationship]({{% relref "master-slave.en.md" %}})).
 
 `listOfValuesIsExternal: true` is what switches the scope from "module" to "controller" — without it, `listOfValues` would look for a list of the same name in the module's `globallov`, not in the controller.
 

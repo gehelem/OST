@@ -47,6 +47,28 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         virtual void onNewProperty    (INDI::Property property) ;
         virtual void onRemoveProperty (INDI::Property property) ;
         virtual void onUpdateProperty (INDI::Property property) ;
+        // Named-lookup appliers behind the "optic"/"location"/
+        // "devices"."equipments" SV cascades (onExternalEvent) - factored
+        // out, and public (unlike giveMeA*() above), so
+        // Controller::loadModule() can apply the same named optic/
+        // location/equipment rig once at module creation time too (ML's
+        // own optional globaloptic/globallocation/globaldevices), without
+        // duplicating the GlobalDatastore lookup. No-ops (returns false)
+        // on a module with no matching property/elements, same as
+        // picking one from a panel that does not have it would - never
+        // required.
+        bool applyOptic(const QString &pOpticName, bool pSilentPush = false);
+        bool applyLocation(const QString &pLocationName);
+        bool applyEquipmentSet(const QString &pEquipmentName);
+        // The read side of the three above - this module's own currently
+        // assigned named optic/equipment rig/location, if it has the
+        // matching property at all ("globaloptic"/"globaldevices"/
+        // "globallocation" keys, empty/absent otherwise). Controller::
+        // saveConf() (CS) uses this to carry them into the stored
+        // configuration, the same way ML's own globaloptic/globaldevices/
+        // globallocation would have set them, rather than silently
+        // wiping them out on the next loadConf().
+        QVariantMap currentGlobalAssignments();
     public slots:
         void connectIndiTimer(void);
         void OnAfterIndiConnectIndiTimer(void);
@@ -427,6 +449,21 @@ class IndiModule : public Basemodule, public INDI::BaseClient
         QMap<int, QString> filterWheelLov();
         bool setFocalLengthAndDiameter();
         bool setFocalLengthAndDiameter(QString device, double fl, double diam);
+
+    private:
+        // Resolves this module's own optic/camera device+fl/diam with no
+        // logging on a miss, unlike getProperty()/getFloat() - shared by
+        // setFocalLengthAndDiameter() itself and by the startup retry
+        // below, which needs to probe silently rather than fail loudly on
+        // every attempt before the device is actually ready.
+        bool resolveFocalLengthAndDiameter(QString &outDevice, double &outFl, double &outDiam);
+        // newDevice()/newProperty() call this instead of
+        // setFocalLengthAndDiameter() directly: only pushes once the INDI
+        // device and its SCOPE_INFO property are both confirmed present,
+        // so the normal startup replay (device/property discovered a few
+        // events apart) never hits sendModNewNumber()'s own error logging
+        // on a guess that was always going to fail.
+        void retryFocalLengthAndDiameterIfReady();
 
     protected:
         // Not private like the rest of this libindi-level override block

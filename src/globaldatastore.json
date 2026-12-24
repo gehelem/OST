@@ -53,83 +53,26 @@
                 "order":"00",
                 "autoupdate":true
             },
-            "host": {
+            "device": {
                 "type": "string",
-                "label": "Indi server",
+                "label": "Device",
                 "order":"10",
-                "listOfValues":"servers",
+                "hint":"An INDI device name, or a driver binary when role is \"driver\"",
+                "autoupdate":true
+            },
+            "role": {
+                "type": "string",
+                "label": "Role",
+                "order":"20",
+                "listOfValues":"equipmentroles",
                 "listOfValuesIsExternal":true,
                 "autoupdate":true
-            },
-            "camera": {
-                "type": "string",
-                "label": "Camera",
-                "order":"20",
-                "listOfValues":"DRIVER_INTERFACE-CCD_INTERFACE",
-                "autoupdate":true
-            },
-            "mount": {
-                "type": "string",
-                "label": "Mount",
-                "order":"30",
-                "listOfValues":"DRIVER_INTERFACE-TELESCOPE_INTERFACE",
-                "autoupdate":true
-            },
-            "focuser": {
-                "type": "string",
-                "label": "Focuser",
-                "order":"40",
-                "listOfValues":"DRIVER_INTERFACE-FOCUSER_INTERFACE",
-                "autoupdate":true
-            },
-            "filter": {
-                "type": "string",
-                "label": "Filter wheel",
-                "order":"50",
-                "listOfValues":"DRIVER_INTERFACE-FILTER_INTERFACE",
-                "autoupdate":true
-            },
-            "guidecamera": {
-                "type": "string",
-                "label": "Guide camera",
-                "order":"60",
-                "listOfValues":"DRIVER_INTERFACE-CCD_INTERFACE",
-                "autoupdate":true
-            },
-            "guidest4": {
-                "type": "string",
-                "label": "Guide through",
-                "order":"70",
-                "listOfValues":"DRIVER_INTERFACE-GUIDER_INTERFACE",
-                "autoupdate":true
-            },
-            "gps": {
-                "type": "string",
-                "label": "GPS",
-                "order":"80",
-                "listOfValues":"DRIVER_INTERFACE-GPS_INTERFACE",
-                "autoupdate":true
-            },
-            "dome": {
-                "type": "string",
-                "label": "Dome",
-                "order":"90",
-                "listOfValues":"DRIVER_INTERFACE-DOME_INTERFACE",
-                "autoupdate":true
-            },
-            "weather": {
-                "type": "string",
-                "label": "Weather",
-                "order":"95",
-                "listOfValues":"DRIVER_INTERFACE-WEATHER_INTERFACE",
-                "autoupdate":true
             }
-
         }
     },
     "locations": {
         "level1": "Location",
-        "order": "",
+        "order": "0",
         "level2": "",
         "permission": 2,
         "hasprofile": true,

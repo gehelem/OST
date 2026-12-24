@@ -19,9 +19,11 @@ Le contrôleur est le composant du serveur qui charge les modules et pilote le s
 | `libraries` | Bibliothèques de modules disponibles, un objet de métadonnées par bibliothèque — les clés sont **préfixées par `libost`** (`libostfocus`, `libostdummy`...) ; retirer ce préfixe avant de le passer à [`ML`]({{% relref "client-messages.fr.md" %}}#ml). Relues par [`MR`]({{% relref "client-messages.fr.md" %}}#mr) |
 | `profiles` | Profils disponibles : objet `nom de bibliothèque transformé → liste de noms de profils` — voir la convention de clé ci-dessous |
 | `indiserver` | `"N"` si le serveur INDI embarqué est désactivé (`--indiserver`) ; sinon `"U"` une fois son démarrage confirmé, `"D"` une fois qu'il ne l'est plus (échec au démarrage, plantage, ou arrêt) |
-| `indidrivers` | Catalogue des drivers INDI installés : liste de `{binary, family, label, mdpd}` |
-| `indiactivedrivers` | Drivers INDI actuellement lancés |
-| `indiconfigurations` | Configurations de drivers INDI sauvegardées : objet `nom de configuration → liste de libellés de drivers` |
+| `indidrivers` | Catalogue des drivers INDI déclarés dans les fichiers XML d'INDI : liste de `{binary, family, label, mdpd, manufacturer, version, installed}` — voir [Serveur INDI et drivers](#indi-server-and-drivers) |
+| `indiactivedrivers` | Périphériques INDI présents, un élément par périphérique : liste de `{binary, family, label, name, onBus, connection, interfaces, driverExec, driverVersion, message, messageTime}` |
+| `indidriverstatus` | État de chaque process de driver INDI, un élément par binaire de driver — voir [État des drivers](#indi-driver-status) |
+| `activeequipment` | Équipement démarré avec `YE` : `{name, drivers, devices, unresolved, startedAt}` — voir [Équipements](#equipment-rigs) |
+| `configurationsetups` | Setups de configuration sauvegardés : objet `nom de configuration → {equipment, optic, guideoptic}` — voir [Setups de configuration](#configuration-setups) |
 | `serialdevices` | Périphériques USB-série actuellement connectés, pour appairage manuel de driver — voir [Détection automatique du matériel](#hardware-auto-detect) plus bas |
 | `systemwatcher` | Charge du serveur, voir plus bas |
 | `files`, `folders` | Copie de `d.files.files` et `d.files.folders`, voir [Système de fichiers](#fichiers) |
@@ -88,29 +90,180 @@ Une **configuration** est un ensemble nommé de modules (bibliothèque, libellé
 | Charger une configuration | [`CL`]({{% relref "client-messages.fr.md" %}}#cl) | Charge tous les modules de la configuration |
 | Sauvegarder la configuration courante | [`CS`]({{% relref "client-messages.fr.md" %}}#cs) | Sous le nom donné |
 | Supprimer une configuration sauvegardée | [`CD`]({{% relref "client-messages.fr.md" %}}#cd) | Par nom - ne touche pas à ce qui est actuellement chargé |
+| Créer une configuration sauvegardée vide | [`CE`]({{% relref "client-messages.fr.md" %}}#ce) | Setup obligatoire - sans module, contrairement à `CS` |
+| Ajouter/mettre à jour un module d'une configuration sauvegardée | [`CA`]({{% relref "client-messages.fr.md" %}}#ca) | Modifie directement l'enregistrement sauvegardé, pas la session en cours |
+| Retirer un module d'une configuration sauvegardée | [`CK`]({{% relref "client-messages.fr.md" %}}#ck) | Par label - idem, modifie directement l'enregistrement sauvegardé |
+| Mettre à jour le setup d'une configuration sauvegardée | [`CU`]({{% relref "client-messages.fr.md" %}}#cu) | Équipement/optiques seulement, pas la liste de modules |
 | Charger un module | [`ML`]({{% relref "client-messages.fr.md" %}}#ml) | Bibliothèque, libellé, profil optionnel |
 | Décharger un module | [`MK`]({{% relref "client-messages.fr.md" %}}#mk) | Par nom de module |
 
 Les modules effectivement chargés sont ceux du dump (`d.m`) ; ils apparaissent et disparaissent par [`aa`]({{% relref "server-messages.fr.md" %}}#aa) et [`dm`]({{% relref "server-messages.fr.md" %}}#dm). La configuration ne contient **jamais** `GlobalDatastore` (voir ci-dessous), qui est toujours présent.
 
-{{% notice style="warning" title="Une configuration inclut silencieusement les drivers INDI actifs" %}}
-`CS` sauvegarde aussi les drivers INDI actuellement lancés en plus de la liste des modules, et `CL` les relance — mais c'est invisible dans `controllerdata.availableconfs`, dont la forme ne décrit que les modules (`{modulelabel, moduletype, profilename}`), jamais les drivers. Un client qui construit un éditeur de configuration se limitant à la liste des modules ne montre pas tout ce qui se passera réellement au `CL`.
+{{% notice style="note" title="Une configuration démarre son équipement, pas une liste de drivers figée" %}}
+`CL` démarre les drivers INDI dont a besoin l'équipement de la configuration, de la même façon que [`YE`]({{% relref "client-messages.fr.md" %}}#indi) — voir [Setups de configuration](#configuration-setups). Il n'y a plus d'instantané figé de drivers à maintenir en phase avec la liste des modules.
 {{% /notice %}}
 
 {{% notice style="note" title="Supprimer une configuration sauvegardée" %}}
-[`CD`]({{% relref "client-messages.fr.md" %}}#cd) supprime une configuration sauvegardée (et son éventuel jeu de drivers INDI sauvegardé) de la base — sans toucher à ce qui est actuellement chargé/en cours d'exécution, seul l'enregistrement sauvegardé disparaît. Une configuration dont un client ne veut plus resterait sinon indéfiniment dans `controllerdata.availableconfs` (avant `CD`, elle ne pouvait être qu'écrasée sous le même nom par un autre `CS`).
+[`CD`]({{% relref "client-messages.fr.md" %}}#cd) supprime une configuration sauvegardée (et son éventuel setup) de la base — sans toucher à ce qui est actuellement chargé/en cours d'exécution, seul l'enregistrement sauvegardé disparaît. Une configuration dont un client ne veut plus resterait sinon indéfiniment dans `controllerdata.availableconfs` (avant `CD`, elle ne pouvait être qu'écrasée sous le même nom par un autre `CS`).
 {{% /notice %}}
+
+{{% notice style="note" title="Éditer une configuration sauvegardée sans la charger" %}}
+[`CE`]({{% relref "client-messages.fr.md" %}}#ce), [`CA`]({{% relref "client-messages.fr.md" %}}#ca), [`CK`]({{% relref "client-messages.fr.md" %}}#ck) et [`CU`]({{% relref "client-messages.fr.md" %}}#cu) construisent ou modifient directement en base la liste de modules ou le setup d'une configuration sauvegardée, indépendamment de `controllerdata.currentconf` et de ce qui est chargé en ce moment. `CS`/`CL` restent les seules commandes à toucher la session en cours - ces quatre-là ne démarrent, ne tuent et ne reconfigurent jamais un module en cours d'exécution, elles ne changent que ce que `CL` chargera plus tard.
+{{% /notice %}}
+
+### Setups de configuration (`configurationsetups`) {#configuration-setups}
+
+Une configuration peut avoir un setup : l'équipement (une ligne de la grille `equipments` de GlobalDatastore), l'optique principale et l'optique de guidage (lignes de la grille `optics`) utilisées avec elle, par nom. Le serveur le garde dans la table `CONFIGURATIONSETUPS`, indexée par nom de configuration. Un équipement ne contient pas d'optique, car le même équipement sert avec plusieurs tubes : l'association appartient à la configuration.
+
+`CS` sauvegarde le setup quand son champ optionnel `setup` a un `equipment` non vide ; sans lui, le setup sauvegardé sous ce nom est conservé. [`CU`]({{% relref "client-messages.fr.md" %}}#cu) le met à jour seul, sans sauvegarder la liste de modules de la session en cours. `CD` le supprime. Les configurations sauvegardées avant n'ont pas de setup.
+
+```json
+"configurationsetups": {
+  "Sim": { "equipment": "Sim rig", "optic": "Newton 200", "guideoptic": "Guide 50" }
+}
+```
+
+`CL` lit le setup de la configuration et démarre son équipement de la même façon que le ferait [`YE`]({{% relref "client-messages.fr.md" %}}#indi) (voir [Équipements](#equipment-rigs)) — une configuration sans équipement défini ne démarre aucun driver, et le serveur journalise un avertissement. Le setup ne change pas l'optique des modules chargés : cette partie reste purement descriptive, pour l'assistant de configuration du client web et le panneau des configurations.
 
 ### Serveur INDI et drivers {#indi-server-and-drivers}
 
-Sauf si `controllerdata.indiserver` vaut `"N"`, le serveur pilote une instance INDI embarquée. Les commandes [`YA`/`YZ`/`YL`/`YR`/`YS`]({{% relref "client-messages.fr.md" %}}#indi) la démarrent, l'arrêtent et gèrent les drivers ; `controllerdata.indidrivers` donne le catalogue disponible et `controllerdata.indiactivedrivers` ce qui tourne. `binary` est la valeur à passer comme `driver` dans `YL`, `YR` et `YS`.
+Sauf si `controllerdata.indiserver` vaut `"N"`, le serveur pilote une instance INDI embarquée. Les commandes [`YA`/`YZ`/`YL`/`YR`/`YS`]({{% relref "client-messages.fr.md" %}}#indi) la démarrent, l'arrêtent et gèrent les drivers ; `controllerdata.indidrivers` donne le catalogue disponible et `controllerdata.indiactivedrivers` ce qui tourne. `binary` est la valeur à passer comme `driver` dans `YL`, `YR` et `YS`. `controllerdata.indidriverstatus` indique si chaque process de driver tourne réellement.
 
-`controllerdata.indidrivers` et `controllerdata.indiactivedrivers` sont tous deux des listes d'objets `{binary, family, label}` (`indidrivers` a en plus `mdpd`, voir le tableau ci-dessus).
+`controllerdata.indidrivers` est le catalogue, lu dans les fichiers XML d'INDI. Un élément par driver :
 
-Tout un ensemble de drivers sauvegardé peut être démarré d'un coup avec [`YK`]({{% relref "client-messages.fr.md" %}}#indi), par son nom, depuis `controllerdata.indiconfigurations` — sauvegardé par `CS` en même temps qu'une configuration de modules (voir l'avertissement ci-dessus), mais chargeable seul, indépendamment de `CL`.
+| Champ (`indidrivers[]`) | Signification |
+|---|---|
+| `label` | Nom du driver dans le catalogue, pour l'affichage |
+| `binary` | Exécutable du driver, la valeur à passer comme `driver` dans `YL`, `YR` et `YS` |
+| `family` | Groupe de périphériques INDI (`CCDs`, `Telescopes`, `Focusers`, `Filter Wheels`...) ; sert à regrouper les drivers par type de périphérique |
+| `mdpd` | `true` si un seul process de ce binaire peut enregistrer plusieurs périphériques (« multiple devices per driver ») |
+| `manufacturer` | Attribut `manufacturer` du driver dans le fichier XML, `""` si absent |
+| `version` | Version du driver déclarée dans le fichier XML, `""` si absente |
+| `installed` | `true` si le binaire est trouvé dans le `PATH` ou dans le dossier d'`indiserver`. Un élément à `false` est déclaré dans le XML mais ne peut pas être lancé |
 
-{{% notice style="warning" title="YA/YZ/YL/YR/YS/YK n'ont pas d'accusé de réception dédié" %}}
-Aucune de ces commandes ne déclenche de message de confirmation propre. Le succès ou l'échec doit être déduit indirectement : `YL`/`YR`/`YS`/`YK` sont suivis d'une mise à jour `uc` de `indiactivedrivers` reflétant le changement demandé (mais cela confirme seulement que le serveur l'a *tenté*, pas que le driver INDI sous-jacent a réellement démarré), tandis que `YA`/`YZ` ne produisent aucun `uc` — seulement des messages `l` (log), destinés à un humain, pas à être analysés par un client. `controllerdata.indiserver` suit bien en direct l'état réel (en service/arrêté) du serveur embarqué (voir le tableau ci-dessus), mais c'est un effet de bord de `YA`/`YZ`/un plantage, pas un accusé de réception direct de la commande qui l'a causé.
+`controllerdata.indiactivedrivers` a un élément par périphérique présent sur le bus INDI :
+
+| Champ (`indiactivedrivers[]`) | Signification |
+|---|---|
+| `name` | Nom réel du périphérique sur le bus ; vaut `label` tant que le périphérique n'est pas enregistré. Un binaire mdpd peut enregistrer plusieurs périphériques, donc `name` et `label` peuvent différer |
+| `label` | Nom dans le catalogue du driver lancé |
+| `binary` | Exécutable du driver. Pour un périphérique qu'OST n'a pas lancé, rempli depuis `driverExec` dès qu'il est connu |
+| `family` | Groupe de périphériques INDI, tiré de l'élément du catalogue pour `binary` |
+| `onBus` | `true` dès que le périphérique est enregistré sur le bus. `false` pour l'entrée publiée quand OST démarre un driver : son `name` est alors le label du catalogue, souvent différent du vrai nom du périphérique. Ne choisissez ni n'enregistrez un nom de périphérique venant d'une entrée avec `onBus: false` |
+| `connection` | `connected`, `connecting`, `disconnected`, `error` ou `unknown`, voir le tableau suivant |
+| `interfaces` | Types de périphérique annoncés par le driver. Décodés depuis le masque de bits `DRIVER_INFO.DRIVER_INTERFACE` avec une table de noms fixe, dans l'ordre des bits : `telescope`, `ccd`, `guider`, `focuser`, `filter`, `dome`, `gps`, `weather`, `ao`, `dustcap`, `lightbox`, `detector`, `rotator`, `spectrograph`, `correlator`, `aux`, `output`, `input`, `power`, `imu`, `pac`. Les bits inconnus sont ignorés. `[]` tant que non connu |
+| `driverExec` | Exécutable qui possède le périphérique (`DRIVER_INFO.DRIVER_EXEC`), `""` tant que non connu |
+| `driverVersion` | Version du driver annoncée par le périphérique (`DRIVER_INFO.DRIVER_VERSION`), `""` tant que non connue |
+| `message` | Dernier message envoyé par le périphérique, sans espaces autour, environ 200 caractères max, `""` si aucun |
+| `messageTime` | Heure de `message`, ISO 8601 UTC, `""` si aucun |
+
+`connection` vient de la propriété switch `CONNECTION` du périphérique :
+
+| `connection` | Propriété `CONNECTION` |
+|---|---|
+| `connected` | `CONNECT` à On, état Ok ou Idle |
+| `connecting` | État Busy |
+| `error` | État Alert |
+| `disconnected` | `CONNECT` à Off |
+| `unknown` | Propriété pas encore reçue |
+
+Un serveur plus ancien n'envoie pas les nouveaux champs. Un client doit accepter des éléments sans ces champs et les traiter comme inconnus.
+
+{{% notice style="warning" title="YA/YZ/YL/YR/YS n'ont pas d'accusé de réception dédié" %}}
+Aucune de ces commandes n'envoie de message de confirmation propre. Pour les drivers, lire [`indidriverstatus`](#indi-driver-status) : après `YL`/`YR` le driver passe à `starting`, puis à `running` quand son périphérique s'enregistre, à `nodevice` si le process tourne mais ne trouve pas de matériel, ou à `exited` si le process s'arrête. Après `YS` l'élément quitte la liste une fois le process et ses périphériques disparus. `indiactivedrivers[].connection` indique ensuite si chaque périphérique est connecté. `YA`/`YZ` ne produisent aucun `uc` propre, seulement des messages `l` (log) destinés à un humain ; lire plutôt `controllerdata.indiserver`, qui suit en direct l'état en service/arrêté du serveur embarqué (plantage compris).
+{{% /notice %}}
+
+### État des drivers (`indidriverstatus`) {#indi-driver-status}
+
+`controllerdata.indidriverstatus` indique, pour chaque binaire de driver, si le process du driver tourne et a trouvé son matériel. Le serveur le construit à partir de trois sources : les process OS locaux (même scan que `indiosprocesses`), les drivers qu'OST a reçu l'ordre de lancer, et les périphériques présents dans `indiactivedrivers`. Un binaire est listé si au moins une de ces conditions est vraie : un process local le fait tourner, OST l'a lancé (`YL`, `YR`, `CL`, `YX`, `YW`, `YE`, voir `requested`) et ne l'a pas arrêté depuis (`YS`, `YF`, `YZ`), ou un périphérique présent lui appartient.
+
+```json
+"indidriverstatus": [
+  {
+    "binary": "indi_simulator_ccd",
+    "label": "CCD Simulator",
+    "family": "CCDs",
+    "state": "running",
+    "pids": [12345],
+    "devices": ["CCD Simulator"],
+    "requested": true,
+    "startedAt": "2026-12-10T12:00:00Z"
+  }
+]
+```
+
+| Champ (`indidriverstatus[]`) | Signification |
+|---|---|
+| `binary` | Exécutable du driver, la valeur à passer comme `driver` dans `YL`, `YR` et `YS` |
+| `label` | Premier label du catalogue pour ce binaire, sinon le premier nom de périphérique, sinon `binary` |
+| `family` | Première famille du catalogue pour ce binaire, `""` s'il n'est pas dans le catalogue |
+| `state` | État du driver, voir le tableau suivant |
+| `pids` | PID des process OS locaux qui font tourner ce binaire ; `[]` si aucun |
+| `devices` | Noms de tous les éléments de `indiactivedrivers` de ce binaire (`indiactivedrivers[].name`), présents sur le bus ou pas encore. Peut être non vide dans tout état, par exemple `starting`, `nodevice` ou `duplicate` |
+| `requested` | `true` si OST a reçu l'ordre de lancer ce driver (`YL`, `YR`, `CL`, `YX`, `YW`, `YE`) et n'a reçu aucun `YS`/`YF`/`YZ` depuis. Un `YL` sur un driver qui tourne déjà le met aussi à vrai |
+| `startedAt` | Heure de la demande de lancement, ISO 8601 UTC, `""` si `requested` est faux. Un `YL` sur un driver qui tourne déjà garde la valeur existante |
+
+La première règle qui correspond donne l'état :
+
+| `state` | Règle | Signification |
+|---|---|---|
+| `duplicate` | Plus d'un process local fait tourner ce binaire | Process dupliqués ; tuer ceux en trop avec `YT` |
+| `running` | Au moins un de ses périphériques est enregistré sur le bus | Le driver tourne et expose son ou ses périphériques |
+| `starting` | Lancé il y a moins de 30 s, pas `running` depuis cette demande, aucun périphérique sur le bus | Attendre |
+| `nodevice` | Un process local tourne, aucun périphérique sur le bus | Le driver tourne mais n'a pas trouvé de matériel (débranché, mauvais port, droits) |
+| `exited` | Lancé, aucun process, aucun périphérique sur le bus | Le driver s'est arrêté sans `YS` (plantage, bibliothèque manquante, erreur matérielle) |
+| `nodevice` | Tout autre cas : non lancé, aucun process, un périphérique listé dans `indiactivedrivers` mais absent du bus | Périphérique connu mais absent du bus |
+
+Un périphérique de `indiactivedrivers` qui n'est pas encore enregistré sur le bus ne compte pas pour `running`. Une fois qu'un driver lancé a atteint `running`, il ne revient jamais à `starting`, même dans sa fenêtre de 30 s : si ses périphériques quittent le bus, il passe à `nodevice` ou `exited`. Ceci est remis à zéro par `YS`, `YR`, `YZ`, ou un lancement qui démarre vraiment un nouveau process. Quand un driver lancé s'arrête, ses périphériques sont retirés de `indiactivedrivers`, donc `devices` vaut `[]` pour un élément `exited`.
+
+La liste est triée par `family`, puis par `label`. Le serveur la recalcule à chaque tick du `systemwatcher`, quand un périphérique s'enregistre sur le bus ou le quitte, quand la liste des périphériques de `indiactivedrivers` change (une mise à jour de `connection`, `interfaces`, `driverExec`, `driverVersion` ou `message` seule ne la déclenche pas), toutes les 2 s tant qu'au moins un driver est `requested`, quand un driver est lancé, arrêté ou rechargé, quand la connexion au bus INDI est perdue et quand le serveur INDI est arrêté. Il n'envoie un `uc` que si la liste diffère de la dernière envoyée.
+
+Quand un driver lancé passe à `exited`, le serveur écrit un avertissement une seule fois dans le log. Un client traite cet état avec les commandes existantes, aucune nouvelle commande n'est nécessaire :
+
+- `YL` avec ce `binary` relance le driver ;
+- `YS` avec ce `binary` retire l'élément : il remet `requested` à faux, et comme il ne reste ni process ni périphérique, l'élément quitte la liste.
+
+L'arrêt du serveur INDI (`YZ`) remet tous les `requested` à faux. La perte de la connexion au bus INDI ne les change pas.
+
+Un serveur plus ancien n'envoie pas cette clé. Un client peut alors construire un élément `running` par `binary` à partir de `indiactivedrivers`.
+
+### Équipements (`activeequipment`) {#equipment-rigs}
+
+Un équipement est un groupe de lignes de la grille `equipments` de GlobalDatastore partageant le même `name` : une ligne par périphérique, chacune avec un `device` (un nom de périphérique INDI, ou un binaire de driver quand `role` vaut `driver`) et un `role` (`camera`, `mount`, `focuser`, `filter`, `guidecamera`, `guidest4`, `gps`, `dome`, `weather`, ou `driver` pour un binaire de driver en plus, non lié à un périphérique). Deux lignes peuvent partager le même rôle - par ex. deux caméras sur le même équipement, chacune sur son propre tube. Un équipement ne contient pas d'optique : une configuration associe un équipement à ses optiques (voir [Setups de configuration](#configuration-setups)).
+
+[`YE`]({{% relref "client-messages.fr.md" %}}#indi) démarre un équipement par son nom. Le serveur :
+
+1. trouve le binaire du driver de chaque ligne : pour une ligne `driver`, son `device` est déjà le binaire ; pour toute autre ligne, le binaire du périphérique en ligne, son `DRIVER_EXEC`, le binaire utilisé par ce périphérique la dernière fois qu'il était en ligne (le serveur garde nom de périphérique → binaire dans sa base, à partir de `DRIVER_EXEC`), l'entrée du catalogue dont le label correspond au nom du périphérique (même règle que pour les drivers mdpd), puis le seul binaire du catalogue du type du rôle dont le fabricant commence le nom du périphérique (ex. « ToupTek ATR2600C » → `indi_toupcam_ccd`, label du catalogue « Toupcam ») ;
+2. démarre le serveur INDI embarqué s'il ne tourne pas (pas quand `indiserver` vaut `"N"`) ;
+3. démarre les drivers. Tant qu'un driver mdpd n'a pas encore enregistré son périphérique, les drivers mdpd suivants attendent ; les autres drivers démarrent tout de suite ;
+4. connecte chaque périphérique de l'équipement quand il s'enregistre, et connecte les périphériques déjà sur le bus qui ne sont pas connectés.
+
+Un seul équipement est démarré à la fois. À chaque `YE`, les drivers de l'équipement démarré dont la nouvelle liste n'a pas besoin sont libérés, aussi quand le même équipement est redémarré après une modification de sa ligne. [`YF`]({{% relref "client-messages.fr.md" %}}#indi) libère les drivers d'un équipement ; pour un équipement qui n'est pas celui démarré, les drivers utilisés par l'équipement démarré sont gardés. Libérer un driver l'arrête, ou déconnecte ses périphériques quand `indiserver` vaut `"N"`. `YZ` efface aussi l'équipement démarré.
+
+Un nom de périphérique sans driver trouvé (le périphérique n'est pas sur le bus et son nom ne correspond à aucun label du catalogue, ce qui arrive avec certains drivers mdpd) est listé dans `unresolved` et journalisé comme avertissement. Ajoutez son binaire de driver dans sa propre ligne avec le rôle `driver` pour corriger.
+
+```json
+"activeequipment": {
+  "name": "Sim rig",
+  "drivers": ["indi_simulator_ccd", "indi_simulator_telescope"],
+  "devices": ["CCD Simulator", "Telescope Simulator"],
+  "unresolved": [],
+  "startedAt": "2026-12-10T12:00:00Z"
+}
+```
+
+| Champ (`activeequipment`) | Signification |
+|---|---|
+| `name` | Nom de l'équipement démarré, `""` si aucun |
+| `drivers` | Binaires des drivers démarrés pour l'équipement |
+| `devices` | Noms des périphériques de l'équipement (chaque nom une fois) |
+| `unresolved` | Noms de périphériques sans driver trouvé |
+| `startedAt` | Heure du `YE`, ISO 8601 UTC, `""` si aucun équipement n'est démarré |
+
+`YE` et `YF` n'envoient pas d'accusé de réception : lisez `activeequipment` pour l'équipement, `indidriverstatus` pour les drivers et `indiactivedrivers[].connection` pour les périphériques. `CL` et `YX` utilisent la même file de démarrage : seuls les drivers mdpd s'attendent entre eux, les autres démarrent tout de suite. L'assistant de configuration ajoute une ligne `driver` pour les drivers des périphériques qui y ont été choisis (rotateurs, caches et autres accessoires compris), pour que `YE` les lance même avant que leurs périphériques soient sur le bus.
+
+{{% notice style="warning" title="Les modifications de grille ne sont gardées qu'après une sauvegarde du profil" %}}
+Les grilles `equipments`, `optics` et `locations` font partie du profil de GlobalDatastore. `GC`, `GU` et `GD` ne changent que la mémoire du serveur. Envoyez `PS` sur GlobalDatastore (profil `default`) pour garder la modification après un redémarrage. Le panneau des équipements et l'assistant de configuration du client web l'envoient après leurs propres modifications.
 {{% /notice %}}
 
 ### Détection automatique du matériel {#hardware-auto-detect}
@@ -137,7 +290,7 @@ Une fois que le driver démarré par `YW` enregistre son périphérique sur le b
 
 `controllerdata.systemwatcher.indiosprocesses` (voir [`systemwatcher`](#systemwatcher-server-load) plus haut) est un inventaire brut, au niveau OS, de chaque process `indiserver`/`indi_*` réellement en cours, rafraîchi à chaque tick du `systemwatcher` quel que soit `controllerdata.indiserver`. Il vient en complément de `indiactivedrivers`, pas à sa place : `indiactivedrivers` est au niveau du bus, un élément par **nom** de périphérique distinct, donc incapable de distinguer deux process OS dupliqués exposant le même périphérique — `indiosprocesses` le peut, puisqu'il liste des triplets bruts `pid`/`ppid`/`binary`.
 
-[`YT`]({{% relref "client-messages.fr.md" %}}#indi) tue l'un de ces process par PID. Elle est volontairement disponible quelle que soit la valeur de `controllerdata.indiserver`, que le process tué soit ou non celui que le serveur a lui-même démarré ou récupéré — voir l'avertissement sur `YT` dans Messages Client → Serveur pour la re-vérification du PID côté serveur. Un kill réussi déclenche une resynchronisation immédiate de `indiactivedrivers`, en plus de celle qui se produit déjà à chaque tick, et si le process tué était l'`indiserver` suivi par le serveur, `controllerdata.indiserver` repasse immédiatement à `"D"`.
+[`YT`]({{% relref "client-messages.fr.md" %}}#indi) tue l'un de ces process par PID. Elle est volontairement disponible quelle que soit la valeur de `controllerdata.indiserver`, que le process tué soit ou non celui que le serveur a lui-même démarré ou récupéré — voir l'avertissement sur `YT` dans Messages Client → Serveur pour la re-vérification du PID côté serveur. Un kill ne demande pas de resynchronisation explicite : quand un process de driver meurt, `indiserver` signale ses périphériques comme disparus, et `indiactivedrivers` et `indidriverstatus` sont mis à jour à partir de là. Si le process tué était l'`indiserver` suivi par le serveur, `controllerdata.indiserver` repasse immédiatement à `"D"`.
 
 ## Le module `GlobalDatastore` {#globaldatastore}
 
@@ -146,7 +299,7 @@ Une fois que le driver démarré par `YW` enregistre son périphérique sur le b
 - il est créé par le serveur **avant tous les autres modules** et **toujours présent** : `MK` sur lui est refusé, et il n'est jamais inclus dans une configuration ;
 - il porte le **référentiel partagé de l'équipement**, que tous les autres modules consultent : optiques, emplacements, équipements (jeux d'appareils) et serveurs INDI.
 
-Ses grilles servent de source à des listes de choix (LOV) du même nom, présentes dans `d.lovs` (`optics`, `locations`, `equipments`, `servers`) et reconstruites à chaque modification de la grille. Les autres modules s'en servent ainsi : choisir une optique remplit la focale et le diamètre, choisir un emplacement remplit latitude, longitude et altitude, choisir un jeu d'équipements résout les appareils (caméra, monture, focuser, roue à filtres, caméra de guidage, GPS, dôme, météo) et le serveur INDI à contacter.
+Ses grilles servent de source à des listes de choix (LOV) du même nom, présentes dans `d.lovs` (`optics`, `locations`, `equipments`, `servers`) et reconstruites à chaque modification de la grille - `equipments` à partir du `name` de chaque ligne, elle liste donc les noms d'équipements même si plusieurs lignes en partagent maintenant un. Une LOV statique `equipmentroles`, non liée à une grille, liste les valeurs de rôle (`camera`, `mount`, `focuser`, `filter`, `guidecamera`, `guidest4`, `gps`, `dome`, `weather`, `driver`). Les autres modules s'en servent ainsi : choisir une optique remplit la focale et le diamètre, choisir un emplacement remplit latitude, longitude et altitude, choisir un jeu d'équipements résout les périphériques de l'équipement par rôle (voir [Équipements](#equipment-rigs)).
 
 Propriétés exposées :
 

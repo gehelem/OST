@@ -77,8 +77,18 @@ void DBManager::CreateDatabaseStructure()
     QFile file;
     file.setFileName(":db.sql");
     file.open(QIODevice::ReadOnly | QIODevice::Text);
-    QStringList queries = QTextStream(&file).readAll().split(";");
+    QString content = QTextStream(&file).readAll();
     file.close();
+    // Strip -- line comments before splitting on ';' - otherwise a comment
+    // that carries its own trailing ';' (or a final comment with no
+    // statement after it) turns into a bogus empty query below.
+    QStringList lines = content.split("\n");
+    for (QString &line : lines)
+    {
+        int idx = line.indexOf("--");
+        if (idx >= 0) line.truncate(idx);
+    }
+    QStringList queries = lines.join("\n").split(";");
     foreach (QString sql, queries)
     {
         if (sql.trimmed().isEmpty())
@@ -146,6 +156,31 @@ void DBManager::UpdateDatabaseStructure()
             logError("UpdateDatabaseStructure ERROR SQL = %1", {sql});
             logError("UpdateDatabaseStructure - ERROR : %1", {mQuery.lastError().text()});
         }
+    }
+    // Columns added to an already-existing table - CREATE TABLE IF NOT
+    // EXISTS above is a no-op once the table exists, so a column added
+    // to db.sql's own CREATE TABLE statement only reaches a brand-new
+    // database that way. CONFIGURATIONS gained
+    // GLOBALOPTIC/GLOBALDEVICES/GLOBALLOCATION (issue #262 follow-up,
+    // 2026-12) - see db.sql's own comment on them.
+    ensureColumn("CONFIGURATIONS", "GLOBALOPTIC", "TEXT");
+    ensureColumn("CONFIGURATIONS", "GLOBALDEVICES", "TEXT");
+    ensureColumn("CONFIGURATIONS", "GLOBALLOCATION", "TEXT");
+}
+void DBManager::ensureColumn(const QString &pTable, const QString &pColumn, const QString &pType)
+{
+    if (!mQuery.exec(QString("PRAGMA table_info(%1)").arg(pTable)))
+    {
+        logError("ensureColumn - ERROR SQL = PRAGMA table_info(%1)", {pTable});
+        logError("ensureColumn - ERROR : %1", {mQuery.lastError().text()});
+        return;
+    }
+    while (mQuery.next())
+        if (mQuery.value(1).toString().compare(pColumn, Qt::CaseInsensitive) == 0) return;
+    if (!mQuery.exec(QString("ALTER TABLE %1 ADD COLUMN %2 %3").arg(pTable, pColumn, pType)))
+    {
+        logError("ensureColumn - ERROR adding %1.%2", {pTable, pColumn});
+        logError("ensureColumn - ERROR : %1", {mQuery.lastError().text()});
     }
 }
 bool DBManager::setDbProfile(const QString &pModuleType, const QString &pProfileName, QJsonObject &content )
@@ -276,6 +311,25 @@ bool  DBManager::getDbConfigurations(QVariantList &result )
     {
         result.append(mQuery.value(0).toString().toUtf8());
     }
+
+    // A configuration with no modules (Controller::createConfiguration())
+    // has no row in CONFIGURATIONS at all - CONFIGURATIONSETUPS is the
+    // only place its name is recorded, so include it too.
+    QString sql2 = "SELECT DISTINCT CONFIGNAME FROM CONFIGURATIONSETUPS";
+    if (!mQuery.exec(sql2))
+    {
+        logError("getDbConfigurations - ERROR SQL = %1", {sql2});
+        logError("getDbConfigurations - ERROR : %1", {mQuery.lastError().text()});
+        mDb.close();
+        return false;
+    }
+    while (mQuery.next())
+    {
+        const QString name = mQuery.value(0).toString();
+        bool known = false;
+        for (const QVariant &v : result) if (v.toString() == name) { known = true; break; }
+        if (!known) result.append(name.toUtf8());
+    }
     mDb.close();
     return true;
 }
@@ -287,7 +341,7 @@ bool DBManager::getDbConfiguration(const QString &pConfigName, QVariantMap &resu
         logError("getDbConfiguration dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
         return false;
     }
-    QString sql = "SELECT MODULELABEL,MODULETYPE,PROFILENAME FROM CONFIGURATIONS WHERE CONFIGNAME=?";
+    QString sql = "SELECT MODULELABEL,MODULETYPE,PROFILENAME,GLOBALOPTIC,GLOBALDEVICES,GLOBALLOCATION FROM CONFIGURATIONS WHERE CONFIGNAME=?";
     mQuery.prepare(sql);
     mQuery.addBindValue(pConfigName);
     if (!mQuery.exec())
@@ -302,6 +356,9 @@ bool DBManager::getDbConfiguration(const QString &pConfigName, QVariantMap &resu
         QVariantMap line;
         line["moduletype"] = mQuery.value(1).toString().toUtf8();
         line["profilename"] = mQuery.value(2).toString().toUtf8();
+        line["globaloptic"] = mQuery.value(3).toString().toUtf8();
+        line["globaldevices"] = mQuery.value(4).toString().toUtf8();
+        line["globallocation"] = mQuery.value(5).toString().toUtf8();
         result[mQuery.value(0).toString().toUtf8()] = line;
     }
     mDb.close();
@@ -331,12 +388,18 @@ bool DBManager::saveDbConfiguration(const QString &pConfigName, QVariantMap &pCo
         QString label = pConf[key].toMap()["label"].toString();
         QString type = pConf[key].toMap()["type"].toString();
         QString profile = pConf[key].toMap()["profile"].toString();
-        QString sql = "INSERT OR REPLACE INTO CONFIGURATIONS (CONFIGNAME,MODULELABEL,MODULETYPE,PROFILENAME) VALUES (?,?,?,?)";
+        QString globaloptic = pConf[key].toMap()["globaloptic"].toString();
+        QString globaldevices = pConf[key].toMap()["globaldevices"].toString();
+        QString globallocation = pConf[key].toMap()["globallocation"].toString();
+        QString sql = "INSERT OR REPLACE INTO CONFIGURATIONS (CONFIGNAME,MODULELABEL,MODULETYPE,PROFILENAME,GLOBALOPTIC,GLOBALDEVICES,GLOBALLOCATION) VALUES (?,?,?,?,?,?,?)";
         mQuery.prepare(sql);
         mQuery.addBindValue(pConfigName);
         mQuery.addBindValue(label);
         mQuery.addBindValue(type);
         mQuery.addBindValue(profile);
+        mQuery.addBindValue(globaloptic);
+        mQuery.addBindValue(globaldevices);
+        mQuery.addBindValue(globallocation);
         if (!mQuery.exec())
         {
             logError("saveDbConfiguration - ERROR SQL = %1", {sql});
@@ -394,96 +457,84 @@ bool DBManager::getDbConfigurations(QVariantMap &result )
         list.append(line);
         result[mQuery.value(0).toString().toUtf8()] = list;
     }
-    mDb.close();
-    return true;
-}
-bool DBManager::getIndiConfiguration(const QString &pConfigName, QStringList &drivers)
-{
-    if (!mDb.open())
+
+    // Same reasoning as the QVariantList overload above: a configuration
+    // with no modules only has a CONFIGURATIONSETUPS row, so it would
+    // otherwise be missing from the result entirely instead of showing up
+    // with an empty module list.
+    QString sql2 = "SELECT DISTINCT CONFIGNAME FROM CONFIGURATIONSETUPS";
+    if (!mQuery.exec(sql2))
     {
-        logError("getIndiConfiguration dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
-        return false;
-    }
-    mQuery.prepare("SELECT DRIVERS FROM INDICONFIGURATIONS WHERE CONFIGNAME = ?");
-    mQuery.addBindValue(pConfigName);
-    if (!mQuery.exec())
-    {
-        logError("getIndiConfiguration - ERROR : %1", {mQuery.lastError().text()});
+        logError("getDbConfigurations - ERROR SQL = %1", {sql2});
+        logError("getDbConfigurations - ERROR : %1", {mQuery.lastError().text()});
         mDb.close();
         return false;
     }
     while (mQuery.next())
-        drivers.append(mQuery.value(0).toString());
+    {
+        const QString name = mQuery.value(0).toString();
+        if (!result.contains(name)) result[name] = QVariantList();
+    }
     mDb.close();
     return true;
 }
-bool DBManager::getIndiConfigurations(QVariantMap &result)
+// CONFIGURATIONSETUPS (issue #365): configuration name -> { equipment }.
+// Descriptive only, see db.sql.
+bool DBManager::getConfigurationSetups(QVariantMap &result)
 {
     if (!mDb.open())
     {
-        logError("getIndiConfigurations dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
+        logError("getConfigurationSetups dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
         return false;
     }
-    QString sql = "SELECT CONFIGNAME,DRIVERS FROM INDICONFIGURATIONS";
+    QString sql = "SELECT CONFIGNAME,EQUIPMENT FROM CONFIGURATIONSETUPS";
     if (!mQuery.exec(sql))
     {
-        logError("getIndiConfigurations - ERROR SQL = %1", {sql});
-        logError("getIndiConfigurations - ERROR : %1", {mQuery.lastError().text()});
+        logError("getConfigurationSetups - ERROR SQL = %1", {sql});
+        logError("getConfigurationSetups - ERROR : %1", {mQuery.lastError().text()});
         mDb.close();
         return false;
     }
     while (mQuery.next())
     {
-        QString configName = mQuery.value(0).toString();
-        QVariantList drivers = result[configName].toList();
-        drivers.append(mQuery.value(1).toString());
-        result[configName] = drivers;
+        QVariantMap setup;
+        setup["equipment"] = mQuery.value(1).toString();
+        result[mQuery.value(0).toString()] = setup;
     }
     mDb.close();
     return true;
 }
-bool DBManager::saveIndiConfiguration(const QString &pConfigName, const QStringList &drivers)
+bool DBManager::saveConfigurationSetup(const QString &pConfigName, const QString &pEquipment)
 {
     if (!mDb.open())
     {
-        logError("saveIndiConfiguration dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
+        logError("saveConfigurationSetup dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
         return false;
     }
-    mQuery.prepare("DELETE FROM INDICONFIGURATIONS WHERE CONFIGNAME = ?");
+    mQuery.prepare("INSERT OR REPLACE INTO CONFIGURATIONSETUPS (CONFIGNAME,EQUIPMENT) VALUES (?,?)");
     mQuery.addBindValue(pConfigName);
+    mQuery.addBindValue(pEquipment);
     if (!mQuery.exec())
     {
-        logError("saveIndiConfiguration - ERROR : %1", {mQuery.lastError().text()});
+        logError("saveConfigurationSetup - ERROR : %1", {mQuery.lastError().text()});
         mDb.close();
         return false;
     }
-    for (const QString &driver : drivers)
-    {
-        mQuery.prepare("INSERT INTO INDICONFIGURATIONS (CONFIGNAME, DRIVERS) VALUES (?, ?)");
-        mQuery.addBindValue(pConfigName);
-        mQuery.addBindValue(driver);
-        if (!mQuery.exec())
-        {
-            logError("saveIndiConfiguration - ERROR : %1", {mQuery.lastError().text()});
-            mDb.close();
-            return false;
-        }
-    }
     mDb.close();
     return true;
 }
-bool DBManager::deleteIndiConfiguration(const QString &pConfigName)
+bool DBManager::deleteConfigurationSetup(const QString &pConfigName)
 {
     if (!mDb.open())
     {
-        logError("deleteIndiConfiguration dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
+        logError("deleteConfigurationSetup dbOpen - ERROR: %1 - %2", {mDb.databaseName(), mDb.lastError().text()});
         return false;
     }
-    mQuery.prepare("DELETE FROM INDICONFIGURATIONS WHERE CONFIGNAME = ?");
+    mQuery.prepare("DELETE FROM CONFIGURATIONSETUPS WHERE CONFIGNAME = ?");
     mQuery.addBindValue(pConfigName);
     if (!mQuery.exec())
     {
-        logError("deleteIndiConfiguration - ERROR : %1", {mQuery.lastError().text()});
+        logError("deleteConfigurationSetup - ERROR : %1", {mQuery.lastError().text()});
         mDb.close();
         return false;
     }

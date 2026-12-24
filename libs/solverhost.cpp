@@ -20,6 +20,12 @@
 // needed for those. A genuinely external engine (e.g. Tetra3) would get
 // its own dispatch branch in runSolveField() later, without changing this
 // file's external protocol.
+// solver.h must come before solverhostprotocol.h: it pulls in <QtCore>
+// before stellarsolver's own astrometry headers get a chance to - some
+// package builds of those #define a global Const macro that collides
+// with QtCore's own template <class Const> (qxpfunctional.h), breaking
+// the build if QtCore is included afterwards instead.
+#include <solver.h>
 #include "solverhostprotocol.h"
 #include <QCoreApplication>
 #include <QCommandLineParser>
@@ -30,7 +36,6 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QVector>
-#include <solver.h>
 #include <clocale>
 #include <cstdio>
 #include <dirent.h>

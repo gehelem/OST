@@ -64,15 +64,34 @@ class IndiBusClient : public QObject, public INDI::BaseClient
         // on every shoot, re-triggering a config reload that aborted an
         // exposure already in progress).
         void deviceConnected(QString deviceName);
+        // Health data for the status view. Sent on every definition or
+        // update of the property (not only on a transition), the receiver
+        // drops values that did not change.
+        // connection: "connected", "connecting", "disconnected" or "error",
+        // decoded from the CONNECTION switch vector.
+        void deviceConnectionChanged(QString deviceName, QString connection);
+        // DRIVER_INFO text vector. interfaces is the raw DRIVER_INTERFACE
+        // bitmask (INDI::BaseDevice::DRIVER_INTERFACE).
+        void deviceDriverInfo(QString deviceName, QString driverExec, QString driverVersion,
+                              uint interfaces);
+        // Last message sent by the device, without the INDI timestamp
+        // prefix. time is ISO-8601 UTC.
+        void deviceMessage(QString deviceName, QString message, QString time);
 
     protected:
         void serverConnected() override;
         void serverDisconnected(int exitCode) override;
         void newDevice(INDI::BaseDevice dp) override;
         void removeDevice(INDI::BaseDevice dp) override;
+        void newProperty(INDI::Property property) override;
         void updateProperty(INDI::Property property) override;
+        void newMessage(INDI::BaseDevice dp, int messageID) override;
 
     private:
+        // Shared by newProperty() and updateProperty(): emits the health
+        // signals above for CONNECTION and DRIVER_INFO.
+        void emitHealth(INDI::Property property);
+
         // Last known CONNECT state per device, tracked from this same
         // network thread only (see class doc) - lets updateProperty()
         // tell a genuine transition apart from a re-announce of a state

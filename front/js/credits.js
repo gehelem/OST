@@ -6,11 +6,12 @@
 // StellarSolver, CFITSIO...) are already covered by
 // documentation.ostserver.fr/licences/, not duplicated here. Every
 // third-party source actually bundled/derived from in front/ (lib/*.js,
-// celestial-data/*.json, assets/fonts/) - see front/celestial-data/
-// README.md and each lib/*.js file's own header for where each `license`/
-// `url` below comes from. Capacitor/capacitor-zeroconf are only ever
-// exercised by the Android build, not a plain web session - listed here
-// anyway (Gilles: "tant pis, on ajoute aussi sur le web").
+// celestial-data/*.json, geo-data/*.json, assets/fonts/) - see
+// front/celestial-data/README.md, front/geo-data/README.md and each
+// lib/*.js file's own header for where each `license`/`url` below comes
+// from. Capacitor/capacitor-zeroconf are only ever exercised by the
+// Android build, not a plain web session - listed here anyway (Gilles:
+// "tant pis, on ajoute aussi sur le web").
 //
 // Same plain .dialog-overlay/.dialog shell every other simple dialog in this
 // app uses (e.g. render.js's openPropertyEditDialog) - static content, no
@@ -93,6 +94,14 @@ const SOURCES = [
     descKey: "credits.capacitorZeroconf.desc",
     license: "MIT",
     url: "https://github.com/trik/capacitor-zeroconf",
+  },
+  {
+    // front/geo-data/README.md has the conversion details (cities15000,
+    // trimmed columns, download date).
+    nameKey: "credits.geonames.name",
+    descKey: "credits.geonames.desc",
+    license: "CC BY 4.0",
+    url: "https://www.geonames.org/",
   },
 ];
 
