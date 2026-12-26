@@ -25,7 +25,7 @@ OST repose sur une architecture client-serveur :
 | Composant | Rôle |
 |---|---|
 | **Serveur OST** | Application C++/Qt tournant en arrière-plan, pilote les appareils via le protocole INDI |
-| **Interface web** | Client Angular servi par Nginx, communique avec le serveur via WebSocket |
+| **Interface web** | Client JavaScript servi par Nginx, communique avec le serveur via WebSocket |
 | **Serveur INDI** | Couche d'abstraction matérielle — pilotes pour caméras, montures, focuseurs, roues à filtres, etc. |
 
 La communication entre le client et le serveur est entièrement basée sur des messages JSON échangés via WebSocket, ce qui permet de contrôler OST depuis n'importe quel appareil disposant d'un navigateur moderne.
@@ -37,7 +37,7 @@ OST est organisé en modules indépendants, chacun dédié à une fonction spéc
 | Module | Fonction |
 |---|---|
 | **Séquenceur** | Acquisition automatisée : séquences de poses par type, filtre, gain et durée |
-| **Guidage** | Autoguidage via PHD2, contrôle de l'agitation et des corrections |
+| **Guidage** | Autoguidage intégré, sans logiciel externe : calibration, suivi de la dérive et corrections |
 | **Navigateur** | Résolution de champ (plate solving) et centrage automatique sur une cible |
 | **Planificateur** | Orchestration d'une liste d'objets : centrage puis acquisition pour chacun |
 | **Polar** | Alignement polaire par la méthode des 3 images |
@@ -67,8 +67,8 @@ Bien sûr l'inspiration vient aussi de solutions commerciales :
 | Domaine | Technologie |
 |---|---|
 | Serveur | C++17, Qt6, libnova, cfitsio, libindi, StellarSolver |
-| Interface web | Angular, TypeScript |
+| Interface web | JavaScript, HTML, CSS |
 | Serveur web | Nginx |
 | Protocole | INDI, WebSocket, JSON |
 | Vidéo | ffmpeg (timelapse allsky) |
-| Packaging | PPA Ubuntu (Launchpad) |
+| Packaging | Ubuntu (GitLab et PPA Launchpad), Fedora, Arch Linux |

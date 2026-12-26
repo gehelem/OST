@@ -25,7 +25,7 @@ OST is built on a client-server architecture:
 | Component | Role |
 |---|---|
 | **OST server** | C++/Qt application running in the background, drives devices via the INDI protocol |
-| **Web interface** | Angular client served by Nginx, communicates with the server over WebSocket |
+| **Web interface** | JavaScript client served by Nginx, communicates with the server over WebSocket |
 | **INDI server** | Hardware abstraction layer — drivers for cameras, mounts, focusers, filter wheels, etc. |
 
 Communication between client and server is entirely based on JSON messages exchanged over WebSocket, allowing OST to be controlled from any device with a modern browser.
@@ -37,7 +37,7 @@ OST is organised into independent modules, each dedicated to a specific function
 | Module | Function |
 |---|---|
 | **Sequencer** | Automated acquisition: sequences of frames by type, filter, gain and duration |
-| **Guider** | Autoguiding via PHD2, drift monitoring and correction control |
+| **Guider** | Built-in autoguiding, no external software: calibration, drift monitoring and corrections |
 | **Navigator** | Plate solving and automatic centering on a target |
 | **Planner** | Orchestration of an object list: centering then acquisition for each entry |
 | **Polar** | Polar alignment using the 3-image method |
@@ -67,8 +67,8 @@ Of course, inspiration also comes from commercial solutions:
 | Area | Technology |
 |---|---|
 | Server | C++17, Qt6, libnova, cfitsio, libindi, StellarSolver |
-| Web interface | Angular, TypeScript |
+| Web interface | JavaScript, HTML, CSS |
 | Web server | Nginx |
 | Protocol | INDI, WebSocket, JSON |
 | Video | ffmpeg (allsky timelapse) |
-| Packaging | Ubuntu PPA (Launchpad) |
+| Packaging | Ubuntu (GitLab and Launchpad PPA), Fedora, Arch Linux |

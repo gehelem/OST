@@ -1,10 +1,9 @@
 [![CMake](https://github.com/gehelem/OST/actions/workflows/cmake.yml/badge.svg)](https://github.com/gehelem/OST/actions/workflows/cmake.yml)
-[![GitLab build](https://gitlab.ostserver.fr/gilles/OST/badges/main/pipeline.svg?key_text=build&key_width=40)](https://gitlab.ostserver.fr/gilles/OST/-/pipelines)
-[![GitLab test](https://gitlab.ostserver.fr/gilles/OST/badges/main/pipeline.svg?key_text=test&key_width=35)](https://gitlab.ostserver.fr/gilles/OST/-/pipelines)
+[![GitLab build](https://gitlab.ostserver.fr/ost/ostserver/badges/main/pipeline.svg?key_text=build&key_width=40)](https://gitlab.ostserver.fr/ost/ostserver/-/pipelines)
+[![GitLab test](https://gitlab.ostserver.fr/ost/ostserver/badges/main/pipeline.svg?key_text=test&key_width=35)](https://gitlab.ostserver.fr/ost/ostserver/-/pipelines)
 
-See documentation site :
-
-https://documentation.ostserver.fr/
+- Documentation: https://documentation.ostserver.fr/
+- Live demo: https://demo.ostserver.fr/
 
 # OST - Observatoire Sans Tête
 
@@ -23,44 +22,64 @@ OST runs as a background service and orchestrates a full astrophotography sessio
 | Module | Function |
 |---|---|
 | **Focus** | Autofocus via V-curve and HFR minimisation (SCXML state machine) |
-| **Guider** | Autoguiding via PHD2, drift monitoring and correction |
+| **Guider** | Built-in autoguiding, no external software: calibration, drift monitoring and correction |
 | **Sequencer** | Automated acquisition sequences (frame type, filter, gain, exposure) |
 | **Navigator** | Plate solving (StellarSolver) and automatic field centering |
 | **Planner** | Orchestrates Navigator + Sequencer for a list of objects |
 | **Polar** | Polar alignment via the 3-image method |
-| **Inspector** | Optical quality analysis: HFR map, aberration map, corner mosaic |
+| **Inspector** | Optical quality analysis (HFR map, aberration map, corner mosaic) and collimation assistant |
 | **Allsky** | All-sky camera: keogram, max stacking, timelapse, weather overlay |
+| **Stacker** | Live stacking of incoming frames |
+| **Dof Assistant** | Dark/offset and flat calibration libraries |
+| **Park Manager** | Automated opening and closing of the observatory |
+| **Monitor** | Session event monitoring and logging |
+| **Meteo** | Graphs any INDI device property over time (typically a weather station) |
 | **IndiPanel** | Raw control panel for all connected INDI devices |
 
 Modules communicate with each other (e.g. Sequencer triggers autofocus, suspends guiding during focus).
 
 ## Architecture
 
-- **Backend**: C++17 / Qt, communicates with hardware via INDI protocol
-- **Frontend**: Angular web app, served by Nginx, talks to the backend over WebSocket
+- **Backend**: C++17 / Qt6, communicates with hardware via INDI protocol
+- **Frontend**: vanilla JavaScript web app (in `front/`), served by Nginx, talks to the backend over WebSocket
 - **Protocol**: JSON messages over WebSocket
-- **Packaging**: Ubuntu PPA (Launchpad) for 22.04 and 24.04
+- **Packaging**: Ubuntu 26.04 (GitLab packages and Launchpad PPA), Fedora, Arch Linux
 
-## Installing from PPA
+## Installing
+
+One script installs everything on a single machine (backend, web UI, nginx, INDI, astrometry.net), and handles later updates too:
 
 ```shell
-sudo add-apt-repository ppa:gehelem/ostserver-daily
-sudo apt update
-sudo apt install ostserver
+wget https://documentation.ostserver.fr/ostserver.sh
+chmod +x ostserver.sh
+./ostserver.sh
 ```
 
+| System | Package source |
+|---|---|
+| Ubuntu 26.04 (amd64) | GitLab or Launchpad PPA |
+| Ubuntu 26.04 (arm64, Raspberry Pi) | Launchpad PPA |
+| Fedora (amd64) | GitLab |
+| Arch Linux (amd64) | GitLab |
+
+See the [documentation](https://documentation.ostserver.fr/) for the step-by-step guide and the manual procedure.
+
+OST is meant for a local network or a VPN. Do not expose it directly to the internet.
+
 ## Building from source
+
+On Ubuntu 26.04:
 
 ```shell
 sudo add-apt-repository ppa:mutlaqja/ppa
 sudo apt update
-sudo apt install build-essential cmake git \
-    libstellarsolver-dev libeigen3-dev libcfitsio-dev \
-    zlib1g-dev libindi-dev libnova-dev libgsl-dev libraw-dev \
-    wcslib-dev libqt5websockets5-dev libqt5svg5-dev \
-    libqt5scxml5-dev qttools5-dev-tools qtdeclarative5-dev \
-    libsecret-1-dev libavahi-client-dev libavahi-common-dev \
-    nginx indi-bin
+sudo apt install build-essential cmake git pkg-config \
+    qt6-base-dev qt6-tools-dev-tools qt6-l10n-tools qt6-scxml-dev \
+    qt6-websockets-dev libgl-dev libeigen3-dev zlib1g-dev \
+    libcfitsio-dev libnova-dev libindi-dev indi-bin \
+    libstellarsolver-dev wcslib-dev libraw-dev libgsl-dev \
+    libopencv-dev libsecret-1-dev \
+    libavahi-client-dev libavahi-common-dev
 
 mkdir build && cd build
 cmake ..
@@ -83,5 +102,5 @@ Then open `http://<your-machine-ip>` in any browser.
 
 ## Platforms
 
-Tested on Raspberry Pi 4, small NUCs, and VMs (VirtualBox/VMware) running Ubuntu 22.04 and 24.04.
-Any Linux supporting Qt5 + INDI should work.
+Runs on Raspberry Pi 4 (64-bit), mini-PCs and virtual machines, on the systems listed above.
+Other Linux distributions with Qt6 and INDI 2 may work but are untested.
