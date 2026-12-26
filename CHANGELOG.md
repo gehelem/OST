@@ -1,3 +1,18 @@
+## 0.0.28 (2026-12-26)
+
+### added (1 change)
+
+- [CI: add a latest release that tracks the last tagged release](https://gitlab.ostserver.fr/ost/ostserver/-/commit/2308242ace99b56f16cef751abd733d6e62eecf5)
+
+### fixed (2 changes)
+
+- [CI: rename the main-branch release channel latest -> nightly, fix its trigger](https://gitlab.ostserver.fr/ost/ostserver/-/commit/f7edea34f56b0eff76c8e306fc2c0341406eff97)
+- [fix: avoid nginx startup failure on cold boot without network yet](https://gitlab.ostserver.fr/ost/ostserver/-/commit/b4fc4dc37f96a70340618b30691496b2047774f2)
+
+### other (1 change)
+
+- [CI: rename the rolling dev-branch release channel nightly -> dev](https://gitlab.ostserver.fr/ost/ostserver/-/commit/96efb95c19e36dad129747935097e31391085252)
+
 ## 0.0.27 (2026-12-11)
 
 ### other (9 changes)
