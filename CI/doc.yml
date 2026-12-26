@@ -42,7 +42,8 @@ build-doc:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG == null'
 
 # No standalone release job here: the doc tarball rides along in
-# release-job-latest (.gitlab-ci.yml), next to the ostserver packages.
-# A separate release-doc-latest used to race release-job-latest for the
-# same "latest" release (both delete+recreate it) - whichever ran last
-# silently wiped the other's assets.
+# release-job-nightly (.gitlab-ci.yml), next to the ostserver packages.
+# A separate release-doc-latest used to race that job (back when it was
+# still named release-job-latest) for the same rolling release (both
+# delete+recreate it) - whichever ran last silently wiped the other's
+# assets.
